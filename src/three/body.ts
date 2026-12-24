@@ -89,10 +89,18 @@ export function buildPerson(k: Look, wear: Wear, detail: 0 | 1 | 2 = 1): Rig {
   const cT = new THREE.Color(D.top === 'none' ? skin : D.topC), cB = new THREE.Color(D.bottom === 'none' ? skin : D.botC), cS = new THREE.Color(skin), cSt = new THREE.Color(D.stripe ?? D.topC), cBelt = new THREE.Color(D.belt ?? D.botC);
   const pelvis = surface(seg + 4, 9, (u, v, p) => {
     const a = u * Math.PI * 2, y = lerp(0.115, -0.1, v);
-    const w = v < 0.45 ? lerp(waist, hip, smooth(0, 0.45, v)) : hip * Math.sqrt(Math.max(0, 1 - ((v - 0.45) / 0.57) ** 2.4));
+    const w = v < 0.45 ? lerp(waist * 0.93, hip, smooth(0, 0.45, v)) : hip * Math.sqrt(Math.max(0, 1 - ((v - 0.45) / 0.57) ** 2.4));
     p.set(Math.sin(a) * w, y, Math.cos(a) * w * (0.72 + (Math.cos(a) < 0 ? 0.16 * smooth(0.1, 0.5, v) : 0)));
   }, (_p, _u, v) => (D.belt && v < 0.24 ? cBelt : D.bottom === 'none' ? cS : D.top === 'long' && o !== 'judo' && v < 0.35 ? cT : cB));
   mesh([pelvis], hips);
+  // jackets hang over the hips
+  if (o === 'jacket' || o === 'suit' || o === 'fence' || o === 'judo' || (o === 'coach' && !old)) {
+    const len = o === 'fence' ? 0.13 : o === 'judo' ? 0.2 : 0.17, w0 = waist + 0.018, hem = surface(seg + 10, 6, (u, v, p) => {
+      const a = u * Math.PI * 2, w = lerp(w0, hip + 0.052, smooth(0, 0.85, v)), e = 2.3, S = Math.sin(a), C = Math.cos(a), q = (Math.abs(S) ** e + Math.abs(C) ** e) ** (-1 / e);
+      p.set(S * w * q, 0.12 - v * (len + 0.1), C * w * lerp(0.76, 0.96, v) * q);
+    }, (_p, _u, v) => new THREE.Color(o === 'judo' && v < 0.42 && v > 0.16 ? D.belt! : v > 0.95 && o === 'jacket' ? D.stripe ?? D.topC : D.topC));
+    const m = new THREE.Mesh(hem, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide })); m.castShadow = true; hips.add(m);
+  }
   hips.position.y = rig.hipY;
   const cloth = D.top === 'none' ? 0 : D.top === 'long' ? 0.012 : 0.004;
   const bust = W ? 0.034 : 0;
@@ -158,9 +166,9 @@ export function buildPerson(k: Look, wear: Wear, detail: 0 | 1 | 2 = 1): Rig {
   const sleeve = D.top === 'long' ? 1 : D.top === 'tee' ? 0.55 : o === 'swim' && old ? 0.35 : 0;
   for (const s of [-1, 1] as const) {
     const A = s < 0 ? rig.armR : rig.armL, F = s < 0 ? rig.foreR : rig.foreL, Hn = s < 0 ? rig.handR : rig.handL;
-    A.position.set(s * (shoulder * 0.9 + ua * 0.12), torsoL * 0.845, 0);
+    A.position.set(s * (shoulder * 0.86 + ua * 0.06), torsoL * 0.835, 0);
     chest.add(A);
-    mesh([limb(armL, (t) => ua * (1.04 - 0.22 * t + 0.16 * Math.sin(t * Math.PI) * (0.4 + muscle)), skin, sleeve ? [[0, sleeve, D.topC, D.top === 'long' ? 0.006 : 0.007 ]] : [], seg)], A);
+    mesh([limb(armL, (t) => ua * (1.0 - 0.17 * t + 0.1 * smooth(0, 0.3, t) * (1 - smooth(0.3, 0.8, t)) + 0.12 * Math.sin(t * Math.PI) * (0.4 + muscle)), skin, sleeve ? [[0, sleeve, D.topC, D.top === 'long' ? 0.006 : 0.007 ]] : [], seg)], A);
     F.position.y = -armL; A.add(F);
     mesh([limb(foreL, (t) => lerp(fa, wr, t ** 1.2) + 0.007 * Math.sin(Math.min(1, t * 1.8) * Math.PI), skin, D.top === 'long' ? [[0, 0.93, D.topC, 0.009]] : [], seg)], F);
     Hn.position.y = -foreL - 0.012; F.add(Hn);

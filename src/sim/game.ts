@@ -7,7 +7,7 @@ import { autoTactic, bestMark, canEnter, makeContest, nextTitle, perfRating, rec
 import { ageOf, beds, coachFee, coachWage, compCost, costScale, dayRating, delegate, eligible, eventOffset, homeOf, leverCost, levelOf, makeAthlete, makeCoach, makeTeam, modSum, openSports, pair, quality, qualified, scout, sizeOf, standardOf, stipend, toast, trainMonth, worldRank } from './athletes';
 import { clamp, pick, rng, weighted } from './rng';
 import type { Athlete, Building, Fx, Game, GamesState, Goal, Legend, Modal, Podium, Prospect, Sponsor } from './types';
-import { R, decYear, fillRivals, monthOf, natPower, newId, tryRecord, yearOf, markValue, fmt } from './world';
+import { R, decYear, rivalNow, fillRivals, monthOf, natPower, newId, tryRecord, yearOf, markValue, fmt } from './world';
 
 export const VERSION = 1;
 
@@ -30,6 +30,7 @@ export function newGame(nat: string, seed = Math.floor(Math.random() * 1e9)): Ga
   g.pool = [makeCoach(g, r), makeCoach(g, r), makeCoach(g, r, -0.6)];
   fillRivals(g, 1893);
   for (const e of eventsIn(1896)) if (recordable(e)) tryRecord(g.records, e, markValue(e, goldLevel(1896) + 1.5, 1896), 'Before the Games', 'GBR', 1892);
+  for (const a of g.athletes) notePerf(g, a, dayRating(g, a) - 1.5, 'Trials', false);
   g.modals.push({ k: 'welcome' });
   startCycle(g);
   return g;
@@ -102,7 +103,7 @@ export function month(g: Game): void {
   const war = isWar(y, m);
   if (m === 2) { const list = scout(g); if (list.length && !(war && r() < 0.5)) { const kept = autoSign(g, list); if (kept.length) g.modals.push({ k: 'scout', list: kept }); } }
   if (m === 8 && !war && (y % 4 === 2 || y % 4 === 3) && g.athletes.length) bigMeet(g, y % 4 === 2 ? (y < 1930 ? 'International Meeting' : 'World Championships') : y < 1930 ? 'Autumn International' : 'Continental Championships', y % 4 === 3 ? 3.5 : 1);
-  if ([1, 4, 10].includes(m) && r() < 0.62 || (y === 1980 || y === 1984) && m === 3) dealCard(g);
+  if (g.t > 5 && [1, 4, 10].includes(m) && r() < 0.62 || (y === 1980 || y === 1984) && m === 3) dealCard(g);
   if (y === g.next && !g.skipGames) {
     const off = CANCELLED[y];
     if (m === 3 && y >= 1924 && !off) g.modals.push({ k: 'qualify', lines: g.athletes.filter((a) => eventsIn(y).some((e) => eligible(a, e))).map((a) => ({ id: a.id, ok: qualified(g, a, y), why: qualWhy(g, a, y) })) });
@@ -178,6 +179,8 @@ function newYear(g: Game): void {
   g.fame = Math.max(3, g.fame * 0.87);
   g.trust += (48 - g.trust) * 0.1;
   fillRivals(g, y);
+  // the rest of the world improves its records between Games too
+  for (const e of eventsIn(g.next)) if (recordable(e) && g.rivals[e.id]?.length) { const q = [...g.rivals[e.id]].sort((a, b) => rivalNow(b, e.sport, y) - rivalNow(a, e.sport, y))[0]; tryRecord(g.records, e, markValue(e, Math.max(goldLevel(y) + 0.3, rivalNow(q, e.sport, y) + 0.8), y), q.name, q.nat, y - 1); }
   g.pool = [makeCoach(g, r), makeCoach(g, r), makeCoach(g, r, r() < 0.3 ? 0.8 : -0.5)];
   // new sports and events appear when their cycle opens
   if (y % 4 === 1 && y > 1893) {

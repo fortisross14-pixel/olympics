@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { SPORTS, type SportId } from '../data/sports';
 import { buildPerson, disposePerson, type Outfit } from './body';
+import { makeBuilding } from './buildings';
 import { lookOf, natStyle } from './campus';
+import { BUILDINGS } from '../data/buildings';
+import type { BuildingId } from '../data/sports';
 
 /** Head-and-shoulders pictures, rendered once and kept. */
 export interface FaceSpec { seed: number; sex: 'M' | 'W'; nat: string; age: number; year: number; sport?: SportId; outfit?: Outfit }
@@ -22,4 +25,13 @@ export function askFace(f: FaceSpec, cb: (u: string) => void): () => void {
   const k = key(f), old = cache.get(k); if (old) { cb(old); return () => {}; }
   let q = queue.find((x) => x.k === k); if (!q) { q = { k, f, cb: [] }; queue.push(q); } q.cb.push(cb); if (!on) { on = true; setTimeout(pump, 0); }
   return () => { const i = q!.cb.indexOf(cb); if (i >= 0) q!.cb.splice(i, 1); if (!q!.cb.length) { const j = queue.indexOf(q!); if (j >= 0) queue.splice(j, 1); } };
+}
+
+// ---------- pictures of buildings, for the build menu ----------
+const plans = new Map<string, string>();
+export function buildingPic(id: BuildingId, lv: number, nat: string): string {
+  const k = `${id}${lv}${nat}`, old = plans.get(k); if (old) return old; if (!R) init(); const c = natStyle(nat), d = BUILDINGS[id];
+  const m = makeBuilding(id, lv, 0, { accent: c.main, trim: c.trim, seed: 3 }).group, bb = new THREE.Box3().setFromObject(m), size = bb.getSize(new THREE.Vector3()), mid = bb.getCenter(new THREE.Vector3()); sc.add(m);
+  const q = new THREE.PerspectiveCamera(24, 1.5, 1, 400), far = Math.max(size.x * 1.02, size.z * 1.25, size.y * 1.9) * 2.05 + 3; q.position.set(mid.x + far * 0.36, mid.y + far * 0.5, mid.z + far * 0.78); q.lookAt(mid.x, mid.y * 0.8, mid.z);
+  R!.setSize(270, 180, false); R!.render(sc, q); const u = R!.domElement.toDataURL('image/webp', 0.9); R!.setSize(S, S, false); m.removeFromParent(); m.traverse((o) => { const e = o as THREE.Mesh; if (e.isMesh) e.geometry.dispose(); }); plans.set(k, u); void d; return u;
 }

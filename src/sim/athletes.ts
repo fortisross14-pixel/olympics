@@ -172,7 +172,7 @@ export function trainMonth(g: Game, a: Athlete): void {
   if (hurt) { a.inj = Math.max(0, a.inj - (v.clinic > 0.6 ? 1.35 : 1)); if (a.inj < 0.5) a.inj = 0; }
   else if (load || a.comp) {
     const risk = (0.0035 + Math.max(0, a.fat - 42) ** 1.45 * 0.00026) * d.injury * (a.trait === 'tough' ? 0.5 : a.trait === 'glass' ? 1.8 : 1) * Math.max(0.3, 1 + sum(g, 'injury')) * (1 - 0.32 * v.clinic) * (1 + Math.max(0, age - d.peak[1]) * 0.06);
-    if (r() < risk) { a.inj = 1 + Math.floor(r() * 4 + a.fat / 45); a.form -= 14; a.mor -= 6; toast(g, `${a.name} is injured: out for ${a.inj} month${a.inj > 1 ? 's' : ''}.`, 'bad', a.id); }
+    if (r() < risk && g.t > 5) { a.inj = 1 + Math.floor(r() * 4 + a.fat / 45); a.form -= 14; a.mor -= 6; toast(g, `${a.name} is injured: out for ${a.inj} month${a.inj > 1 ? 's' : ''}.`, 'bad', a.id); }
   }
   // progress
   const late = (a.trait === 'late' ? 3 : 0) + sum(g, 'career') * 0.5;
