@@ -312,7 +312,7 @@ export function buildHead(k: Look, detail: 0 | 1 | 2 = 2, opts: { bronze?: boole
   const browCol = mixHex(k.hair, '#1a120e', 0.35), bp: THREE.BufferGeometry[] = [];
   for (const sx of [-1, 1]) {
     const pts = [0.09, 0.19, 0.31, 0.43].map((x, i) => {
-      const y = 0.205 + [0, 0.035, 0.045, 0.0][i] + (i - 1.4) * 0.016 * k.browTilt + (k.sex === 'W' ? 0.02 : 0);
+      const y = 0.205 + [-0.012, 0.024, 0.044, 0.02][i] + (i - 1.4) * 0.016 * k.browTilt + (k.sex === 'W' ? 0.02 : 0);
       return new THREE.Vector3(sx * x * k.eyeGap, y, s.front(x * k.eyeGap, y) + 0.004);
     });
     bp.push(tube(pts, (t) => (0.034 * (1 - t * 0.55) * Math.min(1, t * 9 + 0.5)) * k.browThick, browCol, detail ? 14 : 8, 7, 1));

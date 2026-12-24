@@ -76,7 +76,7 @@ export function buildPerson(k: Look, wear: Wear, detail: 0 | 1 | 2 = 1): Rig {
     judo: { top: 'long', topC: '#f7f6f1', bottom: 'long', botC: '#f7f6f1', sock: 1, sockC: skin, shoe: skin, belt: '#1b1b1f' },
     box: { top: W || !mid ? 'singlet' : 'none', topC: main, bottom: 'shorts', botC: main, sock: 0.55, sockC: white, shoe: dark, gloves: '#a5301f', belt: trim },
     whites: { top: old ? 'long' : 'tee', topC: white, bottom: old && !W ? 'long' : 'shorts', botC: white, sock: 0.75, sockC: white, shoe: white, stripe: old ? undefined : main },
-    jacket: { top: 'long', topC: old ? '#5a4a3a' : main, bottom: 'long', botC: old ? '#3c332b' : dark, sock: 1, sockC: dark, shoe: '#2b2420' },
+    jacket: { top: 'long', topC: main, bottom: 'long', botC: '#efe9da', sock: 1, sockC: dark, shoe: '#2b2420' },
     ride: { top: 'long', topC: old ? '#7a2420' : main, bottom: 'long', botC: '#efe8d8', sock: 0.02, sockC: '#17150f', shoe: '#17150f' },
     football: { top: 'tee', topC: main, bottom: old ? 'knee' : 'shorts', botC: old ? white : trim, sock: 0.12, sockC: main, shoe: dark, stripe: trim },
     suit: { top: 'long', topC: '#2f3a4c', bottom: 'long', botC: '#2a3341', sock: 1, sockC: dark, shoe: '#1c1614' },
@@ -121,13 +121,14 @@ export function buildPerson(k: Look, wear: Wear, detail: 0 | 1 | 2 = 1): Rig {
     if (t > 1.0) return cS;
     if ((D.top === 'singlet' || D.top === 'swimW') && t > 0.74 && ax > shoulder * 0.62 - 0.004) return cS;
     if (o === 'suit' && p.z > 0 && t > 0.45 && ax < 0.035 + (t - 0.45) * 0.06) return ax < 0.014 && t < 0.93 ? new THREE.Color('#8c2f24') : new THREE.Color('#f5f3ee');
+    if (o === 'jacket' && p.z > 0) { const v = 0.018 + (t - 0.42) * 0.075; if (t > 0.42 && ax < v) return ax < 0.012 && t < 0.93 ? cSt : new THREE.Color('#f7f4ec'); if (t > 0.4 && ax < v + 0.014) return cSt; if (ax > 0.06 && ax < 0.1 && t > 0.6 && t < 0.67 && p.x > 0) return cSt; }
     if (D.stripe && t > 0.52 && t < 0.63) return cSt;
     return cT;
   };
   const torso = surface(seg + 10, tRows, torsoAt);
   chest.position.y = 0.1;
   hips.add(chest);
-  const neckLen = 0.06 * (H / 1.78) + 0.008;
+  const neckLen = 0.042 * (H / 1.78) + 0.006;
   const neck = limb(neckLen + 0.05, (t) => lerp(neckR * 0.98, neckR * 1.12, t), skin, [], seg);
   neck.translate(0, torsoL + neckLen + 0.02, -0.004);
   mesh([neck], chest);
@@ -136,6 +137,10 @@ export function buildPerson(k: Look, wear: Wear, detail: 0 | 1 | 2 = 1): Rig {
     torsoAt((i + 0.5) / TS, (j + 0.5) / TS, pp);
     tc.copy(torsoCol(pp)).convertLinearToSRGB();
     const q = (j * TS + i) * 4; px[q] = tc.r * 255; px[q + 1] = tc.g * 255; px[q + 2] = tc.b * 255; px[q + 3] = 255;
+  }
+  if (detail) { // soften the edges of straps and collars
+    const src = px.slice(), K = [1, 2, 1];
+    for (let j = 1; j < TS - 1; j++) for (let i = 0; i < TS; i++) for (let c = 0; c < 3; c++) { let t = 0; for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) t += K[a + 1] * K[b + 1] * src[((j + b) * TS + ((i + a + TS) % TS)) * 4 + c]; px[(j * TS + i) * 4 + c] = t / 16; }
   }
   const tex = new THREE.DataTexture(px, TS, TS); tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
   const tm = new THREE.Mesh(torso, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 })); tm.castShadow = tm.receiveShadow = true; chest.add(tm);

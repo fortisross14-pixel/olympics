@@ -111,7 +111,7 @@ export function makeLook(seed: number, sex: 'M' | 'W', mixOf: Partial<Record<Anc
     seed, sex, age, skin, hair, eye, hairStyle, beard,
     lip: mix(skin, african ? '#8a4540' : '#b8524c', m ? 0.38 : 0.55),
     faceW: g(m ? 1 : 0.955, 0.045), jaw: g(m ? 1.05 : 0.93, 0.085), chinW: g(m ? 1.08 : 0.9, 0.12), chinLen: g(m ? 0.02 : -0.015, 0.035),
-    cheek: g(east ? 1.25 : 1, 0.3), brow: g(m ? 1.05 : 0.35, 0.3), browThick: clamp(g(m ? 1.1 : 0.68, 0.24), 0.4, 1.7), browTilt: g(-0.15, 0.4),
+    cheek: g(east ? 1.25 : 1, 0.3), brow: g(m ? 1.05 : 0.35, 0.3), browThick: clamp(g(m ? 1.1 : 0.68, 0.24), 0.4, 1.7), browTilt: g(0.25, 0.5),
     eyeSize: g(m ? 0.98 : 1.1, 0.07), eyeGap: g(1, 0.05), eyeTilt: g(east ? 0.14 : 0.02, 0.06), lid: clamp(g(east ? 0.62 : 0.42, 0.13), 0.12, 0.8),
     noseW: clamp(g(anc === 'westAfrica' || anc === 'pacific' ? 1.42 : east || anc === 'eastAfrica' ? 1.12 : m ? 1 : 0.86, 0.15), 0.7, 1.75),
     noseLen: g(m ? 1.02 : 0.93, 0.08), noseH: clamp(g(anc === 'westAfrica' || east ? 0.72 : anc === 'mena' || anc === 'south' ? 1.16 : 1, 0.17), 0.5, 1.5),
