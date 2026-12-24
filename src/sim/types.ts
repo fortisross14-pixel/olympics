@@ -1,15 +1,23 @@
 import type { BuildingId, SportId } from '../data/sports';
+import type { Three } from '../data/training';
+import type { Gifts } from '../data/gifts';
+import type { TrialRun } from '../data/trials';
 
 export type Load = 0 | 1 | 2 | 3;
 export type Comp = 0 | 1 | 2;
-export const LOADS = ['Rest', 'Easy', 'Steady', 'Hard'] as const;
-export const COMPS = ['Stay home', 'Some', 'Full season'] as const;
 
 export interface LogLine { y: number; what: string; ev: string; place: number; mark?: string }
 export interface Athlete {
   id: number; seed: number; name: string; sex: 'M' | 'W'; sport: SportId; ev: string;
   born: number; since: number;
   skill: number; pot: number; form: number; fat: number; nerve: number; mor: number; inj: number;
+  /** strength, fitness, technique now, and how far each can go; skill and pot are their mix for the event */
+  ab: Three; cap: Three;
+  /** half-days a week in the gym, at the venue and on technique; the rest of the twelve are free */
+  plan: Three;
+  /** what they enjoy: gym, venue, technique, free time, competing */
+  likes: number;
+  /** far from home: needs a bed */ far?: boolean; /** studies: was promised five free half-days */ study?: boolean;
   load: Load; comp: Comp; lever: string;
   /** the sport's own gauge, 0..100 */
   g: number;
@@ -44,8 +52,12 @@ export const TRAITS: Record<TraitId, { name: string; does: string }> = {
   late: { name: 'Late bloomer', does: 'Peaks three years later' },
   natural: { name: 'Natural', does: 'Always in form' },
 };
-export interface Prospect { a: Athlete; fee: number; pitch: string }
-export interface Coach { id: number; seed: number; name: string; sex: 'M' | 'W'; q: number; wage: number; born: number; ex?: string }
+/** Something a candidate insists on before joining. */
+export interface Ask { k: 'coach' | 'venue' | 'clinic' | 'canteen'; n: number }
+export interface Prospect { a: Athlete; fee: number; pitch: string; ask?: Ask; tested?: boolean; /** how they did at the trial, in rating points, and their place */ day?: number; rank?: number }
+export interface Wanted { p: Prospect; until: number; told?: boolean }
+export interface Study { id: string; left: number; total: number }
+export interface Coach { id: number; seed: number; name: string; sex: 'M' | 'W'; q: number; wage: number; born: number; ex?: string; /** the ability they teach best */ sp?: number }
 export interface Rival { id: number; seed: number; name: string; nat: string; sex: 'M' | 'W'; born: number; peak: number; at: number; g: number; s: number; b: number; w?: number }
 export interface Building { id: number; b: BuildingId; x: number; z: number; r: 0 | 1; lv: number; /** months until finished */ wip: number; who?: { seed: number; name: string; year: number; born: number; sex: 'M' | 'W' } }
 export interface Podium { n: string; c: string; s: number; m?: string; me?: 1; b?: number }
@@ -60,7 +72,7 @@ export type Modal =
   | { k: 'welcome' }
   | { k: 'cycle'; goal: Goal; year: number }
   | { k: 'news'; title: string; text: string; tone?: 'war' | 'good' }
-  | { k: 'scout'; list: Prospect[] }
+  | { k: 'scout'; list: Prospect[]; title: string; from?: string }
   | { k: 'card'; id: string; ath?: number; done?: string }
   | { k: 'meet'; name: string; lines: MeetLine[]; money: number }
   | { k: 'qualify'; lines: Array<{ id: number; ok: boolean; why: string }> }
@@ -81,7 +93,10 @@ export interface Game {
   land: number; buildings: Building[]; athletes: Athlete[];
   coaches: Partial<Record<SportId, Coach>>; auto: Partial<Record<SportId, boolean>>;
   pool: Coach[];
-  methods: string[]; monthly: Array<{ n: string; v: number; until: number }>;
+  /** what the nation is naturally good at */ gifts: Gifts;
+  /** research done */ methods: string[]; study: Study[]; /** ideas brought home from the Games: half price */ ideas: string[];
+  trial: TrialRun | null; trialLog: Record<string, number>; wanted: Wanted[];
+  monthly: Array<{ n: string; v: number; until: number }>;
   rivals: Record<string, Rival[]>;
   history: GamesResult[]; records: Record<string, Rec>; ours: Record<string, Rec>;
   legends: Legend[]; goal: Goal | null; next: number;

@@ -2,8 +2,11 @@ import { country } from '../data/countries';
 import { BUILDINGS, standardLevel } from '../data/buildings';
 import { hostOf, isWar, methodOf, type Method } from '../data/methods';
 import { COMBAT, SPORTS, eventOf, eventsSoon, goldLevel, nextGames, type EventDef, type SportId } from '../data/sports';
+import { HALF_DAYS, mixOf, spread, standardWeek, type Three } from '../data/training';
+import { giftLift, giftOf } from '../data/gifts';
+import { REGIONS, TRIALS, type Aim, type TrialId } from '../data/trials';
 import { clamp, gauss, pick, weighted, type Rng } from './rng';
-import type { Athlete, Building, Coach, Game, Prospect, TraitId } from './types';
+import type { Ask, Athlete, Building, Coach, Game, Prospect, TraitId } from './types';
 import { R, decYear, eventSex, makeName, monthOf, newId, yearOf } from './world';
 
 export const ageOf = (g: Game, a: { born: number }) => Math.floor(decYear(g) - a.born);
@@ -27,7 +30,13 @@ export function touching(g: Game, b: Building, id: string): number {
 }
 /** 1 = up to today's standard; lower when outdated, higher when ahead of its time. */
 export const quality = (g: Game, b: Building) => clamp(1 + (b.lv - standardLevel(yearOf(g))) * 0.24, 0.35, 1.5);
-export const beds = (g: Game) => g.buildings.reduce((s, b) => s + (b.b === 'dorm' && b.lv > 0 ? 2 + b.lv * 2 : 0), 2);
+export const beds = (g: Game) => g.buildings.reduce((s, b) => s + (b.b === 'dorm' && b.lv > 0 ? 2 + b.lv * 2 : 0), 0);
+export const boarders = (g: Game) => g.athletes.filter((a) => a.far && !a.team).length;
+/** How many athletes a sport's venue can train, and how many it has. Sports in one hall share the places. */
+export function placesOf(g: Game, s: SportId): { of: number; used: number } {
+  const id = SPORTS[s].home, [base, per] = BUILDINGS[id].room ?? [99, 0], lv = levelOf(g, id);
+  return { of: lv ? base + per * (lv - 1) : 0, used: g.athletes.filter((a) => !a.team && SPORTS[a.sport].home === id).length };
+}
 export const homeOf = (g: Game, s: SportId): Building | undefined => g.buildings.filter((b) => b.b === SPORTS[s].home && b.lv > 0).sort((a, b) => b.lv - a.lv)[0];
 export const openSports = (g: Game): SportId[] => {
   const y = nextGames(yearOf(g)), soon = new Set(eventsSoon(yearOf(g)).map((e) => e.sport));
@@ -41,20 +50,51 @@ export function venueFx(g: Game, s: SportId): VenueFx {
   return { q: quality(g, h), clinic: near('clinic'), canteen: near('canteen'), lab: near('lab'), garden: touching(g, h, 'garden') ? 1 : 0 };
 }
 
+// ---------- three abilities ----------
+const dot = (w: Three, x: Three) => w[0] * x[0] + w[1] * x[1] + w[2] * x[2];
+/** Recompute the two headline numbers from the three abilities. */
+export function resum(a: Athlete): void { if (a.team) return; const w = mixOf(eventOf(a.ev)); a.skill = dot(w, a.ab); a.pot = dot(w, a.cap); }
+/** Three values around a mean that still average out to it in this event's mix. */
+export function around(r: Rng, mean: number, w: Three, spreadBy: number, hi: number): Three {
+  const d = [0, 1, 2].map(() => gauss(r) * spreadBy) as Three, m = dot(w, d);
+  return d.map((x) => clamp(mean + x - m, 12, hi)) as Three;
+}
+export function lift(a: Athlete, by: number): void { a.ab = a.ab.map((x) => clamp(x + by, 10, 99)) as Three; if (a.team) a.skill += by; else resum(a); }
+export function liftCap(a: Athlete, by: number): void { a.cap = a.cap.map((x) => clamp(x + by, 10, 99)) as Three; if (a.team) a.pot += by; else resum(a); }
+/** What the scouts believe each ceiling to be. */
+export const seenCap = (a: Athlete, i: number) => clamp(a.cap[i] + a.fog * [1, -0.7, 0.8][(i + a.seed) % 3], a.ab[i], 99);
+export const freeOf = (a: Athlete) => HALF_DAYS - a.plan[0] - a.plan[1] - a.plan[2];
+export function setEvent(a: Athlete, id: string): void {
+  if (a.ev === id) return;
+  const same = eventOf(a.ev).fam === eventOf(id).fam; a.ev = id; a.pb = undefined; a.qr = 0; a.ab[2] = Math.max(15, a.ab[2] - (same ? 2 : 6)); a.plan = standardWeek(eventOf(id)); resum(a);
+}
+
 // ---------- new people ----------
 const TR: Array<[TraitId, number]> = [['none', 8], ['tough', 1], ['glass', 1], ['bigday', 1], ['nervy', 1], ['worker', 1.2], ['lazy', 1], ['leader', 0.8], ['late', 0.8], ['natural', 0.7]];
 export const eraDiff = (y: number) => clamp(1 + (y - 1905) / 22, 1, 7);
 
-export function makeAthlete(g: Game, r: Rng, e: EventDef, o: { age?: number; skill?: number; pot?: number } = {}): Athlete {
+/** A name nobody on campus, on the waiting list or in the room already has. */
+let batch: string[] = [];
+function newName(g: Game, r: Rng, sex: 'M' | 'W'): string {
+  const has = (n: string) => batch.includes(n) || g.athletes.some((a) => a.name === n) || g.wanted.some((w) => w.p.a.name === n) || g.pool.some((c) => c.name === n) || Object.values(g.coaches).some((c) => c?.name === n) || g.legends.some((l) => l.name === n);
+  let n = makeName(r, g.nat, sex); for (let i = 0; i < 12 && has(n); i++) n = makeName(r, g.nat, sex);
+  batch = [...batch.slice(-7), n]; return n;
+}
+export function makeAthlete(g: Game, r: Rng, e: EventDef, o: { age?: number; skill?: number; pot?: number; lift?: number; /** 0 raw teenager, 1 fully grown */ ripe?: number } = {}): Athlete {
   const y = decYear(g), d = SPORTS[e.sport], G = goldLevel(y + 4), sex = eventSex(r, e);
   const age = o.age ?? d.peak[0] - 5.5 + r() * 4.5 + (d.peak[0] > 25 ? 1.5 : 0);
   const scouts = g.buildings.find((b) => b.b === 'scouts' && b.lv > 0);
   const love = country(g.nat).love[e.sport] ?? 0;
-  const pot = clamp(o.pot ?? G - 8 + gauss(r) * 5.4 + love * 0.42 + (scouts ? 0.6 + quality(g, scouts) * 1.4 : 0) + sum(g, 'pot'), 38, 99);
-  const skill = o.skill ?? clamp(pot - 13 - r() * 9 - Math.max(0, d.peak[0] - 1 - age) * 1.4, 22, pot - 3);
+  // nobody has ever looked for talent here, so the first few trials find the obvious ones
+  const virgin = clamp((40 - g.t) / 12, 0, 1) * [1, 1, 0.8, 0.55][country(g.nat).play ?? 2], raw = o.pot ?? G - 10.6 + virgin * 4.3 + gauss(r) * 5 + love * 0.22 + giftLift(g.gifts[giftOf(e)]) + (o.lift ?? 0) + (scouts ? 0.5 + quality(g, scouts) * 1.2 : 0) + sum(g, 'pot');
+  // true champions stay rare however good the campus is
+  const pot = clamp(raw > G + 1 ? G + 1 + (raw - G - 1) * 0.5 : raw, 38, 98);
+  const skill = o.skill ?? clamp(o.ripe !== undefined ? pot - 21 + o.ripe * 17 + virgin * 3 + gauss(r) * 2 : pot - 13 + virgin * 5 - r() * 9 - Math.max(0, d.peak[0] - 1 - age) * 1.4, 22, pot - 3);
   const trait = weighted(r, TR, (t) => t[1])[0];
+  const w = mixOf(e), cap = around(r, pot, w, 5.5, 99), ab = around(r, skill, w, 4.5, 97).map((x, i) => Math.min(x, cap[i] - 1)) as Three;
   const a: Athlete = {
-    id: newId(g), seed: Math.floor(r() * 1e9), name: makeName(r, g.nat, sex), sex, sport: e.sport, ev: e.id, born: Math.round((y - age) * 10) / 10, since: g.t,
+    ab, cap, plan: standardWeek(e), likes: Math.floor(r() * 5),
+    id: newId(g), seed: Math.floor(r() * 1e9), name: newName(g, r, sex), sex, sport: e.sport, ev: e.id, born: Math.round((y - age) * 10) / 10, since: g.t,
     skill, pot, form: 50, fat: 12, nerve: 20 + r() * 25, mor: 65, inj: 0, load: 2, comp: 1, lever: d.levers[0]?.id ?? '', g: 40, trait,
     fog: Math.max(1, 8 - (scouts ? scouts.lv * 1.3 : 0)) * (0.6 + r() * 0.4) * (r() < 0.5 ? -1 : 1), medals: [0, 0, 0], games: [], qr: 0, log: [],
   };
@@ -67,41 +107,72 @@ export function makeAthlete(g: Game, r: Rng, e: EventDef, o: { age?: number; ski
   if (e.sport === 'gymnastics') { a.diff = Math.max(1, Math.round(eraDiff(y) - 1)); a.g = 62; }
   if (e.sport === 'triathlon') a.legs = [0, 0, 0].map(() => Math.round(-9 + r() * 10)) as [number, number, number];
   if (e.sport === 'climbing') a.sty = [0, 0, 0].map(() => Math.round(25 + r() * 25)) as [number, number, number];
-  return a;
+  resum(a); return a;
 }
 export function makeTeam(g: Game, r: Rng, e: EventDef): Athlete {
   const a = makeAthlete(g, r, e, { age: 25, skill: goldLevel(yearOf(g)) - 24, pot: goldLevel(yearOf(g)) - 20 });
-  a.team = true; a.trait = 'none'; a.comp = 1; a.g = 40; a.fog = 0; a.nerve = 40;
+  a.skill = goldLevel(yearOf(g)) - 24; a.pot = a.skill + 4; a.team = true; a.trait = 'none'; a.comp = 1; a.g = 40; a.fog = 0; a.nerve = 40;
   return a;
 }
 export function makeCoach(g: Game, r: Rng, minQ = 0): Coach {
   const hq = levelOf(g, 'hq'), sex = yearOf(g) > 1960 && r() < 0.35 ? 'W' : 'M';
   const q = clamp(Math.round(1 + r() * 2.2 + (hq - standardLevel(yearOf(g))) * 0.4 + minQ + (r() < 0.12 ? 1.4 : 0)), 1, 5);
-  return { id: newId(g), seed: Math.floor(r() * 1e9), name: makeName(r, g.nat, sex), sex, q, wage: 0, born: yearOf(g) - 34 - Math.floor(r() * 22) };
+  return { id: newId(g), seed: Math.floor(r() * 1e9), name: newName(g, r, sex), sex, q, wage: 0, born: yearOf(g) - 34 - Math.floor(r() * 22), sp: Math.floor(r() * 3) };
 }
 export const costScale = (y: number) => (y < 1920 ? 1 : y < 1950 ? 1.35 : y < 1976 ? 1.9 : y < 2000 ? 2.7 : 3.4);
 export const coachWage = (g: Game, c: Coach) => Math.round((0.5 + c.q * 0.75) * (g.athletes.some((a) => g.coaches[a.sport] === c) ? 1 : 0.2) * costScale(yearOf(g)) * 10) / 10;
 export const coachFee = (g: Game, c: Coach) => Math.round(((8 + c.q * c.q * 6) * costScale(yearOf(g))) / 5) * 5;
-export const stipend = (g: Game, a: Athlete) => Math.round((a.team ? 2.5 : 0.45 + a.skill / 110 + (yearOf(g) >= 1984 ? Math.max(0, a.skill - 70) * 0.045 : 0)) * costScale(yearOf(g)) * 10) / 10;
+export const stipend = (g: Game, a: Athlete) => Math.round((a.team ? 2.5 : 0.45 + a.skill / 110 + (yearOf(g) >= 1984 ? Math.max(0, a.skill - 70) * 0.03 : 0)) * costScale(yearOf(g)) * 10) / 10;
 export const compCost = (g: Game, a: Athlete) => Math.round(([0, 0.5, 1.25][a.comp] * (isWar(yearOf(g), monthOf(g)) ? 0 : 1)) * (a.team ? 2 : 1) * costScale(yearOf(g)) * (1 + sum(g, 'travel')) * 10) / 10;
 export const leverCost = (g: Game, a: Athlete) => Math.round((SPORTS[a.sport].levers.find((l) => l.id === a.lever)?.cost ?? 0) * 0.55 * costScale(yearOf(g)) * 10) / 10;
 
-/** One spring's candidates. Venues you own decide which sports turn up. */
-export function scout(g: Game, extra = 0): Prospect[] {
-  const r = R(g), open = openSports(g).filter((s) => s !== 'football' && !(g.auto[s] && false));
-  if (!open.length) return [];
-  const evs = eventsSoon(yearOf(g)).filter((e) => open.includes(e.sport));
-  const sc = levelOf(g, 'scouts'), n = clamp(3 + (sc ? 1 : 0) + (sc >= 3 ? 1 : 0) + sum(g, 'prospects') + extra, 3, 7);
-  const out: Prospect[] = [], used = new Set<string>();
+/** Why good people want to come and train here, sport by sport. Out of 100. */
+export function appeal(g: Game, s: SportId): { total: number; parts: Array<{ n: string; v: number; max: number }> } {
+  const h = homeOf(g, s), dorm = g.buildings.filter((b) => b.b === 'dorm' && b.lv > 0).sort((a, b) => b.lv - a.lv)[0], c = g.coaches[s];
+  const parts = [
+    { n: BUILDINGS[SPORTS[s].home].name, v: h ? 28 * Math.min(1.25, quality(g, h)) : 0, max: 35 }, { n: 'Coach', v: (c?.q ?? 0) * 5, max: 25 },
+    { n: 'Residence', v: dorm ? 12 * Math.min(1.25, quality(g, dorm)) : 0, max: 15 }, { n: 'Fame', v: Math.min(25, Math.sqrt(g.fame) * 2.6), max: 25 },
+  ];
+  return { total: Math.round(parts.reduce((n, p) => n + p.v, 0)), parts };
+}
+export const trialNames = (g: Game, k: TrialId, m: Aim = {}) => m.ev ? `${eventOf(m.ev).name}: ${TRIALS[k].name.toLowerCase()}, ${yearOf(g)}` : k === 'trip' && m.region ? `Back from ${REGIONS[m.region].name.toLowerCase()}` : k === 'gate' ? TRIALS.gate.name : `${TRIALS[k].name}, ${yearOf(g)}`;
+export const trialKey = (k: TrialId, m: Aim = {}) => `${k}${m.ev ?? m.sport ?? m.region ?? ''}`;
+/** The same well cannot be drawn from every season: 0 fresh, 1 just used. */
+export const drained = (g: Game, key: string) => clamp(1 - (g.t - (g.trialLog[key] ?? -99)) / 14, 0, 1);
+export const trialEvents = (g: Game, m: Aim = {}) => { const open: SportId[] = openSports(g).filter((s) => s !== 'football'); return eventsSoon(yearOf(g)).filter((e) => open.includes(e.sport) && (!m.ev || e.id === m.ev) && (!m.sport || e.sport === m.sport) && (!m.region || REGIONS[m.region].fams.includes(e.fam))); };
+/** The people who turn up. Better facilities, coaches and fame bring more of them, and better ones.
+ *  At a trial for one event all ages come: the older ones are better today, the younger ones have further to go. */
+export function recruits(g: Game, k: TrialId, m: Aim = {}): Prospect[] {
+  const r = R(g), T = TRIALS[k], evs = trialEvents(g, m); if (!evs.length) return [];
+  const dry = drained(g, trialKey(k, m)), y = yearOf(g), pull = (s: SportId) => (appeal(g, s).total - 45) * 0.06, avg = evs.reduce((n, e) => n + pull(e.sport), 0) / evs.length;
+  const n = k === 'gate' ? 1 : clamp(Math.round(T.n + avg * 0.5 + sum(g, 'prospects') - dry * 2), 2, 8), used = new Set<string>(), out: Prospect[] = [];
   for (let i = 0; i < n; i++) {
-    const e = weighted(r, evs, (x) => (used.has(x.id) ? 0.05 : used.has(x.sport) ? 0.35 : 1) * (g.athletes.some((a) => a.ev === x.id) ? 0.45 : 1) * (1 + (country(g.nat).love[x.sport] ?? 0) / 8));
+    const e = weighted(r, evs, (x) => (used.has(x.id) ? (m.sport ? 0.4 : 0.05) : used.has(x.sport) && !m.sport ? 0.35 : 1) * (g.athletes.some((a) => a.ev === x.id) ? 0.6 : 1) * (0.6 + g.gifts[giftOf(x)] * 0.4));
     used.add(e.id); used.add(e.sport);
-    const a = makeAthlete(g, r, e);
-    const up = a.pot - goldLevel(yearOf(g) + 5);
-    out.push({ a, fee: Math.round(((5 + Math.max(0, a.skill - 35) * 0.45 + Math.max(0, up + 12) * 0.5) * costScale(yearOf(g))) / 1) , pitch: pick(r, up + a.fog > 2 ? PITCH.hot : up + a.fog > -6 ? PITCH.good : PITCH.ok) });
+    const far = r() > T.near, top = SPORTS[e.sport].peak[0], ripe = T.one ? clamp((i + 0.15 + r() * 0.7) / n, 0, 1) : undefined;
+    const a = makeAthlete(g, r, e, { lift: T.lift + pull(e.sport) + (far ? 1 : -0.6) - dry * 3 + (ripe === undefined ? 0 : 3.2 - ripe * 6.4), age: ripe !== undefined ? 15 + ripe * (top + 3 - 15) : T.young ? 14.2 + r() * 2.4 : undefined, ripe });
+    if (T.young) a.ab = a.ab.map((x) => Math.max(15, x - 3)) as Three;
+    // a teenager is a guess, a grown athlete is what you see
+    a.fog *= T.young ? 1.5 : ripe === undefined ? 1 : 1.5 - ripe * 1.1; resum(a);
+    a.far = far;
+    const up = a.pot - goldLevel(y + 5), p: Prospect = { a, day: dayRating(g, a) + gauss(r) * 1.2, fee: Math.round((4 + Math.max(0, a.skill - 35) * 0.42 + Math.max(0, up + 12) * 0.5) * costScale(y)), pitch: pick(r, up + a.fog > 2 ? PITCH.hot : up + a.fog > -6 ? PITCH.good : PITCH.ok) };
+    // the good ones can afford to be choosy
+    if (r() < clamp(0.24 + (up + 6) * 0.05, 0.1, 0.8)) { const ask = wish(g, r, a, up); if (ask === 'study') a.study = true; else if (ask) p.ask = ask; }
+    out.push(p);
   }
+  if (T.one) out.sort((a, b) => b.day! - a.day!).forEach((p, i) => { p.rank = i + 1; });
   return out;
 }
+function wish(g: Game, r: Rng, a: Athlete, up: number): Ask | 'study' | null {
+  const o: Array<Ask | 'study'> = ['study'], h = homeOf(g, a.sport), cq = g.coaches[a.sport]?.q ?? 0;
+  if (cq < 4) o.push({ k: 'coach', n: Math.min(4, Math.max(2, cq + 1, up > 2 ? 3 : 0)) });
+  if (h && h.lv < 5 && (h.lv < standardLevel(yearOf(g) + 4) || up > 0)) o.push({ k: 'venue', n: h.lv + 1 });
+  if (!levelOf(g, 'canteen')) o.push({ k: 'canteen', n: 1 });
+  if (!levelOf(g, 'clinic') && yearOf(g) >= 1902) o.push({ k: 'clinic', n: 1 });
+  return pick(r, o);
+}
+export const askText = (a: Athlete, k: Ask): string => k.k === 'coach' ? `Wants a ${k.n}-star coach` : k.k === 'venue' ? `Wants a level ${k.n} ${BUILDINGS[SPORTS[a.sport].home].name.toLowerCase()}` : k.k === 'canteen' ? 'Wants a canteen' : 'Wants a clinic on campus';
+export const askMet = (g: Game, a: Athlete, k?: Ask): boolean => !k || (k.k === 'coach' ? (g.coaches[a.sport]?.q ?? 0) >= k.n : k.k === 'venue' ? (homeOf(g, a.sport)?.lv ?? 0) >= k.n : levelOf(g, k.k) > 0);
 const PITCH = {
   hot: ['The scouts stopped talking when this one started.', 'Won in borrowed shoes.', 'Coaches from three regions are asking.', 'A once-in-a-decade find, if the scouts are right.'],
   good: ['Raw, quick to learn.', 'Second at the national championships.', 'Trains before work, every day.', 'Good hands, good head.'],
@@ -154,26 +225,24 @@ export function eventOffset(a: Athlete, e: EventDef): number {
   if (a.ev === e.id) return 0;
   const f = eventOf(a.ev).fam === e.fam;
   const h = ((a.seed ^ (e.id.length * 7919 + e.from * 31)) % 100) / 100;
-  return f ? -1.5 - Math.abs(h) * 4 : -14 - Math.abs(h) * 6;
+  const swing = a.team ? 0 : clamp(dot(mixOf(e), a.ab) - a.skill, -12, 5);
+  return swing + (f ? -1.5 - Math.abs(h) * 3 : -11 - Math.abs(h) * 5);
 }
 
 // ---------- one month of training ----------
-export function trainMonth(g: Game, a: Athlete): void {
-  const r = R(g), d = SPORTS[a.sport], y = yearOf(g), age = decYear(g) - a.born, v = venueFx(g, a.sport), c = g.coaches[a.sport], auto = !!g.auto[a.sport];
-  if (a.up && g.t >= a.up) a.up = undefined;
-  const hurt = a.inj > 0;
-  const load = hurt ? 0 : a.load;
-  if (a.team) return teamMonth(g, a, r);
-  // fatigue and injuries
-  const rest = 6 * v.canteen + 2 * v.clinic - sum(g, 'fatigue') + (a.trait === 'lazy' ? 6 : 0);
-  const cut = a.sport === 'judo' && a.lever === 'cut';
-  const target = Math.max(0, [0, 16, 42, 84][load] + (hurt ? 0 : [0, 7, 17][a.comp]) + (cut ? 24 : 0) + Math.max(0, age - 30) * 0.6 - rest);
-  a.fat += (target - a.fat) * 0.42;
-  if (hurt) { a.inj = Math.max(0, a.inj - (v.clinic > 0.6 ? 1.35 : 1)); if (a.inj < 0.5) a.inj = 0; }
-  else if (load || a.comp) {
-    const risk = (0.0035 + Math.max(0, a.fat - 42) ** 1.45 * 0.00026) * d.injury * (a.trait === 'tough' ? 0.5 : a.trait === 'glass' ? 1.8 : 1) * Math.max(0.3, 1 + sum(g, 'injury')) * (1 - 0.32 * v.clinic) * (1 + Math.max(0, age - d.peak[1]) * 0.06);
-    if (r() < risk && g.t > 5) { a.inj = 1 + Math.floor(r() * 4 + a.fat / 45); a.form -= 14; a.mor -= 6; toast(g, `${a.name} is injured: out for ${a.inj} month${a.inj > 1 ? 's' : ''}.`, 'bad', a.id); }
-  }
+export interface Month { hurt: boolean; load: number; free: number; /** monthly change of each ability */ gain: Three; fat: number; form: number; mor: number; like: number }
+/** Where the current week is taking an athlete. The screen shows this and the month applies it. */
+export function forecast(g: Game, a: Athlete): Month {
+  const d = SPORTS[a.sport], w = mixOf(eventOf(a.ev)), age = decYear(g) - a.born, v = venueFx(g, a.sport), c = g.coaches[a.sport], auto = !!g.auto[a.sport], hurt = a.inj > 0, load = hurt ? 0 : a.load;
+  const free = freeOf(a), work = HALF_DAYS - free, idle = load === 0, s = idle ? ([0, 0, 0] as Three) : a.plan;
+  // tiredness
+  const rest = 6 * v.canteen + 2 * v.clinic - sum(g, 'fatigue') + (a.trait === 'lazy' ? 6 : 0), cut = a.sport === 'judo' && a.lever === 'cut';
+  const fat = clamp(work * [0, 1.8, 4.7, 9.3][load] + (hurt ? 0 : [0, 7, 17][a.comp]) + (cut ? 24 : 0) + Math.max(0, age - 30) * 0.6 - rest, 0, 100);
+  // happiness: free time, and doing what they like
+  const doing = [s[0] >= 4, s[1] >= 4, s[2] >= 4, free >= 5 || idle, a.comp === 2][a.likes], missing = [s[0] === 0, s[1] === 0, s[2] === 0, free < 3 && !idle, a.comp === 0][a.likes], like = doing ? 1 : missing ? -1 : 0;
+  const leisure = idle ? 6 : free >= 3 ? Math.min(12, (free - 3) * 4) : (free - 3) * 8;
+  const mor = clamp(58 + 9 * v.garden + 5 * v.canteen + leisure + like * 9 - (load === 3 ? 8 : 0) + campusCheer(g) - (hurt ? 8 : 0) - (a.study && free < 5 && !idle ? 22 : 0), 8, 98);
+  const form = a.trait === 'natural' ? 66 : clamp(46 + [0, 9, 17][a.comp] + [-14, 4, 8, 3][load] + (a.mor - 60) * 0.15 - Math.max(0, a.fat - 30) * 0.42 + sum(g, 'form') - (hurt ? 22 : 0), 8, 96);
   // progress
   const late = (a.trait === 'late' ? 3 : 0) + sum(g, 'career') * 0.5;
   const ageF = age < d.peak[0] - 4 ? 0.85 : age <= d.peak[0] + 1 + late ? 1.15 : age <= d.peak[1] + late ? 0.72 : 0.2;
@@ -181,26 +250,45 @@ export function trainMonth(g: Game, a: Athlete): void {
   let boost = 1;
   for (const m of mods(g)) if (m.growth && (!m.sports || m.sports.includes(a.sport))) boost += m.growth;
   const sharp = a.sport === 'wrestling' ? 0.72 + a.g * 0.0055 : a.sport === 'archery' ? (a.lever === 'calm' ? 1.1 : 0.85) : a.sport === 'shooting' ? (load ? 1.1 / [1, 0.9, 1, 1.45][load] : 1) : 1;
-  const eff = [0, 0.5, 1, 1.45][load] * v.q ** 0.8 * (1 + 0.12 * v.lab) * coach * ageF * boost * sharp * (a.trait === 'worker' ? 1.15 : a.trait === 'lazy' ? 0.88 : 1) * (auto ? 0.92 : 1) * (0.75 + a.mor / 240) * (a.fat > 62 ? 0.7 : 1);
-  a.skill += 0.0235 * eff * Math.max(0, a.pot + 2 - a.skill);
-  const over = age - d.peak[1] - late - sum(g, 'career') * 0.5;
-  if (over > 0) a.skill -= 0.045 + over * 0.034;
-  a.skill = clamp(a.skill, 15, 99);
+  const eff = [0, 0.5, 1, 1.45][load] * coach * ageF * boost * sharp * (a.trait === 'worker' ? 1.15 : a.trait === 'lazy' ? 0.88 : 1) * (auto ? 0.92 : 1) * (0.75 + a.mor / 240) * (a.fat > 62 ? 0.7 : 1);
+  const hall = g.buildings.filter((b) => b.b === 'gym' && b.lv > 0).sort((p, q) => q.lv - p.lv)[0], place = [hall ? quality(g, hall) ** 0.8 : 0.5, v.q ** 0.8, v.q ** 0.5 * (1 + 0.16 * v.lab)];
+  const over = age - d.peak[1] - late - sum(g, 'career') * 0.5, gain: Three = [0, 0, 0];
+  for (let i = 0; i < 3; i++) {
+    // a fifth half-day of the same thing is worth much less than the first
+    const dose = s[i] ? (s[i] / Math.max(1.5, 9 * w[i])) ** 0.6 : 0;
+    const spare = a.cap[i] + 2 - a.ab[i];
+    gain[i] = dose ? 0.0235 * eff * place[i] * Math.min(1.45, dose) * (c && c.sp === i ? 1.2 : 1) * Math.max(0, spare) : a.ab[i] > a.cap[i] * 0.55 ? -0.09 : 0;
+    if (over > 0) gain[i] -= (0.045 + over * 0.034) * [1.2, 1.25, 0.65][i];
+  }
+  return { hurt, load, free, gain, fat, form, mor, like };
+}
+export function trainMonth(g: Game, a: Athlete): void {
+  const r = R(g), d = SPORTS[a.sport], age = decYear(g) - a.born, v = venueFx(g, a.sport);
+  if (a.up && g.t >= a.up) a.up = undefined;
+  if (a.team) return teamMonth(g, a, r);
+  const M = forecast(g, a), { hurt, load } = M;
+  a.fat += (M.fat - a.fat) * 0.42;
+  if (hurt) { a.inj = Math.max(0, a.inj - (v.clinic > 0.6 ? 1.35 : 1)); if (a.inj < 0.5) a.inj = 0; }
+  else if (load || a.comp) {
+    // heavy gym weeks on a tired body are what breaks people
+    const risk = (0.0035 + Math.max(0, a.fat - 42) ** 1.45 * 0.00026) * d.injury * (1 + Math.max(0, a.plan[0] - 5) * 0.12) * (a.trait === 'tough' ? 0.5 : a.trait === 'glass' ? 1.8 : 1) * Math.max(0.3, 1 + sum(g, 'injury')) * (1 - 0.32 * v.clinic) * (1 + Math.max(0, age - d.peak[1]) * 0.06);
+    if (r() < risk && g.t - a.since > 3) { a.inj = 1 + Math.floor(r() * 4 + a.fat / 45); a.form -= 14; a.mor -= 6; toast(g, `${a.name} is injured: out for ${a.inj} month${a.inj > 1 ? 's' : ''}.`, 'bad', a.id); }
+  }
+  a.ab = a.ab.map((x, i) => clamp(x + M.gain[i], 12, 99)) as Three; resum(a);
   a.fog *= 0.985;
-  // sharpness
-  const f = a.trait === 'natural' ? 66 : clamp(46 + [0, 9, 17][a.comp] + [-14, 4, 8, 3][load] + (a.mor - 60) * 0.15 - Math.max(0, a.fat - 30) * 0.42 + sum(g, 'form') - (hurt ? 22 : 0), 8, 96);
-  a.form += (f - a.form) * 0.4;
-  a.mor += (clamp(58 + 9 * v.garden + 5 * v.canteen - (load === 3 ? 9 : 0) + (load === 0 ? 4 : 0) + campusCheer(g) - (hurt ? 8 : 0), 15, 98) - a.mor) * 0.12;
+  a.form += (M.form - a.form) * 0.4;
+  a.mor += (M.mor - a.mor) * 0.12;
   if (a.comp && !hurt) a.nerve = clamp(a.nerve + [0, 0.35, 0.8][a.comp] * (1 + sum(g, 'nerve')) * (1 - a.nerve / 110), 0, 100);
   gaugeMonth(g, a, r, load, hurt);
 }
 export const campusCheer = (g: Game) => Math.min(8, g.buildings.filter((b) => b.b === 'statue' && b.lv).length * 3) + (g.athletes.some((x) => x.trait === 'leader') ? 4 : 0);
 
 function gaugeMonth(g: Game, a: Athlete, r: Rng, load: number, hurt: boolean): void {
-  const k = 1 + sum(g, 'gauge'), go = hurt ? 0 : 1, add = (x: number) => { a.g = clamp(a.g + (x > 0 ? x * k : x), 0, 100); };
+  const st = standardWeek(eventOf(a.ev)), which = ({ swimming: 1, triathlon: 1, weightlifting: 2, gymnastics: 2, archery: 2, climbing: 2 } as Partial<Record<SportId, number>>)[a.sport], dose = which === undefined ? 1 : clamp(a.plan[which] / Math.max(1, st[which]), 0, 1.4);
+  const k = (1 + sum(g, 'gauge')) * dose, go = hurt ? 0 : 1, add = (x: number) => { a.g = clamp(a.g + (x > 0 ? x * k : x), 0, 100); };
   switch (a.sport) {
     case 'athletics': a.g += (clamp([25, 52, 78][a.comp] + [-10, 4, 8, 0][load], 0, 100) - a.g) * 0.25; break;
-    case 'swimming': add(hurt ? -4 : [-3.6, -1, 2, 6][load] * (load >= 2 ? 1 - a.g / 125 : 1)); break;
+    case 'swimming': add(hurt ? -4 : [-3.6, -1, 2, 6][load === 3 && dose < 0.6 ? 2 : load] * (load >= 2 ? 1 - a.g / 125 : 1)); break;
     case 'weightlifting': add(go * [-1, 0.6, 2.6, 0.8][load] * (1 - a.g / 118)); if (hurt) add(-1.5); break;
     case 'wrestling': {
       const mates = g.athletes.filter((x) => x.id !== a.id && COMBAT.includes(x.sport) && x.inj === 0).length;
@@ -226,7 +314,7 @@ function teamMonth(g: Game, a: Athlete, r: Rng): void {
   const home = homeOf(g, 'football'), G = goldLevel(yearOf(g));
   a.g = clamp(a.g + ({ none: -0.35, regional: 0.4, national: 0.95 }[a.lever] ?? 0) * (1 + sum(g, 'gauge')) * (1 - a.g / 125) + (home ? (quality(g, home) - 0.9) * 0.1 : -0.2), 0, 100);
   const wave = Math.sin((g.t / 12 / 13 + (a.seed % 100) / 100) * Math.PI * 2) * 5;
-  a.pot = clamp(G - 25 + a.g * 0.27 + (country(g.nat).love.football ?? 0) * 0.8 + wave, 25, 98);
+  a.pot = clamp(G - 25.4 + giftLift(g.gifts.ball) + a.g * 0.27 + (country(g.nat).love.football ?? 0) * 0.8 + wave, 25, 98);
   const c = g.coaches.football;
   a.skill += (a.pot + (c ? c.q * 0.9 - 1.5 : -2.5) - a.skill) * 0.03;
   a.nerve = clamp(a.nerve + a.comp * 0.25, 0, 90);
@@ -237,8 +325,14 @@ export function toast(g: Game, text: string, tone: 'good' | 'bad' | 'info' = 'in
   if (g.toasts.length > 30) g.toasts.shift();
 }
 
+/** A sensible week: what the event needs, tilted towards whatever has most room to grow. */
+export function suggestWeek(a: Athlete): Three {
+  const w = mixOf(eventOf(a.ev)), free = a.study || a.fat > 56 || a.mor < 42 || a.likes === 3 ? 5 : 3;
+  return spread(HALF_DAYS - free, w.map((x, i) => x * (0.45 + Math.max(0, seenCap(a, i) - a.ab[i]) / 16)) as Three);
+}
 /** What a coach left in charge does each month. */
 export function delegate(g: Game, a: Athlete): void {
+  a.plan = suggestWeek(a);
   const y = nextGames(yearOf(g) + (monthOf(g) > 6 && yearOf(g) % 4 === 0 ? 1 : 0)), m = (y - 1893) * 12 + 6 - g.t, d = SPORTS[a.sport];
   a.load = a.fat > 58 ? 1 : m <= 1 ? 1 : a.sport === 'swimming' ? (m <= 2 ? 1 : a.fat > 50 ? 2 : 3) : 2;
   a.comp = a.sport === 'tennis' ? 2 : a.sport === 'boxing' ? (m < 18 && m > 4 ? 1 : 0) : a.sport === 'fencing' || a.sport === 'shooting' ? 2 : 1;

@@ -4,30 +4,31 @@ export interface BuildingDef {
   id: BuildingId; name: string; group: 'venue' | 'support' | 'looks';
   w: number; d: number; cost: number; upkeep: number; from: number; max: number;
   does: string; sports?: SportId[]; lake?: boolean; many?: boolean;
+  /** research that opens it */ tech?: string; /** athletes it can train at level 1, and extra per level */ room?: [number, number];
 }
 const b = (id: BuildingId, name: string, group: BuildingDef['group'], w: number, d: number, cost: number, upkeep: number, from: number, does: string, o: Partial<BuildingDef> = {}): BuildingDef => ({ id, name, group, w, d, cost, upkeep, from, max: group === 'looks' ? 1 : 5, does, ...o });
 
 export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   hq: b('hq', 'Headquarters', 'support', 3, 2, 140, 0, 1893, 'Raises the state grant. Better offices bring better coaches.'),
-  track: b('track', 'Running track', 'venue', 6, 4, 150, 1.5, 1893, 'Trains athletics.', { sports: ['athletics'] }),
-  gym: b('gym', 'Strength hall', 'venue', 2, 2, 90, 1, 1893, 'Trains weightlifting and wrestling.', { sports: ['weightlifting', 'wrestling'] }),
-  pool: b('pool', 'Swimming pool', 'venue', 4, 2, 170, 2, 1893, 'Trains swimming, and later triathlon.', { sports: ['swimming', 'triathlon'] }),
-  combat: b('combat', 'Fencing and boxing hall', 'venue', 3, 2, 120, 1.2, 1893, 'Trains fencing, boxing and later judo.', { sports: ['fencing', 'boxing', 'judo'] }),
-  tennis: b('tennis', 'Tennis courts', 'venue', 3, 2, 80, 1, 1893, 'Trains tennis.', { sports: ['tennis'] }),
-  range: b('range', 'Shooting range', 'venue', 2, 3, 75, 0.8, 1893, 'Trains shooting and archery.', { sports: ['shooting', 'archery'] }),
-  boathouse: b('boathouse', 'Boathouse', 'venue', 3, 2, 120, 1.2, 1897, 'Trains rowing. Must stand on the lake shore.', { sports: ['rowing'], lake: true }),
-  velodrome: b('velodrome', 'Velodrome', 'venue', 5, 3, 190, 1.8, 1897, 'Trains cycling.', { sports: ['cycling'] }),
-  gymhall: b('gymhall', 'Gymnastics hall', 'venue', 3, 2, 140, 1.4, 1908, 'Trains gymnastics.', { sports: ['gymnastics'] }),
-  stables: b('stables', 'Stables', 'venue', 4, 3, 200, 2.5, 1908, 'Trains riders and keeps their horses.', { sports: ['equestrian'] }),
+  track: b('track', 'Running track', 'venue', 6, 4, 150, 1.5, 1893, 'Trains athletics.', { sports: ['athletics'], room: [6, 2] }),
+  gym: b('gym', 'Strength hall', 'venue', 2, 2, 90, 1, 1893, 'Trains weightlifting and wrestling. Every athlete’s gym sessions happen here.', { sports: ['weightlifting', 'wrestling'], room: [4, 2] }),
+  pool: b('pool', 'Swimming pool', 'venue', 4, 2, 170, 2, 1893, 'Trains swimming, and later triathlon.', { sports: ['swimming', 'triathlon'], room: [5, 2] }),
+  combat: b('combat', 'Fencing and boxing hall', 'venue', 3, 2, 120, 1.2, 1893, 'Trains fencing, boxing and later judo.', { sports: ['fencing', 'boxing', 'judo'], room: [5, 3] }),
+  tennis: b('tennis', 'Tennis courts', 'venue', 3, 2, 80, 1, 1893, 'Trains tennis.', { sports: ['tennis'], room: [3, 1] }),
+  range: b('range', 'Shooting range', 'venue', 2, 3, 75, 0.8, 1893, 'Trains shooting and archery.', { sports: ['shooting', 'archery'], room: [4, 2] }),
+  boathouse: b('boathouse', 'Boathouse', 'venue', 3, 2, 120, 1.2, 1897, 'Trains rowing. Must stand on the lake shore.', { sports: ['rowing'], room: [4, 2], lake: true }),
+  velodrome: b('velodrome', 'Velodrome', 'venue', 5, 3, 190, 1.8, 1897, 'Trains cycling.', { sports: ['cycling'], room: [4, 2] }),
+  gymhall: b('gymhall', 'Gymnastics hall', 'venue', 3, 2, 140, 1.4, 1908, 'Trains gymnastics.', { sports: ['gymnastics'], room: [4, 2] }),
+  stables: b('stables', 'Stables', 'venue', 4, 3, 200, 2.5, 1908, 'Trains riders and keeps their horses.', { sports: ['equestrian'], room: [3, 1] }),
   pitch: b('pitch', 'Football pitch', 'venue', 5, 3, 160, 1.5, 1904, 'Founds the national football team.', { sports: ['football'] }),
-  wall: b('wall', 'Climbing wall', 'venue', 2, 2, 260, 3, 2016, 'Trains climbing.', { sports: ['climbing'] }),
-  dorm: b('dorm', 'Residence', 'support', 2, 2, 80, 0.8, 1893, 'Four beds, plus two for each level. No bed, no athlete.', { many: true }),
-  canteen: b('canteen', 'Canteen', 'support', 2, 2, 90, 1, 1893, 'Less fatigue. Works best next to the venues.', { many: true }),
-  clinic: b('clinic', 'Medical clinic', 'support', 2, 2, 130, 1.6, 1900, 'Fewer and shorter injuries. Works best next to the venues.', { many: true }),
-  lab: b('lab', 'Sports science lab', 'support', 2, 2, 240, 3, 1956, 'Faster progress. Works best next to the venues.', { many: true }),
-  scouts: b('scouts', 'Scouting office', 'support', 2, 1, 90, 1, 1897, 'More and better prospects each spring.'),
-  press: b('press', 'Press and sponsors', 'support', 2, 2, 150, 1, 1920, 'Turns success into money. Sponsors come once the amateur rules go.'),
-  museum: b('museum', 'Hall of Fame', 'support', 3, 2, 180, 0.5, 1904, 'Visitors pay to see your medals. The more medals, the more they pay.'),
+  wall: b('wall', 'Climbing wall', 'venue', 2, 2, 260, 3, 2016, 'Trains climbing.', { sports: ['climbing'], room: [4, 1] }),
+  dorm: b('dorm', 'Residence', 'support', 2, 2, 80, 0.8, 1893, 'Four beds, and two more with each level. People from far away need one.', { many: true }),
+  canteen: b('canteen', 'Canteen', 'support', 2, 2, 90, 1, 1893, 'Less fatigue, better free time. Works best next to the venues.', { many: true }),
+  clinic: b('clinic', 'Medical clinic', 'support', 2, 2, 130, 1.6, 1893, 'Fewer and shorter injuries. Works best next to the venues.', { many: true, tech: 'sportsmed' }),
+  lab: b('lab', 'Sports science lab', 'support', 2, 2, 240, 3, 1893, 'Faster technique and faster research. Works best next to the venues.', { many: true, tech: 'science' }),
+  scouts: b('scouts', 'Scouting office', 'support', 2, 1, 90, 1, 1893, 'Better candidates, judged more accurately. Opens scouting trips.', { tech: 'scouting' }),
+  press: b('press', 'Press and sponsors', 'support', 2, 2, 150, 1, 1893, 'Turns success into money. Sponsors come once the amateur rules go.', { tech: 'pressoffice' }),
+  museum: b('museum', 'Hall of Fame', 'support', 3, 2, 180, 0.5, 1893, 'Visitors pay to see your medals. The more medals, the more they pay.'),
   garden: b('garden', 'Garden', 'looks', 1, 1, 12, 0, 1893, 'Raises morale at the venues it touches.', { many: true }),
   statue: b('statue', 'Champion statue', 'looks', 1, 1, 60, 0, 1896, 'A bronze of your greatest champion. Raises morale all over campus.', { many: true }),
 };

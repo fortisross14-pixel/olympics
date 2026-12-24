@@ -146,9 +146,9 @@ export class Campus {
     const team = g.athletes.find((a) => a.team); const all: Array<{ a: Athlete; id: number; coach?: boolean }> = list.map((a) => ({ a, id: a.id })); if (team) for (let i = 0; i < 3; i++) all.push({ a: { ...team, seed: team.seed + i * 13, inj: 0, load: 2, partner: undefined }, id: -team.id * 10 - i });
     const rowed = new Set<number>();
     for (const { a, id } of all) {
-      if (rowed.has(id)) continue; const home = [...this.placed.values()].filter((p) => BUILDINGS[p.b.b].sports?.includes(a.sport) && p.b.lv > 0)[0]; want.add(id);
+      if (rowed.has(id)) continue; const own0 = [...this.placed.values()].filter((p) => BUILDINGS[p.b.b].sports?.includes(a.sport) && p.b.lv > 0)[0], hall = !a.team && a.plan[0] >= 5 && !a.partner ? [...this.placed.values()].find((p) => p.b.b === 'gym' && p.b.lv > 0 && p.spots.some((s) => !s.sport || s.sport === 'weightlifting')) : undefined, home = hall ?? own0; want.add(id);
       if (a.sport === 'rowing' && a.partner) rowed.add(a.partner);
-      const age = Math.floor((decYear(g) - a.born) / 3), n = home ? (idx[home.b.id] = (idx[home.b.id] ?? -1) + 1) : 0, own = home?.spots.filter((s) => !s.sport || s.sport === a.sport) ?? [], fit = home?.spots.filter((s) => s.sport === a.sport) ?? [], pool = fit.length ? [...fit, ...own.filter((s) => !s.sport)] : own;
+      const age = Math.floor((decYear(g) - a.born) / 3), n = home ? (idx[home.b.id] = (idx[home.b.id] ?? -1) + 1) : 0, own = home?.spots.filter((s) => !s.sport || s.sport === a.sport || (home === hall && s.sport === 'weightlifting')) ?? [], fit = home?.spots.filter((s) => s.sport === a.sport) ?? [], pool = fit.length ? [...fit, ...own.filter((s) => !s.sport)] : own;
       const spot = pool.length ? pool[(fit.length ? 0 : n) % pool.length] : null, key = `${a.sport}${age}${home?.b.id}${home?.b.lv}${home?.b.x},${home?.b.z}${n}${a.partner ?? ''}${Math.floor(y / 16)}`; let q = this.actors.get(id);
       if (q && q.key !== key) { this.dropActor(q); this.actors.delete(id); q = undefined; }
       if (!q) {
@@ -162,7 +162,7 @@ export class Campus {
     for (const [id, a] of this.actors) if (!want.has(id)) { this.dropActor(a); this.actors.delete(id); }
   }
   private arm(q: Actor, a: Athlete, y: number): void {
-    const s = q.spot!, st = this.style(q.id); let kind = s.pose; if (a.sport === 'archery') kind = 'bow'; if (a.sport === 'rowing' && !a.partner) kind = 'stretch'; if (a.sport === 'triathlon') kind = 'swim';
+    const s = q.spot!, st = this.style(q.id); const lifting = this.placed.get(q.home)?.b.b === 'gym'; let kind = s.pose; if (!lifting) { if (a.sport === 'archery') kind = 'bow'; if (a.sport === 'rowing' && !a.partner) kind = 'stretch'; if (a.sport === 'triathlon') kind = 'swim'; }
     q.prop = kind === 'kick' && q.id % 2 ? null : equip(q.rig, kind, { color: st.accent, trim: st.trim, year: y, coat: a.horse?.coat ?? q.id % 5 });
     if (s.path === 'boat' && a.partner) { q.boat = makeBoat(st.accent, y); q.boat.g.scale.setScalar(1.2); this.world.add(q.boat.g); }
     if ((s.pair && s.sport === a.sport) || q.boat) { const p = q.boat ? this.g.athletes.find((x) => x.id === a.partner) : this.g.athletes.find((x) => x.id !== a.id && x.sport === a.sport); q.mate = buildPerson(p ? lookOf(p.seed, p.sex, this.g.nat, 26, y, p.sport) : lookOf(a.seed + 999, a.sex, this.g.nat, 30, y, a.sport), { ...wearFor(a, this.g.nat, y), main: q.boat ? st.accent : '#8a9098', trim: '#f4f6f0' }, 0); q.mate.root.scale.setScalar(q.boat ? 1.05 : 1.28); this.world.add(q.mate.root); if (a.sport === 'fencing') equip(q.mate, 'fence', { color: '#888', trim: '#fff', year: y }); }

@@ -6,7 +6,7 @@ import { SPORTS } from './data/sports';
 import * as G from './sim/game';
 import type { Game, Toast } from './sim/types';
 import { MONTHS, monthOf, yearOf } from './sim/world';
-import { S, act, begin, bump, monthPart, readSave, running, saveNow, setSpeed, tick, ui, useStore, type Panel } from './store';
+import { S, act, begin, bump, monthPart, readSave, running, saveClosing, saveNow, setSpeed, tick, ui, useStore, type Panel } from './store';
 import { Campus, type GhostInfo } from './three/campus';
 import { isMuted, setMuted, sfx } from './audio';
 import { AFace, Btn, Coin, Flag, Icon, outlook } from './ui/bits';
@@ -27,8 +27,8 @@ export function App() {
     });
     campus = c; if (import.meta.env.DEV) Object.assign(window, { campus: c, S, begin }); let raf = 0, t0 = performance.now(), drift = 0;
     const loop = (t: number) => { const dt = Math.min(0.05, (t - t0) / 1000); t0 = t; tick(dt); if (S.g && !S.g.games) { if (S.ui.screen === 'start') { drift += dt; c.view({ yaw: 0.35 + Math.sin(drift * 0.05) * 0.3, x: 22, z: 34, dist: 118, pitch: 0.55 }); } c.frame(dt, S.ui.screen === 'start' || running() || !S.ui.speed); } raf = requestAnimationFrame(loop); }; raf = requestAnimationFrame(loop);
-    const save = () => { if (document.visibilityState === 'hidden') saveNow(); }; document.addEventListener('visibilitychange', save); window.addEventListener('pagehide', saveNow);
-    return () => { cancelAnimationFrame(raf); c.dispose(); campus = null; document.removeEventListener('visibilitychange', save); window.removeEventListener('pagehide', saveNow); };
+    const save = () => { if (document.visibilityState === 'hidden') saveClosing(); }; document.addEventListener('visibilitychange', save); window.addEventListener('pagehide', saveClosing);
+    return () => { cancelAnimationFrame(raf); c.dispose(); campus = null; document.removeEventListener('visibilitychange', save); window.removeEventListener('pagehide', saveClosing); };
   }, []);
   useEffect(() => { if (g && campus && !g.games) campus.sync(g); });
   const pl = s.ui.placing, pk = pl ? `${pl.b}${pl.move ?? ''}` : ''; useEffect(() => { if (pl) campus?.startGhost(pl.b, pl.move, pl.move ? g?.buildings.find((b) => b.id === pl.move)?.r : 0); else campus?.stopGhost(); }, [pk]); // eslint-disable-line
@@ -65,11 +65,16 @@ function Top({ g }: { g: Game }) {
 }
 /** The one thing to aim for, and in the first years, what to do next. */
 function Goal({ g }: { g: Game }) {
-  const first = g.next === 1896, steps: Array<[string, boolean, Panel]> = [
-    ['Look at your sprinter and set the training', g.tips.includes('train'), { k: 'athlete', id: g.athletes[0]?.id ?? 0 }],
-    ['Build a canteen beside the track', g.buildings.some((b) => b.b === 'canteen'), { k: 'build' }],
-    ['Press play and let the months pass', g.t > 1, null],
-    ['Hire a coach for athletics', !!g.coaches.athletics, { k: 'sport', id: 'athletics' }],
+  const star = [...g.athletes].sort((a, b) => outlook(g, b).d - outlook(g, a).d)[0], first = g.next === 1896, has = (b: string) => g.buildings.some((q) => q.b === b), held = Object.keys(g.trialLog).length > 0, steps: Array<[string, boolean, Panel]> = [
+    ['Build a running track', has('track'), { k: 'build', tab: 'venue' }],
+    ['Press play until the track opens', !!g.buildings.find((b) => b.b === 'track')?.lv, null],
+    ['Pick an event and hold local trials', !!g.trial || held, { k: 'trials' }],
+    ['Press play until people arrive', held, null],
+    [star ? `Set up ${star.name}’s training for the season` : 'Hold trials for another event', !!star && g.tips.includes('train'), star ? { k: 'athlete', id: star.id } : { k: 'trials' }],
+    ['Build a residence for people from far away', has('dorm'), { k: 'build', tab: 'support' }],
+    ['Hold national trials: more people, better ones', Object.keys(g.trialLog).some((k) => k.startsWith('national')) || g.trial?.k === 'national', { k: 'trials' }],
+    ['Hire a coach', Object.keys(g.coaches).length > 0, star ? { k: 'sport', id: star.sport } : { k: 'sports' }],
+    ['Choose something to research', g.study.length + g.methods.length > 0, { k: 'research' }],
   ], now = steps.find((x) => !x[1]);
   useEffect(() => { if (first && S.ui.panel?.k === 'athlete' && !g.tips.includes('train')) act((x) => { x.tips.push('train'); }); });
   if (g.modals.length) return null;
@@ -77,9 +82,11 @@ function Goal({ g }: { g: Game }) {
 }
 function Dock({ g }: { g: Game }) {
   const p = S.ui.panel?.k, sp = S.ui.speed, group: Record<string, string> = { athlete: 'squad', sport: 'sports' }, cur = p ? group[p] ?? p : '';
-  const it: Array<['build' | 'squad' | 'sports' | 'records', string]> = [['build', 'Build'], ['squad', 'Athletes'], ['sports', 'Sports'], ['records', 'Records']];
-  const l = [...g.athletes].sort((a, b) => outlook(g, b).d - outlook(g, a).d), max = Math.max(4, Math.floor((window.innerWidth - 730) / 62));
-  return <nav className="dock"><div className="tabs">{it.map(([k, n]) => <button type="button" key={k} className={cur === k ? 'on' : ''} aria-pressed={cur === k} onClick={() => { sfx.click(); ui({ panel: cur === k ? null : ({ k } as Panel), placing: null }); }}><Icon n={k} s={26} />{n}</button>)}</div>
+  const it: Array<['build' | 'trials' | 'squad' | 'sports' | 'research' | 'records', string]> = [['build', 'Build'], ['trials', 'Trials'], ['squad', 'Athletes'], ['sports', 'Sports'], ['research', 'Research'], ['records', 'Records']];
+  // a dot means: something here is waiting for you
+  const dot: Record<string, string | false> = { trials: g.wanted.some((w) => !G.signWhy(g, w.p)) ? 'Someone is ready to join' : !g.trial && g.t - Math.max(-6, ...Object.values(g.trialLog)) > 20 && 'No trials for a long time', research: Object.keys(g.trialLog).length > 0 && !g.study.length && G.projects(g).some((m) => !G.studyWhy(g, m)) && 'Nobody is researching' };
+  const l = [...g.athletes].sort((a, b) => outlook(g, b).d - outlook(g, a).d), max = Math.max(4, Math.floor((window.innerWidth - 880) / 62));
+  return <nav className="dock"><div className="tabs">{it.map(([k, n]) => <button type="button" key={k} className={cur === k ? 'on' : ''} aria-pressed={cur === k} onClick={() => { sfx.click(); ui({ panel: cur === k ? null : ({ k } as Panel), placing: null }); }}><Icon n={k} s={26} />{n}{dot[k] && <i className="dot" title={dot[k] as string} />}</button>)}</div>
     <div className="squad">{l.slice(0, max).map((a) => { const bad = a.inj > 0 || !!(a.up && a.up > g.t), tir = a.fat > 60, o = outlook(g, a); return <button type="button" key={a.id} className={`${o.c} ${S.ui.panel?.k === 'athlete' && S.ui.panel.id === a.id ? 'on' : ''}`} title={`${a.name}, ${SPORTS[a.sport].name}. ${bad ? 'Out of action' : tir ? 'Exhausted' : o.t}`} onClick={() => { sfx.click(); ui({ panel: { k: 'athlete', id: a.id } }); }}><AFace g={g} a={a} s={54} />{bad ? <i className="bad"><Icon n="hurt" s={14} /></i> : tir ? <i className="warn">!</i> : null}</button>; })}{l.length > max && <button type="button" className="more" onClick={() => ui({ panel: { k: 'squad' } })}>+{l.length - max}</button>}</div>
     <div className="time"><button type="button" className={`go ${sp ? 'run' : ''}`} onClick={() => { sfx.click(); setSpeed(sp ? 0 : S.ui.last); }} aria-label={sp ? 'Pause' : 'Play'}><Icon n={sp ? 'pause' : 'play'} s={30} /></button><div className="speeds" role="radiogroup" aria-label="Speed">{([1, 2, 3] as const).map((n) => <button type="button" key={n} role="radio" aria-checked={sp === n} className={sp === n ? 'on' : ''} onClick={() => { sfx.click(); setSpeed(n); }} aria-label={`Speed ${n}`}>{'›'.repeat(n)}</button>)}</div></div></nav>;
 }
@@ -98,6 +105,6 @@ function Toasts({ g }: { g: Game }) {
 function Menu({ g }: { g: Game }) {
   const [m, setM] = useState(isMuted()), [msg, setMsg] = useState(''), file = useRef<HTMLInputElement>(null);
   const out = () => { const u = URL.createObjectURL(new Blob([JSON.stringify(g)], { type: 'application/json' })), a = document.createElement('a'); a.href = u; a.download = `world-of-sport-${g.nat}-${yearOf(g)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 2000); };
-  return <div className="veil" onClick={(e) => { if (e.target === e.currentTarget) ui({ menu: false }); }}><div className="modal small" role="dialog" aria-modal="true" aria-label="Menu"><h2>Paused</h2><div className="mbody menu"><Btn kind="main" on={() => ui({ menu: false })}>Back to the campus</Btn><Btn on={() => { setMuted(!m); setM(!m); }}><Icon n={m ? 'mute' : 'sound'} s={20} /> Sound {m ? 'off' : 'on'}</Btn><Btn on={out}>Save a copy to a file</Btn><Btn on={() => file.current?.click()}>Load a file</Btn><input ref={file} type="file" accept=".json" hidden onChange={async (e) => { const t = await e.target.files?.[0]?.text(), q = t ? readSave(t) : null; if (q) begin(q); else setMsg('That file is not a World of Sport save.'); }} /><Btn on={() => { setMsg(saveNow() ? '' : 'The browser refused to save. Keep a copy in a file.'); ui({ screen: 'start', menu: false, speed: 0, panel: null }); }}>Quit to the title</Btn>{msg && <p className="note bad" role="alert">{msg}</p>}</div>
+  return <div className="veil" onClick={(e) => { if (e.target === e.currentTarget) ui({ menu: false }); }}><div className="modal small" role="dialog" aria-modal="true" aria-label="Menu"><h2>Paused</h2><div className="mbody menu"><Btn kind="main" on={() => ui({ menu: false })}>Back to the campus</Btn><Btn on={() => { setMuted(!m); setM(!m); }}><Icon n={m ? 'mute' : 'sound'} s={20} /> Sound {m ? 'off' : 'on'}</Btn><Btn on={out}>Save a copy to a file</Btn><Btn on={() => file.current?.click()}>Load a file</Btn><input ref={file} type="file" accept=".json" hidden onChange={async (e) => { const t = await e.target.files?.[0]?.text(), q = t ? readSave(t) : null; if (q) begin(q); else setMsg('That file is not a World of Sport save.'); }} /><Btn on={() => { void saveNow().then((ok) => { if (ok) ui({ screen: 'start', menu: false, speed: 0, panel: null }); else setMsg('The browser refused to save. Save a copy to a file first.'); }); }}>Quit to the title</Btn>{msg && <p className="note bad" role="alert">{msg}</p>}</div>
     <p className="hint">The game saves by itself. Drag to move, right-drag to turn, scroll to zoom. Space pauses, 1 to 3 set the speed, B builds.</p></div></div>;
 }

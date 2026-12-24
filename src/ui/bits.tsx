@@ -12,6 +12,8 @@ const P: Record<string, ReactNode> = {
   build: <><path d="M3 21h18M5 21V10l7-5 7 5v11" /><path d="M9.5 21v-6h5v6" /></>,
   squad: <><circle cx="15" cy="4.6" r="2.1" /><path d="M7 9l4-2 3.4 2.4L18 11M12.6 8.6 10 14l4 2.6V22M10 14l-2 4H4" /></>,
   sports: <><circle cx="12" cy="15" r="6" /><path d="M8 2l3 6M16 2l-3 6M12 12.4v5M10.6 13.4 12 12.4" /></>,
+  trials: <><circle cx="6" cy="8" r="2.6" /><circle cx="18" cy="8" r="2.6" /><circle cx="12" cy="6" r="3" /><path d="M2 19c0-4 2-6 4-6M22 19c0-4-2-6-4-6M6.5 20c0-5 2.4-8 5.5-8s5.5 3 5.5 8z" /></>,
+  research: <><path d="M9 3h6M10 3v6L4.6 18.4A1.8 1.8 0 0 0 6.2 21h11.6a1.8 1.8 0 0 0 1.6-2.6L14 9V3M7.4 15h9.2" /></>, home: <path d="M4 11.5 12 5l8 6.5M6.5 10v9h11v-9" />, minus: <path d="M5 12h14" />, plus: <path d="M5 12h14M12 5v14" />,
   money: <><ellipse cx="12" cy="6.5" rx="7.5" ry="3.2" /><path d="M4.5 6.5v5.4c0 1.8 3.4 3.2 7.5 3.2s7.5-1.4 7.5-3.2V6.5M4.5 12v5.3c0 1.8 3.4 3.2 7.5 3.2s7.5-1.4 7.5-3.2V12" /></>,
   records: <><path d="M7 3h10v6a5 5 0 0 1-10 0zM7 5H3.6c0 3.3 1.3 5 3.6 5.4M17 5h3.4c0 3.3-1.3 5-3.6 5.4M12 14v4M8 21h8M9.5 18h5" /></>,
   play: <path d="M7 4.5v15l12-7.5z" fill="currentColor" />, pause: <path d="M7 5h3.6v14H7zM13.6 5h3.6v14h-3.6z" fill="currentColor" stroke="none" />,
@@ -37,7 +39,7 @@ export const Btn = ({ children, on, kind = 'plain', off, title, cls = '', sound 
 export function Seg<T extends string | number>({ v, set, opts, label }: { v: T; set: (v: T) => void; opts: Array<{ v: T; l: ReactNode; h?: ReactNode; off?: boolean }>; label: string }) {
   return <div className="seg" role="radiogroup" aria-label={label}>{opts.map((o) => <button type="button" key={String(o.v)} role="radio" aria-checked={o.v === v} disabled={o.off} className={o.v === v ? 'on' : ''} onClick={() => { sfx.click(); set(o.v); }}><b>{o.l}</b>{o.h && <small>{o.h}</small>}</button>)}</div>;
 }
-export const Meter = ({ l, v, tone, hint, txt }: { l: string; v: number; tone?: 'good' | 'warn' | 'bad'; hint?: string; txt?: string }) => <div className="meter" title={hint}><span>{l}</span><i className={tone}><b style={{ width: `${Math.max(2, Math.min(100, v))}%` }} /></i><em>{txt ?? Math.round(v)}</em></div>;
+export const Meter = ({ l, v, tone, hint, txt, to }: { l: string; v: number; /** where it is heading */ to?: number; tone?: 'good' | 'warn' | 'bad'; hint?: string; txt?: string }) => <div className="meter" title={hint}><span>{l}</span><i className={tone}><b style={{ width: `${Math.max(2, Math.min(100, v))}%` }} />{to !== undefined && <u style={{ left: `${Math.max(1, Math.min(99, to))}%` }} />}</i><em>{txt ?? Math.round(v)}</em></div>;
 export const Stars = ({ n }: { n: number }) => <span className="stars" role="img" aria-label={`${n} of 5`}>{[1, 2, 3, 4, 5].map((i) => <i key={i} className={i <= n ? 'on' : ''}><Icon n="star" s={13} /></i>)}</span>;
 export const Medals = ({ m }: { m: [number, number, number] }) => <span className="medals">{m.map((x, i) => (x ? <span key={i} className={`m${i + 1}`} title={['gold', 'silver', 'bronze'][i]}>{x}</span> : null))}</span>;
 export const Place = ({ n }: { n: number }) => <span className={`place ${n <= 3 ? `m${n}` : ''}`}>{n}</span>;

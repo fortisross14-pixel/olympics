@@ -1,19 +1,30 @@
-// Real-input playthrough: node dev/play.mjs <outdir>
+// Real-input playthrough of the first months: node dev/play.mjs <outdir> [width] [height]
 import { createRequire } from 'node:module';
 const { chromium } = createRequire('/')('playwright');
-const out = process.argv[2]; const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-const p = await b.newPage({ viewport: { width: 1440, height: 900 } }); const t0 = Date.now(), log = (...a) => console.log(((Date.now() - t0) / 1000).toFixed(1), ...a);
+const out = process.argv[2], W = +(process.argv[3] ?? 1440), H = +(process.argv[4] ?? 900); const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const p = await b.newPage({ viewport: { width: W, height: H } }); p.setDefaultTimeout(12000); const t0 = Date.now(), log = (...a) => console.log(((Date.now() - t0) / 1000).toFixed(1), ...a);
 p.on('pageerror', (e) => log('PAGEERROR', e.message, e.stack?.slice(0, 300))); p.on('console', (m) => { if (m.type() === 'error') log('ERR', m.text().slice(0, 200)); });
 let n = 0; const shot = async (s) => { await p.screenshot({ path: `${out}/p${String(++n).padStart(2, '0')}-${s}.png` }); };
-const click = async (t, o = {}) => { await p.getByRole('button', { name: t, ...o }).first().click({ timeout: 15000 }); };
-await p.goto(process.env.URL ?? 'http://localhost:5199/olympics/'); await p.waitForTimeout(3500); await shot('start');
-await click('Italy'); await click('Start in 1893'); await p.waitForTimeout(2500); await shot('welcome');
-await click('Take the keys'); await shot('cycle'); await click('Start building'); await p.waitForTimeout(2500); await shot('campus');
-await click(/Look at your sprinter/); await p.waitForTimeout(1500); await shot('athlete'); await p.getByRole('radio', { name: 'Hard' }).click();
-await p.keyboard.press('b'); await p.waitForTimeout(1500); await shot('build'); await p.getByRole('radio', { name: 'Support' }).click(); await p.waitForTimeout(600); await click(/^Canteen/); await p.waitForTimeout(800);
-await p.mouse.move(640, 560); await p.waitForTimeout(600); await shot('placing');
-for (const [x, y] of [[640, 560], [990, 420], [420, 790], [300, 560], [900, 760]]) { await p.mouse.move(x, y); await p.waitForTimeout(250); await p.mouse.click(x, y); await p.waitForTimeout(300); if (!(await p.locator('.placing').count())) break; }
-log('canteen', await p.evaluate(() => S.g.buildings.map((q) => q.b).join())); await p.waitForTimeout(500); await shot('built');
-await click('Sports'); await p.waitForTimeout(700); await shot('sports'); await click(/^Athletics/); await click('Hire a coach'); await p.waitForTimeout(500); await shot('hire'); await p.keyboard.press('Escape');
-await p.keyboard.press('3'); await p.waitForTimeout(3000); await shot('running');
+const click = async (t, o = {}) => { await p.getByRole('button', { name: t, ...o }).first().click({ timeout: 9000 }); };
+await p.goto(process.env.URL ?? 'http://localhost:5199/olympics/'); await p.waitForTimeout(3000); await shot('start');
+await click('Italy'); await click('Lead Italy'); await p.waitForTimeout(500); for (const k of ['Track', 'Track', 'Track', 'Field', 'Field']) await click(`More ${k}`); await shot('talent'); await click('Start in 1893'); await p.waitForTimeout(1200); await shot('welcome');
+await click('Take the keys'); await click('Start building'); await p.waitForTimeout(1500); await shot('campus');
+const place = async (b) => { for (const [x, y] of [[640, 560], [560, 640], [990, 420], [420, 700], [300, 560], [760, 700]]) { await p.mouse.move(x * W / 1440, y * H / 900); await p.waitForTimeout(150); await p.mouse.click(x * W / 1440, y * H / 900); await p.waitForTimeout(250); if (await p.evaluate((q) => S.g.buildings.some((z) => z.b === q), b)) return; } log('could not place', b); };
+const tab = (t) => p.locator('.tabs button', { hasText: t }).click();
+const closeAll = async () => { for (let i = 0; i < 8 && await p.evaluate(() => S.g.modals.length); i++) { const c = p.locator('.cands').getByRole('button', { name: /^Sign/ }); while (await c.count() && await c.first().isEnabled()) await c.first().click(); await p.locator('.modal > footer button').last().click(); await p.waitForTimeout(150); } };
+await click(/Build a running track/); await p.waitForTimeout(400); await click(/^Running track/); await place('track'); await p.waitForTimeout(400); await shot('track');
+await click(/Press play until the track/); await p.keyboard.press('3'); await p.waitForFunction(() => S.g.buildings.find((b) => b.b === 'track')?.lv, null, { timeout: 20000 }); await p.keyboard.press(' ');
+await click(/Pick an event/); await p.waitForTimeout(500); await shot('trials');
+await p.locator('.trialkinds li').first().getByRole('button').click(); await p.keyboard.press('3');
+await p.locator('.cands').waitFor({ timeout: 30000 }); await p.waitForTimeout(900); await shot('candidates');
+await p.getByRole('button', { name: /^Test/ }).first().click(); await closeAll(); await p.keyboard.press(' '); await p.waitForTimeout(400);
+await click(/training for the season/); await p.waitForTimeout(700); await shot('week');
+await p.getByRole('button', { name: 'Less Gym' }).click(); await p.getByRole('button', { name: 'More Drills' }).click(); await p.getByRole('radio', { name: 'Hard' }).click(); await p.locator('.side .body').evaluate((e) => e.scrollTo(0, 400)); await p.waitForTimeout(300); await shot('week2');
+await click(/Build a residence/); await p.waitForTimeout(500); await click(/^Residence/); await place('dorm'); await p.keyboard.press('3'); await p.waitForFunction(() => S.g.buildings.find((b) => b.b === 'dorm')?.lv || S.g.modals.length, null, { timeout: 30000 }); await closeAll(); await p.waitForFunction(() => S.g.buildings.find((b) => b.b === 'dorm')?.lv, null, { timeout: 30000 }); await p.keyboard.press(' ');
+await click(/Hold national trials/); await p.waitForTimeout(300); await shot('national'); await p.locator('.trialkinds li').nth(1).getByRole('button').click(); await p.keyboard.press('3');
+await p.locator('.cands').waitFor({ timeout: 30000 }); await p.waitForTimeout(900); await shot('nationals'); await closeAll(); await p.keyboard.press(' ');
+await tab('Research'); await p.waitForTimeout(300); await p.locator('.studies .btn:enabled').first().click(); await p.waitForTimeout(200); await shot('research');
+await tab('Sports'); await click(/^Athletics/); await click('Hire a coach'); await p.waitForTimeout(400); await shot('sport'); await tab('Athletes'); await tab('Athletes').catch(() => {}); await p.keyboard.press('Escape'); await p.waitForTimeout(200); if (await p.getByRole('button', { name: 'Back to the campus' }).count()) await click('Back to the campus');
+await p.keyboard.press('3'); await p.waitForTimeout(2500); await shot('running');
+log(JSON.stringify(await p.evaluate(() => ({ t: S.g.t, money: Math.round(S.g.money), n: S.g.athletes.length, wanted: S.g.wanted.length, study: S.g.study, b: S.g.buildings.map((q) => q.b).join() }))));
 await b.close(); log('done');

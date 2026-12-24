@@ -11,12 +11,12 @@ import { yearOf } from '../sim/world';
 import { act, setSpeed, ui } from '../store';
 import { sfx } from '../audio';
 import { AFace, Btn, Coin, Face, Flag, GoldBar, Icon, tint, Medals, Place, faceOf, outlook } from './bits';
+import { Card } from './card';
 import { Table, ord } from './panels';
+import { timing } from './research';
+import { Scout } from './trials';
 
 const shift = () => act((g) => { g.modals.shift(); });
-export function Card({ title, children, foot, wide, tone }: { title: ReactNode; children?: ReactNode; foot: ReactNode; wide?: boolean; tone?: string }) {
-  return <div className="veil"><div className={`modal ${wide ? 'wide' : ''} ${tone ?? ''}`} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : 'Decision'}><h2>{title}</h2><div className="mbody">{children}</div><footer>{foot}</footer></div></div>;
-}
 export function ModalView({ g }: { g: Game }) {
   const m = g.modals[0];
   useEffect(() => { if (!m) return; if (m.k === 'news') m.tone === 'good' ? sfx.good() : sfx.bad(); else if (m.k !== 'select') sfx.open(); const t = setTimeout(() => (document.querySelector('.modal .btn.main:not(:disabled)') as HTMLElement | null)?.focus({ preventScroll: true }), 60); return () => clearTimeout(t); }, [m]);
@@ -25,7 +25,7 @@ export function ModalView({ g }: { g: Game }) {
     case 'welcome': return <Welcome g={g} />;
     case 'cycle': return <Cycle g={g} m={m} />;
     case 'news': return <Card title={m.title} tone={m.tone} foot={<Btn kind="main" on={shift}>Continue</Btn>}><p className="lead">{m.text}</p></Card>;
-    case 'scout': return <Scout g={g} list={m.list} />;
+    case 'scout': return <Scout g={g} list={m.list} title={m.title} />;
     case 'card': return <Choice key={m.id + g.t} g={g} m={m} />;
     case 'meet': return <Card wide title={m.name} foot={<><span className="grow">{m.money > 0 && <>Prize money <Coin v={m.money} plus /></>}</span><Btn kind="main" on={shift}>Continue</Btn></>}><ul className="meet">{m.lines.map((l) => { const a = g.athletes.find((x) => x.id === l.id); return <li key={l.id} className={l.place <= 3 ? 'hot' : ''}><Place n={l.place} />{a && <AFace g={g} a={a} s={46} />}<span className="who"><b>{a?.name}</b><small>{eventLabel(eventOf(l.ev), yearOf(g))}</small></span><span className="r">{l.mark && <b>{l.mark}</b>}{l.pb && <em className="tag good">Personal best</em>}</span><small className="win">{l.place === 1 ? 'Winner' : <><Flag c={l.nat} w={18} /> {l.win} won</>}</small></li>; })}</ul></Card>;
     case 'qualify': return <Qualify g={g} m={m} />;
@@ -37,27 +37,18 @@ export function ModalView({ g }: { g: Game }) {
   }
 }
 function Welcome({ g }: { g: Game }) {
-  const c = country(g.nat), l = g.athletes.filter((a) => !a.team);
-  return <Card wide title="1893" foot={<Btn kind="main" on={shift}>Take the keys</Btn>}><p className="lead">A French baron wants to bring back the Olympic Games. {c.name} has given you a running track, a small gym, four promising athletes and three years.</p>
-    <ul className="four">{l.map((a) => <li key={a.id}><Face f={faceOf(g, a)} s={128} bg={tint(a.sport)} /><b>{a.name}</b><small>{eventOf(a.ev).name}, {ageOf(g, a)}</small></li>)}</ul></Card>;
+  const c = country(g.nat);
+  return <Card title="1893" foot={<Btn kind="main" on={shift}>Take the keys</Btn>}><p className="lead">A French baron wants to bring back the Olympic Games. {c.name} has given you an empty field, a small gym, some money and three years.</p><p className="lead">No track. No athletes. Start with the track.</p></Card>;
 }
 function Cycle({ g, m }: { g: Game; m: Extract<Modal, { k: 'cycle' }> }) {
   const h = hostOf(m.year), n = eventsIn(m.year).length;
   return <Card title={<><Flag c={h.nat} w={44} /> {h.city} {m.year}</>} foot={<Btn kind="main" on={shift}>{m.year === 1896 ? 'Start building' : 'Four years. Go.'}</Btn>}><p className="lead">{h.note}</p><div className="target"><small>The committee expects</small><b>{m.goal.text}</b></div><p className="hint">{n} events on the programme. Meet the target and the grant grows; miss it and it shrinks.</p></Card>;
 }
-function Scout({ g, list }: { g: Game; list: Prospect[] }) {
-  const y = yearOf(g), full = G.people(g) >= beds(g), Gd = goldLevel(y + 5), [drop, setDrop] = useState(false), many = list.length === 1;
-  const hope = (p: Prospect) => { const v = p.a.pot + p.a.fog - Gd; return v > 2 ? ['Future champion', 'gold'] : v > -4 ? ['Medal material', 'good'] : v > -9 ? ['Could surprise', 'mid'] : ['Squad filler', 'low']; };
-  return <Card wide title={many ? 'A newcomer at the gate' : `Spring trials, ${y}`} foot={<><span className="grow beds"><Icon n="bed" s={18} /> {Math.max(0, beds(g) - G.people(g))} free of {beds(g)} beds &nbsp; <Coin v={g.money} /></span>{full && <Btn on={() => setDrop(!drop)}>{drop ? 'Back to the trials' : 'Make room'}</Btn>}<Btn kind="main" on={shift}>{list.length ? 'Done' : 'Continue'}</Btn></>}>
-    {drop && full ? <><p className="hint">Release someone to free a bed.</p><ul className="rows">{[...g.athletes].filter((a) => !a.team).sort((a, b) => outlook(g, a).d - outlook(g, b).d).slice(0, 8).map((a) => <li key={a.id}><div className="row"><AFace g={g} a={a} s={48} /><span className="who"><b>{a.name}</b><small>{eventLabel(eventOf(a.ev), y)}, {ageOf(g, a)}</small><GoldBar g={g} a={a} /></span><Medals m={a.medals} /><Btn on={() => { act((x) => G.leave(x, x.athletes.find((q) => q.id === a.id)!)); setDrop(false); }}>Release</Btn></div></li>)}</ul></>
-      : list.length ? <ul className="trial">{list.map((p) => { const [t, c] = hope(p), same = g.athletes.filter((a) => a.ev === p.a.ev).length, why = full ? 'No free bed' : g.money < p.fee ? 'Too expensive' : null; return <li key={p.a.id}><Face f={faceOf(g, p.a)} s={136} bg={tint(p.a.sport)} /><b>{p.a.name}</b><small>{eventLabel(eventOf(p.a.ev), y)}, {ageOf(g, p.a)}</small><em className={c}>{t}</em><GoldBar g={g} a={p.a} /><p>{p.pitch}{same ? ` You already have ${same === 1 ? 'one' : same} here.` : ''}</p><small><Coin v={stipend(g, p.a)} /> a month</small><Btn kind="main" sound="coin" off={!!why} on={() => act((x) => G.sign(x, p))}>{why ?? <>Sign <Coin v={p.fee} /></>}</Btn></li>; })}</ul> : <p className="lead">That is everyone this year.</p>}
-  </Card>;
-}
 const effects = (g: Game, f: Fx): ReactNode[] => {
   const o: ReactNode[] = [], s = (v: number | undefined, n: string, k: string) => { if (v) o.push(<em key={k} className={`tag ${v > 0 === (k !== 'fat') ? 'good' : 'bad'}`}>{n} {v > 0 ? 'up' : 'down'}</em>); };
   if (f.money) o.push(<em key="m" className={`tag ${f.money > 0 ? 'good' : 'bad'}`}><Coin v={G.cardMoney(g, f.money)} plus /></em>);
   s(f.trust, 'Trust', 't'); s(f.fame, 'Fame', 'f'); s(f.morale, 'Morale', 'mo'); s(f.form, 'Form', 'fo'); s(f.skill, 'Ability', 'sk'); s(f.nerve, 'Nerve', 'ne'); s(f.fat, 'Fatigue', 'fat'); s(f.pot, 'Young talent', 'pot');
-  if (f.injury) o.push(<em key="i" className="tag bad">Out {f.injury} mo</em>); if (f.ban) o.push(<em key="b" className="tag bad">Unavailable {f.ban} mo</em>); if (f.leave) o.push(<em key="l" className="tag bad">Leaves</em>); if (f.prospect) o.push(<em key="p" className="tag good">New prospect</em>); if (f.skip) o.push(<em key="s" className="tag bad">Miss the Games</em>); if (f.risk) o.push(<em key="r" className="tag warn">Risky</em>);
+  if (f.injury) o.push(<em key="i" className="tag bad">Out {f.injury} mo</em>); if (f.ban) o.push(<em key="b" className="tag bad">Unavailable {f.ban} mo</em>); if (f.leave) o.push(<em key="l" className="tag bad">Leaves</em>); if (f.prospect) o.push(<em key="p" className="tag good">New candidate</em>); if (f.skip) o.push(<em key="s" className="tag bad">Miss the Games</em>); if (f.risk) o.push(<em key="r" className="tag warn">Risky</em>);
   return o;
 };
 function Choice({ g, m }: { g: Game; m: Extract<Modal, { k: 'card' }> }) {
@@ -93,7 +84,7 @@ function Retire({ g, ids }: { g: Game; ids: number[] }) {
   return <Card title={`${a.name} retires`} foot={<><Btn on={() => go(false)}>Say goodbye</Btn><Btn kind={!c || c.q < q ? 'main' : 'plain'} on={() => go(true)}>Keep as {SPORTS[a.sport].name.toLowerCase()} coach</Btn></>}><div className="cardrow"><AFace g={g} a={a} s={132} /><div><p className="lead">{ageOf(g, a)} years old. {best ? `Best at the Games: ${ord(best.place)} in ${best.y}.` : a.games.length ? `Games: ${a.games.join(', ')}.` : 'Never made it to the Games.'}</p><Medals m={a.medals} /><p className="hint">Would coach at {q} out of 5. {c ? `${c.name}, the current coach, is ${c.q} out of 5 and would leave.` : 'You have no coach for this sport.'}</p></div></div></Card>;
 }
 function Method({ g, ids }: { g: Game; ids: string[] }) {
-  void g; return <Card wide title="What did we learn?" foot={<span className="hint">Pick one. It stays with you for good.</span>}><div className="three">{ids.map((i) => { const m = methodOf(i); return <button type="button" key={i} className="opt" onClick={() => { sfx.good(); act((x) => { x.methods.push(i); x.modals.shift(); }); }}><b>{m.name}</b><p>{m.does}</p></button>; })}</div></Card>;
+  return <Card wide title="What did we see out there?" foot={<span className="hint">Pick one idea to bring home. Researching it will cost half and take half the time.</span>}><div className="three">{ids.map((i) => { const m = methodOf(i); return <button type="button" key={i} className="opt" onClick={() => { sfx.good(); act((x) => { x.ideas.push(i); x.modals.shift(); }); }}><b>{m.name}</b><p>{m.does}</p><span><em className="tag">{timing(g, m).t}</em></span></button>; })}</div></Card>;
 }
 export function Review({ g, y }: { g: Game; y: number }) {
   const h = g.history.find((x) => x.y === y)!, m = h.table[g.nat] ?? [0, 0, 0], n = m[0] + m[1] + m[2], pos = G.tableOf(h.table).findIndex((x) => x[0] === g.nat) + 1, first = !g.history.some((x) => x.y < y && x.table[g.nat]);
@@ -103,5 +94,5 @@ export function Review({ g, y }: { g: Game; y: number }) {
 }
 function End({ g }: { g: Game }) {
   const t = G.totals(g), ch = G.champions(g)[0];
-  return <Card wide title="A century and a third" foot={<><Btn on={shift}>Keep playing</Btn><Btn kind="main" on={() => { shift(); ui({ panel: { k: 'records' } }); }}>See the Hall of Fame</Btn></>}><p className="lead">You were handed a running track and four athletes. {country(g.nat).name} has {t[0] + t[1] + t[2]} Olympic medals to show for it, {t[0]} of them gold.</p>{ch && <p className="hint">The greatest of them all: {ch.name}, {eventLabel(eventOf(ch.ev), 2024).toLowerCase()}.</p>}<p className="num">{G.legacy(g)} <small>legacy points</small></p></Card>;
+  return <Card wide title="A century and a third" foot={<><Btn on={shift}>Keep playing</Btn><Btn kind="main" on={() => { shift(); ui({ panel: { k: 'records' } }); }}>See the Hall of Fame</Btn></>}><p className="lead">You were handed an empty field and a small gym. {country(g.nat).name} has {t[0] + t[1] + t[2]} Olympic medals to show for it, {t[0]} of them gold.</p>{ch && <p className="hint">The greatest of them all: {ch.name}, {eventLabel(eventOf(ch.ev), 2024).toLowerCase()}.</p>}<p className="num">{G.legacy(g)} <small>legacy points</small></p></Card>;
 }
