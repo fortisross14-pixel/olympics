@@ -1,48 +1,84 @@
-import type { Country } from '../engine/types';
+import type { Ancestry } from '../three/look';
+import type { SportId } from './sports';
 
-/**
- * 20-country roster across 4 tiers, with real-world specialty sports.
- *
- * Specialties: hard-coded sports where the country gets a fixed rating 5
- * regardless of budget. Cost is deducted from total budget before the
- * remaining points are distributed across other sports.
- *
- * Budget per tier (set in engine/ratings.ts):
- *   Tier 1: 90-100 points (3 countries: USA, CHN, RUS)
- *   Tier 2: 55-70 points (6 countries)
- *   Tier 3: 35-50 points (7 countries)
- *   Tier 4: 22-32 points (4 countries)
- */
-export const COUNTRIES: Country[] = [
-  // Tier 1 — superpowers, broad strength + multiple specialties
-  { code: 'USA', name: 'United States', tier: 1, specialties: ['athletics', 'swimming', 'basketball'] },
-  { code: 'CHN', name: 'China', tier: 1, specialties: ['gymnastics', 'tabletennis', 'weightlifting'] },
-  { code: 'RUS', name: 'Russia', tier: 1, specialties: ['gymnastics', 'wrestling'] },
+export type NameBank = 'english' | 'french' | 'german' | 'nordic' | 'dutch' | 'italian' | 'spanish' | 'portuguese' | 'greek' | 'hungarian' | 'slavic' | 'polish' | 'japanese' | 'chinese' | 'korean' | 'indian' | 'eastAfrican' | 'westAfrican' | 'turkish' | 'caribbean';
 
-  // Tier 2 — top tier, 1-2 specialties
-  { code: 'GBR', name: 'Great Britain', tier: 2, specialties: ['cycling', 'rowing'] },
-  { code: 'GER', name: 'Germany', tier: 2, specialties: ['hockey'] },
-  { code: 'JPN', name: 'Japan', tier: 2, specialties: ['judo', 'gymnastics'] },
-  { code: 'FRA', name: 'France', tier: 2, specialties: ['fencing', 'judo'] },
-  { code: 'AUS', name: 'Australia', tier: 2, specialties: ['swimming'] },
-  { code: 'ITA', name: 'Italy', tier: 2, specialties: ['fencing', 'volleyball'] },
-
-  // Tier 3 — focused programs, 1 specialty
-  { code: 'KOR', name: 'South Korea', tier: 3, specialties: ['archery', 'tabletennis'] },
-  { code: 'NED', name: 'Netherlands', tier: 3, specialties: ['hockey', 'cycling'] },
-  { code: 'ESP', name: 'Spain', tier: 3, specialties: ['football', 'basketball'] },
-  { code: 'CAN', name: 'Canada', tier: 3 },
-  { code: 'BRA', name: 'Brazil', tier: 3, specialties: ['football', 'volleyball'] },
-  { code: 'KEN', name: 'Kenya', tier: 3, specialties: ['athletics'] },
-  { code: 'JAM', name: 'Jamaica', tier: 3, specialties: ['athletics'] },
-
-  // Tier 4 — narrow programs, often 1 strong specialty
-  { code: 'HUN', name: 'Hungary', tier: 4, specialties: ['waterpolo', 'fencing'] },
-  { code: 'POL', name: 'Poland', tier: 4, specialties: ['volleyball'] },
-  { code: 'NOR', name: 'Norway', tier: 4, specialties: ['handball'] },
-  { code: 'NZL', name: 'New Zealand', tier: 4, specialties: ['rowing', 'rugby'] },
-];
-
-export function findCountry(code: string): Country | undefined {
-  return COUNTRIES.find((c) => c.code === code);
+export interface Country {
+  code: string; name: string; adj: string; iso: string; bank: NameBank;
+  mix: Partial<Record<Ancestry, number>>;
+  /** World strength through time: [year, 0..100] */
+  power: Array<[number, number]>;
+  /** Natural aptitude: extra talent in these sports */
+  love: Partial<Record<SportId, number>>;
+  main: string; trim: string;
+  /** Can the player choose it, and how hard is it? 1 easy … 3 hard */
+  play?: 1 | 2 | 3;
+  pitch?: string;
 }
+
+export const COUNTRIES: Country[] = [
+  { code: 'USA', name: 'United States', adj: 'American', iso: 'us', bank: 'english', mix: { north: 5, westAfrica: 2.4, latin: 1.2, east: 0.4 }, power: [[1896, 85], [1912, 95], [2024, 100]], love: { athletics: 9, swimming: 9, boxing: 4, tennis: 4 }, main: '#23407c', trim: '#c8322e', play: 1, pitch: 'Deep talent, and a committee that expects gold.' },
+  { code: 'GBR', name: 'Great Britain', adj: 'British', iso: 'gb', bank: 'english', mix: { north: 6, westAfrica: 0.9, southAsia: 0.5 }, power: [[1896, 72], [1908, 88], [1936, 62], [1980, 62], [1996, 50], [2012, 82], [2024, 78]], love: { rowing: 8, cycling: 7, athletics: 4, tennis: 4, boxing: 4, equestrian: 5 }, main: '#1f3468', trim: '#d8d9dc', play: 1, pitch: 'The boat clubs and running tracks are already there.' },
+  { code: 'FRA', name: 'France', adj: 'French', iso: 'fr', bank: 'french', mix: { north: 3, south: 4, westAfrica: 1.2, mena: 0.8 }, power: [[1896, 72], [1924, 78], [1960, 50], [1996, 68], [2024, 80]], love: { fencing: 9, cycling: 6, judo: 7, equestrian: 6, tennis: 5 }, main: '#2350a0', trim: '#f2f2f2', play: 1, pitch: 'Fencers, cyclists and riders in every town.' },
+  { code: 'GER', name: 'Germany', adj: 'German', iso: 'de', bank: 'german', mix: { north: 7, south: 1, mena: 0.4 }, power: [[1896, 70], [1936, 85], [1952, 55], [1972, 88], [1988, 92], [2024, 68]], love: { gymnastics: 6, rowing: 7, equestrian: 8, shooting: 5, cycling: 4 }, main: '#f1f1ee', trim: '#1d1d20', play: 1, pitch: 'Gymnastics clubs and rowing lakes, well organised.' },
+  { code: 'GRE', name: 'Greece', adj: 'Greek', iso: 'gr', bank: 'greek', mix: { south: 1 }, power: [[1896, 72], [1906, 50], [1920, 22], [1980, 22], [2004, 45], [2024, 32]], love: { weightlifting: 9, wrestling: 5, athletics: 3, shooting: 4 }, main: '#2f6fc0', trim: '#f4f6f8', play: 2, pitch: 'Hosts of 1896, with a crowd that knows every name.' },
+  { code: 'HUN', name: 'Hungary', adj: 'Hungarian', iso: 'hu', bank: 'hungarian', mix: { north: 3, south: 2 }, power: [[1896, 45], [1936, 62], [1952, 72], [1980, 60], [2024, 45]], love: { fencing: 9, swimming: 6, wrestling: 5, gymnastics: 4 }, main: '#b32e2e', trim: '#2f7a4c', play: 2, pitch: 'Small country, magnificent swordsmen.' },
+  { code: 'SWE', name: 'Sweden', adj: 'Swedish', iso: 'se', bank: 'nordic', mix: { north: 1 }, power: [[1896, 42], [1912, 82], [1948, 68], [1980, 42], [2024, 36]], love: { wrestling: 7, shooting: 6, equestrian: 6, gymnastics: 4, athletics: 3 }, main: '#2a65a8', trim: '#eec23a', play: 2, pitch: 'Strong wrestlers and shots, long winters.' },
+  { code: 'FIN', name: 'Finland', adj: 'Finnish', iso: 'fi', bank: 'nordic', mix: { north: 1 }, power: [[1896, 18], [1912, 60], [1936, 62], [1960, 32], [2024, 14]], love: { wrestling: 8, athletics: 6, shooting: 5, rowing: 3 }, main: '#f1f3f6', trim: '#28589c', play: 3, pitch: 'Distance runners from the forest. Little money.' },
+  { code: 'ITA', name: 'Italy', adj: 'Italian', iso: 'it', bank: 'italian', mix: { south: 6, north: 1 }, power: [[1896, 40], [1932, 68], [1960, 74], [1996, 70], [2024, 72]], love: { fencing: 9, cycling: 7, shooting: 6, boxing: 3, rowing: 4 }, main: '#2b6fc2', trim: '#f0f2f4', play: 2, pitch: 'Style with a sword and on two wheels.' },
+  { code: 'ESP', name: 'Spain', adj: 'Spanish', iso: 'es', bank: 'spanish', mix: { south: 6, latin: 1 }, power: [[1896, 14], [1936, 18], [1976, 24], [1992, 62], [2024, 60]], love: { tennis: 7, football: 8, cycling: 5, judo: 3 }, main: '#b8242c', trim: '#f0b92f', play: 3, pitch: 'Almost no sporting tradition yet. It is yours to start.' },
+  { code: 'NED', name: 'Netherlands', adj: 'Dutch', iso: 'nl', bank: 'dutch', mix: { north: 6, westAfrica: 0.7 }, power: [[1896, 28], [1928, 52], [1960, 40], [2000, 66], [2024, 74]], love: { cycling: 8, rowing: 7, swimming: 6, judo: 5, equestrian: 5 }, main: '#e2702a', trim: '#f2f2f0', play: 2, pitch: 'Flat, wet and good at rowing.' },
+  { code: 'BEL', name: 'Belgium', adj: 'Belgian', iso: 'be', bank: 'french', mix: { north: 6, westAfrica: 0.5 }, power: [[1896, 30], [1920, 55], [1960, 24], [2024, 34]], love: { archery: 9, fencing: 5, cycling: 7, equestrian: 4 }, main: '#a62a2a', trim: '#e8bf3a' },
+  { code: 'SUI', name: 'Switzerland', adj: 'Swiss', iso: 'ch', bank: 'german', mix: { north: 1 }, power: [[1896, 40], [1928, 52], [1960, 20], [2024, 34]], love: { shooting: 8, gymnastics: 7, rowing: 4, tennis: 3 }, main: '#c22a2a', trim: '#f4f4f4' },
+  { code: 'DEN', name: 'Denmark', adj: 'Danish', iso: 'dk', bank: 'nordic', mix: { north: 1 }, power: [[1896, 38], [1920, 45], [2024, 34]], love: { rowing: 6, cycling: 5, shooting: 4 }, main: '#b8262e', trim: '#f4f4f4' },
+  { code: 'NOR', name: 'Norway', adj: 'Norwegian', iso: 'no', bank: 'nordic', mix: { north: 1 }, power: [[1896, 15], [1920, 58], [1960, 20], [2024, 36]], love: { shooting: 7, rowing: 6, wrestling: 4 }, main: '#a92832', trim: '#24406e' },
+  { code: 'AUT', name: 'Austria', adj: 'Austrian', iso: 'at', bank: 'german', mix: { north: 4, south: 1 }, power: [[1896, 40], [1936, 45], [2024, 24]], love: { swimming: 4, weightlifting: 7, judo: 3 }, main: '#b4262c', trim: '#f2f2f2' },
+  { code: 'CZE', name: 'Bohemia', adj: 'Bohemian', iso: 'cz', bank: 'slavic', mix: { north: 1 }, power: [[1896, 14], [1924, 48], [1964, 55], [2024, 34]], love: { gymnastics: 8, athletics: 5, tennis: 5, shooting: 4 }, main: '#2b4f94', trim: '#c23034' },
+  { code: 'POL', name: 'Poland', adj: 'Polish', iso: 'pl', bank: 'polish', mix: { north: 1 }, power: [[1896, 0], [1924, 30], [1964, 65], [1980, 70], [2024, 42]], love: { athletics: 6, boxing: 5, weightlifting: 5, wrestling: 4 }, main: '#f3f3f3', trim: '#bf2b3a', play: 3, pitch: 'Proud, poor and stubborn.' },
+  { code: 'RUS', name: 'Russia', adj: 'Russian', iso: 'ru', bank: 'slavic', mix: { north: 6, east: 0.4 }, power: [[1896, 20], [1912, 32], [1948, 30], [1952, 90], [1988, 100], [2000, 88], [2012, 78], [2024, 40]], love: { gymnastics: 9, wrestling: 9, weightlifting: 9, fencing: 6, shooting: 5 }, main: '#b0232a', trim: '#e8c24a', play: 2, pitch: 'Slow start, enormous strength in reserve.' },
+  { code: 'BUL', name: 'Bulgaria', adj: 'Bulgarian', iso: 'bg', bank: 'slavic', mix: { south: 1 }, power: [[1896, 3], [1956, 35], [1980, 64], [2024, 18]], love: { weightlifting: 9, wrestling: 8, shooting: 4 }, main: '#f2f2f2', trim: '#2e7a4a' },
+  { code: 'ROU', name: 'Romania', adj: 'Romanian', iso: 'ro', bank: 'italian', mix: { south: 3, north: 2 }, power: [[1896, 3], [1952, 30], [1984, 70], [2024, 22]], love: { gymnastics: 9, rowing: 8, fencing: 5 }, main: '#ecc63c', trim: '#2a4ea0' },
+  { code: 'TUR', name: 'Türkiye', adj: 'Turkish', iso: 'tr', bank: 'turkish', mix: { mena: 3, south: 3 }, power: [[1896, 3], [1948, 38], [2024, 36]], love: { wrestling: 9, weightlifting: 7, archery: 5 }, main: '#c0272d', trim: '#f4f4f4' },
+  { code: 'CAN', name: 'Canada', adj: 'Canadian', iso: 'ca', bank: 'english', mix: { north: 5, westAfrica: 0.8, east: 0.7 }, power: [[1896, 10], [1908, 45], [1936, 38], [1996, 50], [2024, 60]], love: { rowing: 6, swimming: 5, athletics: 4 }, main: '#c22b30', trim: '#f4f4f4', play: 2, pitch: 'Wide lakes and a good spirit.' },
+  { code: 'AUS', name: 'Australia', adj: 'Australian', iso: 'au', bank: 'english', mix: { north: 6, pacific: 0.5, east: 0.4 }, power: [[1896, 30], [1924, 35], [1956, 72], [1976, 38], [2000, 84], [2024, 82]], love: { swimming: 10, cycling: 5, tennis: 6, rowing: 5 }, main: '#1e6b47', trim: '#efc02f', play: 2, pitch: 'Born swimmers, a very long way from everywhere.' },
+  { code: 'NZL', name: 'New Zealand', adj: 'New Zealand', iso: 'nz', bank: 'english', mix: { north: 4, pacific: 2 }, power: [[1896, 2], [1936, 22], [1964, 32], [2024, 48]], love: { rowing: 9, athletics: 4, cycling: 4, equestrian: 5 }, main: '#1c1f24', trim: '#f0f0f0' },
+  { code: 'JPN', name: 'Japan', adj: 'Japanese', iso: 'jp', bank: 'japanese', mix: { east: 1 }, power: [[1896, 0], [1920, 20], [1932, 60], [1952, 45], [1964, 82], [1984, 74], [2024, 80]], love: { judo: 10, gymnastics: 9, swimming: 6, wrestling: 6, climbing: 6 }, main: '#f4f4f2', trim: '#c32a35', play: 2, pitch: 'Arrives late, trains harder than anyone.' },
+  { code: 'CHN', name: 'China', adj: 'Chinese', iso: 'cn', bank: 'chinese', mix: { east: 1 }, power: [[1896, 0], [1936, 8], [1976, 15], [1984, 65], [2000, 88], [2024, 100]], love: { weightlifting: 9, gymnastics: 8, shooting: 9, archery: 6, climbing: 4 }, main: '#c5252c', trim: '#efc53c', play: 3, pitch: 'Nothing at first. Everything, eventually.' },
+  { code: 'KOR', name: 'Korea', adj: 'Korean', iso: 'kr', bank: 'korean', mix: { east: 1 }, power: [[1896, 0], [1948, 14], [1976, 36], [1988, 76], [2024, 70]], love: { archery: 11, judo: 8, shooting: 6, fencing: 5, wrestling: 5 }, main: '#f3f4f6', trim: '#2c5aa8', play: 3, pitch: 'The best archers nobody has heard of yet.' },
+  { code: 'IND', name: 'India', adj: 'Indian', iso: 'in', bank: 'indian', mix: { southAsia: 1 }, power: [[1896, 2], [1928, 14], [1980, 12], [2024, 34]], love: { shooting: 6, wrestling: 6, archery: 4 }, main: '#2d62b4', trim: '#ef9433', play: 3, pitch: 'A vast country waiting for its first champion.' },
+  { code: 'KEN', name: 'Kenya', adj: 'Kenyan', iso: 'ke', bank: 'eastAfrican', mix: { eastAfrica: 1 }, power: [[1896, 0], [1956, 5], [1968, 45], [2024, 52]], love: { athletics: 11, boxing: 5 }, main: '#a8242a', trim: '#246a40', play: 3, pitch: 'No facilities. Runners like nowhere else on earth.' },
+  { code: 'ETH', name: 'Ethiopia', adj: 'Ethiopian', iso: 'et', bank: 'eastAfrican', mix: { eastAfrica: 1 }, power: [[1896, 0], [1956, 5], [1960, 34], [2024, 42]], love: { athletics: 11 }, main: '#2d8a4e', trim: '#ecc73a' },
+  { code: 'RSA', name: 'South Africa', adj: 'South African', iso: 'za', bank: 'english', mix: { westAfrica: 4, north: 2 }, power: [[1896, 2], [1912, 40], [1956, 38], [1996, 34], [2024, 32]], love: { swimming: 5, athletics: 5, boxing: 5, tennis: 4 }, main: '#28704a', trim: '#ecbe35' },
+  { code: 'NGR', name: 'Nigeria', adj: 'Nigerian', iso: 'ng', bank: 'westAfrican', mix: { westAfrica: 1 }, power: [[1896, 0], [1964, 12], [1996, 40], [2024, 28]], love: { athletics: 8, football: 7, boxing: 6, wrestling: 4 }, main: '#23824e', trim: '#f2f4f2' },
+  { code: 'JAM', name: 'Jamaica', adj: 'Jamaican', iso: 'jm', bank: 'caribbean', mix: { westAfrica: 1 }, power: [[1896, 0], [1948, 34], [1976, 34], [2008, 58], [2024, 48]], love: { athletics: 12 }, main: '#ecc230', trim: '#1f7c46', play: 3, pitch: 'A tiny island where every child races.' },
+  { code: 'CUB', name: 'Cuba', adj: 'Cuban', iso: 'cu', bank: 'spanish', mix: { latin: 3, westAfrica: 3 }, power: [[1896, 2], [1904, 20], [1960, 12], [1976, 62], [1992, 74], [2024, 38]], love: { boxing: 11, wrestling: 7, judo: 7, fencing: 5, athletics: 4 }, main: '#2456a4', trim: '#c42c34', play: 3, pitch: 'Boxers and fencers from every street corner.' },
+  { code: 'BRA', name: 'Brazil', adj: 'Brazilian', iso: 'br', bank: 'portuguese', mix: { latin: 4, westAfrica: 2, south: 2 }, power: [[1896, 0], [1920, 16], [1984, 32], [2016, 56], [2024, 54]], love: { football: 11, judo: 7, gymnastics: 4, swimming: 3 }, main: '#ecc72f', trim: '#26804c', play: 3, pitch: 'Give them a ball and stand back.' },
+  { code: 'ARG', name: 'Argentina', adj: 'Argentine', iso: 'ar', bank: 'spanish', mix: { south: 4, latin: 2 }, power: [[1896, 0], [1924, 36], [1948, 44], [2024, 24]], love: { football: 10, boxing: 8, tennis: 5, rowing: 3 }, main: '#7db2dc', trim: '#f4f6f8', play: 3, pitch: 'Boxers, footballers and fine horses.' },
+  { code: 'MEX', name: 'Mexico', adj: 'Mexican', iso: 'mx', bank: 'spanish', mix: { latin: 1 }, power: [[1896, 0], [1932, 18], [1968, 42], [2024, 28]], love: { boxing: 7, archery: 5, equestrian: 5, cycling: 3 }, main: '#23744a', trim: '#c32d34' },
+];
+const byCode = new Map(COUNTRIES.map((c) => [c.code, c]));
+export const country = (code: string): Country => byCode.get(code)!;
+
+const B = (m: string, f: string, s: string) => ({ m: m.split(' '), f: f.split(' '), s: s.split(' ') });
+export const NAMES: Record<NameBank, { m: string[]; f: string[]; s: string[] }> = {
+  english: B('Arthur Harold Jack Walter Tom Henry George Alfred Frank Ernest Will Edwin Charlie Ned Hugh Owen Sam Joe Ralph Leo', 'Ada Alice Edith Rose Nora Mabel Grace Ellen Kate Daisy Ruth Hazel Joan Peggy Abby Molly Tess Holly Beth Jess', 'Hartwell Ashby Cole Marlow Pryce Barlow Finch Thorne Whitlock Garrow Penrose Hollis Draper Sutcliffe Wainwright Mercer Tate Langley Birch Sheridan Crowe Dunmore Ellery Fairbank Gale Hobbs Kerr Lockwood Mayhew Nash Oakes Redfern Stroud Tilden Weston Yardley'),
+  french: B('Henri Louis Marcel Émile Jules Gaston René Lucien Paul Armand Antoine Hugo Mathieu Luc Yves Rémi Bastien Théo', 'Jeanne Marthe Yvonne Simone Colette Lucie Camille Élise Margot Odile Manon Claire Inès Léa Sylvie', 'Delorme Vasseur Carlier Bréval Fournel Garnier Lacaze Marchal Renaudin Sabatier Tissot Vernay Aubertin Chastel Duvernois Escoffier Joubert Lambert Morvan Perrault Roussel Thibault'),
+  german: B('Karl Otto Fritz Wilhelm Hermann Hans Emil Kurt Rudolf Ernst Paul Jürgen Klaus Uwe Stefan Lukas Jonas Felix', 'Gerda Frieda Helene Ilse Lotte Clara Hanna Greta Anke Heike Birgit Lena Marie Johanna Nele', 'Brandt Eichner Falkner Gruber Hartmann Keller Lindner Neumaier Osterkamp Pohl Reinholt Sauer Tiedemann Ulbrich Vogler Wendt Zeller Ackermann Baumgart Drexler Holzer Krüger'),
+  nordic: B('Erik Gustaf Nils Olof Axel Sven Lars Einar Arvid Paavo Ville Matti Henrik Jens Magnus Oskar Anders Leif', 'Astrid Ingrid Karin Greta Elsa Sigrid Aino Helmi Liv Solveig Freja Maja Annika Linnea Saga', 'Lindqvist Bergström Ekman Hallberg Nyholm Sandvik Dahl Korhonen Laakso Mäkinen Solberg Haugen Rask Vestergaard Thorsen Åkesson Holm Söderlund Virta Lund Strand'),
+  dutch: B('Pieter Jan Willem Hendrik Dirk Cor Kees Joost Bram Sem Daan Ruud Maarten Bas', 'Anna Wil Truus Marijke Femke Lotte Sanne Ria Ilse Iris Noor Roos', 'de Groot|van Dalen|Visser|Kuiper|van der Meer|Bakhuis|Hoekstra|Verbeek|Postma|Dijkhuis|ter Horst|Molenaar|Kramer|van Leeuwen|Brouwer'.replace(/ /g, '\u00a0').replace(/\|/g, ' ')),
+  italian: B('Carlo Giovanni Luigi Aldo Nedo Enzo Bruno Pietro Marco Dario Livio Matteo Renzo Fabio Andrea', 'Giulia Ondina Lucia Elena Novella Sara Chiara Paola Marta Bianca Valentina Rita', 'Bellandi Corsini Fontanelli Galliani Lombardo Marchetti Nardini Orsato Pavesi Quercioli Rinaldi Santori Tedesco Vannucci Zanetti Bertoli Cavallari Damiani Ferrante Grassi'),
+  spanish: B('Luis José Manuel Rafael Andrés Joaquín Mateo Diego Ramón Tomás Iván Félix Teófilo Emilio Hugo Pablo', 'Lucía Carmen Pilar Elena Marta Inés Paloma Rosa Ana Sofía Camila Nuria Regla', 'Arrieta Bellido Cárdenas Domínguez Echevarría Figueroa Garrido Herrera Iriarte Lozano Montero Navarrete Ordóñez Pedraza Quintana Robledo Salcedo Urrutia Valverde Zamora Baeza Cifuentes'),
+  portuguese: B('João Paulo Adhemar Joaquim Caio Rafael Thiago Bruno Vicente Otávio Davi Renato', 'Maria Aída Rafaela Beatriz Júlia Larissa Tainá Ana Rebeca Camila Flávia', 'Alencar Barbosa Cardoso Duarte Esteves Figueira Guimarães Macedo Nogueira Peixoto Queiroz Rezende Sampaio Teixeira Vasconcelos Moura'),
+  greek: B('Spyros Ioannis Georgios Nikolaos Dimitrios Konstantinos Stavros Petros Leonidas Christos Alexandros Pyrros', 'Eleni Sofia Maria Katerina Voula Ioanna Anna Niki Chrysa Despina', 'Karagiannis Vasilakis Dimou Papadakis Makris Stathopoulos Galanis Kallergis Laskaris Mavridis Nikolaidis Roussos Theodorou Xenakis Zervas Pappas'),
+  hungarian: B('Géza Ferenc László Gábor Imre Jenő Károly Miklós Sándor Zoltán Áron Bence Dániel', 'Ilona Katalin Erzsébet Ágnes Judit Éva Réka Krisztina Zsuzsa Emese Boglárka', 'Halmos Kárpáti Nemes Szalai Vadas Balogh Erdős Fehér Gerő Horváth Keleti Lakatos Mészáros Papp Rejtő Takács Zsigmond'),
+  slavic: B('Ivan Nikolai Sergei Viktor Boris Alexei Dmitri Anatoly Vasily Yuri Emil Jan Pavel Václav Todor Stoyan', 'Larisa Olga Irina Nina Tamara Ludmila Vera Yelena Natalia Zdenka Milena Galina Anna', 'Sorokin Belov Dragunov Gromov Kirsanov Lebedev Morozov Orlov Rudenko Tarasov Vlasov Zorin Marek Novotny Horak Dimitrov Petkov Kolar Volkov Yashin'),
+  polish: B('Janusz Józef Stanisław Tadeusz Władek Kazimierz Zbigniew Robert Marek Adam Piotr Szymon', 'Halina Irena Stella Wanda Ewa Anita Maria Justyna Iga Aleksandra Zofia', 'Kowalik Nowicki Zieliński Szymczak Wójcik Baran Czarnecki Dudek Gajda Jaworski Kubiak Lis Malinowski Ostrowski Pawlak Sadowski'),
+  japanese: B('Mikio Kenji Shoji Takeshi Yukio Haruo Isao Masato Kohei Daiki Ren Sota Naoki Akira', 'Hitomi Hideko Yuko Naomi Sachiko Kaori Yui Miho Rie Ayaka Saori Akane', 'Arakawa Fujisawa Hoshino Ishikawa Kuroda Matsuda Nishimura Okabe Sakamoto Takeda Uchida Yamashiro Aoki Hamada Kitajima Morita'),
+  chinese: B('Wei Jun Lei Ning Bin Hao Liang Peng Tao Xiang Yang Chao Dong Kai', 'Mei Li Jing Fang Xia Yan Na Ying Dan Hong Lan Xue Min', 'Zhao Chen Liang Deng Fu Guo Lin Sun Xu Wu Tang Zou Pan Lu Shen Qiu'),
+  korean: B('Min-ho Jae-won Sung-jin Tae-hyun Young-su Dong-hyun Ki-hoon Seung-woo Woo-jin Jin-hyuk', 'Soo-nyung Mi-jin Ji-hye Yun-mi Bo-bae San-ha Hye-jin Ki-young Eun-ji Sun-hee', 'Kim Park Lee Choi Jung Kang Yoon Jang Lim Shin Hwang Seo Baek Noh'),
+  indian: B('Ravi Arjun Vijay Rajan Khashaba Abhinav Milan Suresh Gagan Karan Dhruv Anil', 'Asha Kavita Meera Priya Sunita Deepa Saina Manu Anjali Rekha', 'Rathore Chauhan Deshmukh Iyer Kulkarni Menon Nair Patil Rawat Sandhu Thakur Yadav Bose Gill'),
+  eastAfrican: B('Kip Abel Haile Daniel Samuel Moses Elijah Tirun Abebe Wilson Paul Noah Kenenisa Bekele', 'Faith Tirunesh Derartu Pauline Catherine Janeth Vivian Meseret Hellen Almaz Mary', 'Kiprono Cheboi Lagat Rotich Tergat Wolde Bikila Tadesse Mekonnen Kemboi Ngugi Sang Gebre Tola Chelimo Korir'),
+  westAfrican: B('Emeka Chidi Kwame Kofi Tunde Sola Jide Femi Uche Obi Ade Bayo', 'Chioma Ngozi Blessing Mary Folake Tobi Ese Adaeze Falilat Gloria', 'Okonkwo Adebayo Eze Nwosu Balogun Ogunleye Mensah Asante Okoro Bello Afolabi Danjuma Ibekwe Onyeka'),
+  turkish: B('Yaşar Mustafa Hamza Ahmet Naim Halil Rıza Taha Kemal Emre Mete', 'Nur Zeynep Elif Ayşe Buse Hatice Nurcan Selin Derya', 'Yıldız Demir Aslan Kaplan Şahin Çelik Doğan Erdem Koç Özkan Polat Tekin Kaya'),
+  caribbean: B('Arthur Herb Don Usain Asa Yohan Winston Delroy Leroy Marlon Omar Glen Errol', 'Merlene Grace Shelly Elaine Veronica Deon Juliet Sherone Novlene Cynthia', 'Blake Campbell Quarrie Powell Reid Fraser McKenley Wint Bailey Clarke Francis Gordon Hylton Lindo Whyte'),
+};
