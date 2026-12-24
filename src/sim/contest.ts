@@ -1,8 +1,9 @@
 import { COMBAT, SPORTS, eventOf, goldLevel, type EventDef, type Tactic } from '../data/sports';
 import { hostOf } from '../data/methods';
-import { dayRating, eventOffset, qualified } from './athletes';
+import { dayRating, eventOffset, rateParts } from './athletes';
+import { corner } from './coaching';
 import { clamp, curve, gauss, pick, type Rng } from './rng';
-import type { Athlete, Game } from './types';
+import type { Game } from './types';
 import { R, beats, decYear, fmt, lowerWins, markValue, rivalNow } from './world';
 
 /** One person (or pair, or team) in the final eight. */
@@ -13,6 +14,7 @@ export interface Entrant {
   marks: Array<number | null>; best: number | null; total: number; out?: string; place: number; dmg: number;
   /** wrestling and fencing: what they like to do */
   habit: number; seedNo: number;
+  /** for our own people: what moved them up or down from their ability */ why?: Array<[string, number]>;
 }
 export interface Bout { a: number; b: number; w: number; score: string; stage: 0 | 1 | 2 | 3; ta?: string; tb?: string }
 export interface RoundView { title: string; perf: Array<{ i: number; v: number | null; txt: string; good: boolean }>; bouts?: Bout[]; note?: string }
@@ -21,26 +23,26 @@ export interface Contest {
   tree: number[]; mine: number[]; third?: number; rec?: string; alive: number[]; weights?: Record<number, number>;
 }
 
-export function makeContest(g: Game, ev: EventDef, ids: number[], o: { big: number; weaker?: number; venue?: number } = { big: 1 }): Contest {
-  const r = R(g), y = decYear(g), year = Math.floor(y), d = SPORTS[ev.sport];
+export function makeContest(g: Game, ev: EventDef, ids: number[], o: { big: number; weaker?: number; venue?: number; /** a national meeting: the field comes from clubs at home */ clubs?: boolean } = { big: 1 }): Contest {
+  const r = R(g), y = decYear(g), year = Math.floor(y), host = hostOf(o.venue ?? year).nat;
   const list: Entrant[] = [];
   for (const id of ids) {
     const a = g.athletes.find((x) => x.id === id);
     if (!a) continue;
     const p = a.partner && ev.sport === 'rowing' ? g.athletes.find((x) => x.id === a.partner) : undefined;
     list.push({ key: a.id, name: a.team ? a.name : p ? `${short(a.name)} and ${short(p.name)}` : a.name, nat: g.nat, seed: a.seed, sex: a.sex, born: a.born, me: true, ath: a.id, mate: p ? { seed: p.seed, born: p.born } : undefined,
-      r: dayRating(g, a, o.venue ?? year) + eventOffset(a, ev) , nerve: a.nerve, big: a.trait === 'bigday' ? 2.4 : a.trait === 'nervy' ? -2.4 : 0, g: a.g, marks: [], best: null, total: 0, place: 0, dmg: 0, habit: a.seed % 3, seedNo: 0 });
+      r: dayRating(g, a, o.venue ?? year) + eventOffset(a, ev) , nerve: a.nerve, big: a.trait === 'bigday' ? 2.4 : a.trait === 'nervy' ? -2.4 : 0, g: a.g, marks: [], best: null, total: 0, place: 0, dmg: 0, habit: a.seed % 3, seedNo: 0, why: rateParts(g, a, o.venue ?? year) });
   }
   const per: Record<string, number> = {};
-  const riv = (g.rivals[ev.id] ?? []).map((q) => ({ q, v: rivalNow(q, ev.sport, y) + gauss(r) * 0.9 })).sort((a, b) => b.v - a.v);
+  const riv = ((o.clubs ? g.clubs[ev.id] : g.rivals[ev.id]) ?? []).map((q) => ({ q, v: rivalNow(q, ev.sport, y) + gauss(r) * 0.9 + (o.clubs ? 0 : [0, -1.3, 0, 1.3][g.hard]) })).sort((a, b) => b.v - a.v);
   const skip = o.big === 2 && year === 1980 ? ['USA', 'GER', 'JPN', 'CAN', 'KEN'] : o.big === 2 && year === 1984 ? ['RUS', 'HUN', 'BUL', 'POL', 'CUB', 'CZE'] : [];
   for (const { q, v } of riv) {
     if (list.length >= 8) break;
-    if ((per[q.nat] = (per[q.nat] ?? 0) + 1) > 2 || skip.includes(q.nat)) continue;
-    list.push({ key: q.id, name: ev.sport === 'football' ? `${q.name}` : q.name, nat: q.nat, seed: q.seed, sex: q.sex, born: q.born, me: false, rival: q.id, r: v - (o.weaker ?? 0) + (q.nat === hostOf(year).nat && o.big === 2 ? 1.2 : 0), nerve: 45 + (q.id % 40), big: 0, g: 70, marks: [], best: null, total: 0, place: 0, dmg: 0, habit: q.seed % 3, seedNo: 0, mate: ev.sport === 'rowing' ? { seed: q.seed + 77, born: q.born + 1 } : undefined });
+    if (!o.clubs && ((per[q.nat] = (per[q.nat] ?? 0) + 1) > 2 || skip.includes(q.nat))) continue;
+    list.push({ key: q.id, name: ev.sport === 'football' ? `${q.name}` : q.name, nat: q.nat, seed: q.seed, sex: q.sex, born: q.born, me: false, rival: q.id, r: v - (o.weaker ?? 0) + (q.nat === host && o.big === 2 ? 1.2 : 0), nerve: 45 + (q.id % 40), big: 0, g: 70, marks: [], best: null, total: 0, place: 0, dmg: 0, habit: q.seed % 3, seedNo: 0, mate: ev.sport === 'rowing' ? { seed: q.seed + 77, born: q.born + 1 } : undefined });
   }
   // the crowd and the occasion
-  for (const e of list) e.r += o.big === 2 ? e.big - Math.max(0, 62 - e.nerve) * 0.055 : 0;
+  for (const e of list) { const n = o.big === 2 ? -Math.max(0, 62 - e.nerve) * 0.055 : 0; e.r += n + (o.big === 2 ? e.big : 0); if (e.ath) { const a = g.athletes.find((x) => x.id === e.ath), k = a ? corner(g, a, ev.id) : 0; if (k) { e.r += k; e.why?.push(['Coach’s plan', k]); } } if (e.why && o.big === 2) { if (n) e.why.push(['Nerves', n]); if (e.big) e.why.push([e.big > 0 ? 'Loves the big day' : 'Fears the big day', e.big]); } }
   const c: Contest = { ev, year, big: o.big, list, round: 0, rounds: ev.kind === 'race' ? 1 : 3, done: false, order: [], views: [], tree: [], mine: list.map((e, i) => (e.me ? i : -1)).filter((i) => i >= 0), alive: list.map((_, i) => i) };
   if (ev.kind === 'duel') {
     // seeding: tennis goes by the ranking gauge, everyone else by strength
@@ -50,7 +52,6 @@ export function makeContest(g: Game, ev: EventDef, ids: number[], o: { big: numb
     c.tree = [1, 8, 4, 5, 3, 6, 2, 7].map(by).filter((i) => i >= 0);
   }
   if (ev.kind === 'lift') c.weights = {};
-  void d;
   return c;
 }
 export const short = (n: string) => { const p = n.split(' '); return p.length > 1 ? p[p.length - 1] : n; };
@@ -205,5 +206,12 @@ export function perfRating(c: Contest, i: number): number {
   if (!c.ev.gold || e.best === null) return c.ev.gold ? 0 : e.r + (9 - e.place) * 0.7 - 2.5;
   return goldLevel(c.year) + (e.best / curve(c.ev.gold, c.year) - 1) / c.ev.k!;
 }
-export const canEnter = (g: Game, a: Athlete, e: EventDef, year: number) => a.sport === e.sport && (e.sex === 'X' || e.sex === a.sex) && a.inj <= 0 && !(a.up && a.up > g.t) && qualified(g, a, year) && (a.sport !== 'rowing' || !!a.partner);
+/** After the event: what counted most, best news and worst news first. */
+export function verdict(c: Contest, i: number): Array<[string, number]> {
+  const e = c.list[i], l = [...(e.why ?? [])]; if (e.dmg > 1.5) l.push(['Bouts already fought', -e.dmg]);
+  if (c.ev.gold && e.best !== null) { const luck = perfRating(c, i) - e.r; if (Math.abs(luck) > 0.4) l.push([luck > 0 ? 'A good day' : 'A bad day', luck]); }
+  return l.filter((x) => Math.abs(x[1]) >= 0.4).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 4);
+}
+/** A contest from a save: point it back at the event table. */
+export function revive(c: Contest): Contest { c.ev = eventOf(c.ev.id); return c; }
 export { COMBAT, eventOf, beats };

@@ -1,18 +1,20 @@
 import { COUNTRIES, NAMES, country } from '../data/countries';
 import { EVENTS, SPORTS, eventsIn, goldLevel, type EventDef, type SportId } from '../data/sports';
-import { clamp, curve, gauss, pick, rng, weighted, type Rng } from './rng';
+import { clamp, curve, gauss, hash, pick, roll, weighted, type Rng } from './rng';
 import type { Game, Rec, Rival } from './types';
 
 export const yearOf = (g: { t: number }) => 1893 + Math.floor(g.t / 12);
 export const monthOf = (g: { t: number }) => g.t % 12;
 export const decYear = (g: { t: number }) => 1893 + g.t / 12;
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-let live: { g: Game; r: Rng } | null = null;
-/** Random stream tied to the save, so a reload does not reroll the past. */
-export function R(g: Game): Rng {
-  if (!live || live.g !== g) live = { g, r: rng(g.seed + g.t * 7919 + g.tick) };
-  return live.r;
+const streams = new WeakMap<object, Rng>();
+/** The game's one stream of random numbers. Its state is saved in `g.rs`, so playing on and reloading give the same future. */
+export function R(g: { rs: number }): Rng {
+  let f = streams.get(g); if (!f) { f = () => { const [s, v] = roll(g.rs); g.rs = s; return v; }; streams.set(g, f); }
+  return f;
 }
+/** Look into a possible future (forecasts) without using up the game's own random numbers. */
+export function aside<T>(g: { rs: number }, seed: number, f: () => T): T { const keep = g.rs; g.rs = seed >>> 0; try { return f(); } finally { g.rs = keep; } }
 export const newId = (g: Game) => ++g.tick;
 
 export function makeName(r: Rng, nat: string, sex: 'M' | 'W'): string {
@@ -26,13 +28,11 @@ export const eventSex = (r: Rng, e: EventDef): 'M' | 'W' => (e.sex === 'X' ? (r(
 
 export function newRival(g: Game, r: Rng, e: EventDef, year: number, ageNow?: number): Rival {
   const def = SPORTS[e.sport];
-  const nat = weighted(r, COUNTRIES, (c) => (c.code === g.nat ? 0 : (natPower(c.code, year) ** 1.45) * (0.35 + ((c.love[e.sport] ?? 0) / 6) ** 1.6))).code;
+  const nat = weighted(r, COUNTRIES, (c) => (c.code === g.nat ? 0 : (Math.max(0, natPower(c.code, year) + (g.nations[c.code]?.d ?? 0)) ** 1.45) * (0.35 + (((c.love[e.sport] ?? 0) + (g.nations[c.code]?.focus.includes(e.sport) ? 3 : 0)) / 6) ** 1.6))).code;
   const sex = eventSex(r, e);
   const at = def.peak[0] + r() * Math.min(9, def.peak[1] - def.peak[0]) + 1;
-  // when one nation wins everything, the others study it
-  const last = g.history[g.history.length - 1], golds = last ? Object.keys(last.ev).length : 0;
-  const lead = golds ? Math.max(0, (last.table[g.nat]?.[0] ?? 0) / golds - 0.1) : 0;
-  const G = goldLevel(year + 3) + Math.min(7, lead * 26);
+  // when one nation wins everything in a sport, the others study it (see nations.ts; shown on the World page)
+  const G = goldLevel(year + 3) + (g.chase[e.sport] ?? 0);
   const star = r() < 0.12;
   const peak = clamp(G - 1.2 - Math.abs(gauss(r)) * 7 + (star ? 6 + r() * 4 : 0) + ((country(nat).love[e.sport] ?? 0) - 4) * 0.22, 30, 101);
   const age = ageNow ?? def.peak[0] - 2 + r() * 3;
@@ -57,6 +57,9 @@ export function fillRivals(g: Game, year: number): void {
       const age = year - list[i].born;
       if (age > Math.min(def.retire, 60) - 1 + (list[i].id % 4) || (age > def.peak[1] + 1 && r() < 0.22)) list.splice(i, 1);
     }
+    // some people are world class in more than one event
+    const kin = EVENTS.filter((x) => x.id !== e.id && on.has(x.id) && x.fam === e.fam && x.sex === e.sex && e.kind !== 'duel' && e.sport !== 'rowing' && g.rivals[x.id]?.length).flatMap((x) => g.rivals[x.id]).filter((q) => !list.some((x) => x.id === q.id) && year - q.born < def.peak[1]);
+    while (list.length < FIELD && kin.length && r() < 0.3) { const q = kin.splice(Math.floor(r() * kin.length), 1)[0]; if (!list.some((x) => x.id === q.id)) list.push({ ...q, peak: Math.round((q.peak - r() * 5) * 10) / 10, g: 0, s: 0, b: 0 }); }
     while (list.length < FIELD) list.push(newRival(g, r, e, year, fresh ? def.peak[0] - 1 + r() * (Math.min(def.peak[1], 40) - def.peak[0] + 3) : undefined));
   }
 }

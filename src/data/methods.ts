@@ -93,5 +93,11 @@ const NEXT: Host[] = [
   { city: 'Istanbul', nat: 'TUR', wind: 0.6, heat: 0.7, note: 'Two continents, one stadium.' },
 ];
 export const hostOf = (y: number): Host => HOSTS[y] ?? NEXT[Math.floor(Math.max(0, y - 2028) / 4) % NEXT.length];
+/** Month each Games opened (0 = January). Tokyo 2020 was held a year late. */
+const OPENS: Record<number, number> = { 1896: 3, 1904: 7, 1920: 7, 1928: 7, 1932: 7, 1936: 7, 1948: 7, 1956: 10, 1960: 8, 1964: 9, 1968: 9, 1972: 8, 1984: 7, 1988: 8, 1992: 7, 2000: 8, 2004: 7, 2008: 7, 2012: 7, 2016: 7, 2020: 18, 2024: 7 };
+/** When a Games takes place, in months since January 1893. */
+export const gamesT = (y: number): number => (y - 1893) * 12 + (OPENS[y] ?? 6);
+/** Results count towards qualifying from January of the year before. */
+export const windowT = (y: number): number => gamesT(y) - (gamesT(y) % 12) - 12;
 export const CANCELLED: Record<number, string> = { 1916: 'the Great War', 1940: 'the war', 1944: 'the war' };
 export const isWar = (y: number, m = 6) => (y + m / 12 >= 1914.6 && y + m / 12 < 1918.9) || (y + m / 12 >= 1939.7 && y + m / 12 < 1945.6);

@@ -1,3 +1,3 @@
 import { campaign } from './campaign';
 
-campaign('KEN', ['combat']);
+campaign('KEN', ['combat'], 'sensible', 3);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { sharp, shadows, tune } from './quality';
 import { country } from '../data/countries';
 import { SPORTS, type EventDef } from '../data/sports';
 import type { Contest, Entrant, RoundView } from '../sim/contest';
@@ -33,7 +34,7 @@ export class Arena {
   private t = 0; private cheer = 0.15; venue: Venue = 'track'; speed = 1; year = 1896; private c: Contest | null = null; private podium: { flags: THREE.Mesh[]; t: number } | null = null;
 
   constructor(private canvas: HTMLCanvasElement, private nat: string) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); const r = this.renderer; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.06; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); const r = this.renderer; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.06; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.setPixelRatio(sharp());
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0005; this.sun.shadow.normalBias = 0.04; this.scene.add(this.set, this.extra, this.sun, this.sun.target, this.hemi);
   }
   private shoot(ax: number, ay: number, az: number, lx: number, ly: number, lz: number, snap = false): void { this.wantAt.set(ax, ay, az); this.wantLook.set(lx, ly, lz); if (snap) this.snap = true; }
@@ -219,7 +220,7 @@ export class Arena {
   }
 
   frame(dt: number): void {
-    const c = this.canvas, w = c.clientWidth, h = c.clientHeight; if (!w || !h) return; const s = this.renderer.getSize(new THREE.Vector2()); if (s.x !== w || s.y !== h) { this.renderer.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
+    const c = this.canvas, w = c.clientWidth, h = c.clientHeight; if (!w || !h) return; const s = this.renderer.getSize(new THREE.Vector2()); if (tune(this.renderer) || s.x !== w || s.y !== h) { this.renderer.setSize(w, h, false); this.sun.castShadow = shadows(); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
     this.t += dt; const p = this.play; if (p) { p.t += dt * this.speed; p.run(Math.min(p.t, p.dur), dt); if (p.t >= p.dur) p.end(); } else for (const b of this.bodies) { if (this.podium) pose(b.rig, b.kind, this.t + b.off * 4); else if (this.c?.ev.kind !== 'race') pose(b.rig, 'idle', this.t + b.off * 4); }
     if (this.podium) { this.podium.t += dt; const u = smooth(0.4, 5, this.podium.t); this.podium.flags.forEach((f, i) => { f.position.y = lerp(2, [6.7, 5.9, 5.3][i], u); }); const a = this.podium.t * 0.09; this.wantAt.set(Math.sin(0.35 - a) * 7.4, 2.3, 8.2 - Math.min(2.6, this.podium.t * 0.4)); }
     for (const m of this.crowd) { const a = this.cheer; m.position.y = Math.max(0, Math.sin(this.t * (4 + a * 6) + m.userData.part * 1.7)) * 0.26 * a; }

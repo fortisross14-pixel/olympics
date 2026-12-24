@@ -1,45 +1,44 @@
 import { BUILDINGS, LAND, type BuildingDef } from '../data/buildings';
+import { CARDS } from '../data/cards';
 import { SPORTS, goldLevel, type BuildingId, type SportId } from '../data/sports';
-import { beds, boarders, dayRating, drained, homeOf, openSports, pair } from './athletes';
-import { runAll } from './contest';
+import { beds, boarders, drained, openSports } from './athletes';
 import * as G from './game';
 import type { Game } from './types';
 import { R, yearOf } from './world';
 
-/** A sensible automatic player, used to check the balance of the whole campaign. */
-export interface BotStyle { venues: BuildingId[]; smart: boolean }
-export function botPlay(g: Game, st: BotStyle, until: number, log?: (g: Game) => void): void {
-  let guard = 0;
-  while (yearOf(g) < until && guard++ < 9000) {
-    while (g.modals.length) {
-      const m = g.modals[0];
-      if (m.k === 'scout') {
-        const G0 = goldLevel(yearOf(g) + 5);
-        for (const p of [...m.list].sort((a, b) => b.a.pot + b.a.fog - a.a.pot - a.a.fog)) {
-          const v = p.a.pot + p.a.fog; if (v < G0 - 10) continue;
-          let why = G.signWhy(g, p);
-          if (why?.k === 'money' || g.money < p.fee + 12) continue;
-          if (why && (why.k === 'bed' || why.k === 'place')) { const w = g.athletes.filter((a) => !a.team && !a.partner && (why!.k === 'bed' ? a.far : SPORTS[a.sport].home === SPORTS[p.a.sport].home)).sort((a, b) => val(g, a) - val(g, b))[0]; if (w && val(g, w) < v - 5) { G.leave(g, w); why = G.signWhy(g, p); } }
-          if (why) { if (v > G0 - 5) G.shortlist(g, p); } else G.sign(g, p);
-        }
-        g.modals.shift();
-      } else if (m.k === 'select') {
-        g.modals.shift();
-        let en = G.suggest(g, g.next); const cost = G.travelCost(g, g.next);
-        const rated = [...new Set(en.flatMap((e) => e.ids))].map((id) => ({ id, v: dayRating(g, g.athletes.find((a) => a.id === id)!, g.next) })).sort((a, b) => b.v - a.v);
-        const can = rated.filter((x, i) => (i + 1) * cost <= Math.max(cost, g.money) && x.v > goldLevel(g.next) - 13).map((x) => x.id);
-        en = en.map((e) => ({ ev: e.ev, ids: e.ids.filter((i) => can.includes(i)) })).filter((e) => e.ids.length);
-        G.openGames(g, en);
-        for (let id = G.skipToMine(g); id; id = G.skipToMine(g)) { G.finishEvent(g, runAll(g, G.startEvent(g, id))); g.games!.i++; }
-        log?.(g); G.closeGames(g);
-      } else if (m.k === 'card') { const c = (R(g)() < 0.5); void c; g.modals.shift(); }
-      else if (m.k === 'method') { g.ideas.push(m.ids[0]); g.modals.shift(); }
-      else if (m.k === 'retire') { for (const id of m.ids) { const a = g.athletes.find((x) => x.id === id); if (a) G.retireAs(g, id, G.coachQ(g, a) > (g.coaches[a.sport]?.q ?? 1)); } g.modals.shift(); }
-      else g.modals.shift();
-    }
-    manage(g, st);
-    G.month(g);
+/** Automatic players with different ideas about how to run a country, used to check the balance of whole campaigns. */
+export type Policy = 'sensible' | 'specialist' | 'broad' | 'academy' | 'science' | 'commercial' | 'novice' | 'reckless';
+export interface BotStyle { venues: BuildingId[]; policy?: Policy }
+const EVERY: BuildingId[] = ['combat', 'tennis', 'range', 'pool', 'boathouse', 'velodrome', 'gymhall', 'stables', 'pitch', 'wall'];
+/** Answer whatever is waiting: the same choices a person gets on screen. */
+export function answer(g: Game, st: BotStyle, log?: (g: Game) => void): void {
+  const pol = st.policy ?? 'sensible';
+  while (g.modals.length || g.games) {
+    if (g.games) { G.playOut(g); if (!g.games.meet) log?.(g); G.closeGames(g); continue; }
+    const m = g.modals[0];
+    if (m.k === 'scout') {
+      const G0 = goldLevel(yearOf(g) + 5), worth = (p: (typeof m.list)[0]) => p.a.pot + p.a.fog + (pol === 'academy' ? (24 - (yearOf(g) - p.a.born)) * 0.3 : 0);
+      for (const p of [...m.list].sort((a, b) => worth(b) - worth(a))) {
+        const v = p.a.pot + p.a.fog; if (v < G0 - (pol === 'novice' ? 20 : 10)) continue;
+        let why = G.signWhy(g, p);
+        if (why?.k === 'money' || g.money < p.fee + (pol === 'reckless' ? 0 : 12)) continue;
+        if (why && (why.k === 'bed' || why.k === 'place') && pol !== 'novice') { const w = g.athletes.filter((a) => !a.team && !a.partner && (why!.k === 'bed' ? a.far : SPORTS[a.sport].home === SPORTS[p.a.sport].home)).sort((a, b) => val(g, a) - val(g, b))[0]; if (w && val(g, w) < v - 5) { G.leave(g, w); why = G.signWhy(g, p); } }
+        if (why) { if (v > G0 - 5) G.shortlist(g, p); } else G.sign(g, p);
+      }
+      g.modals.shift();
+    } else if (m.k === 'select') { g.modals.shift(); const e = G.affordable(g, g.next, goldLevel(g.next) - (pol === 'novice' ? 30 : 13)), why = G.openGames(g, e); if (why) throw new Error(`team refused: ${why}`); }
+    else if (m.k === 'card') { const c = CARDS.find((x) => x.id === m.id)!, r = R(g), gentle = (k: 'a' | 'b') => (c[k].fx.skip || c[k].fx.risk?.[1].ban ? -5 : 0) + (c[k].fx.money ?? 0) * 0.02 + (c[k].fx.morale ?? 0) * 0.05; g.modals.shift(); const k = pol === 'novice' || pol === 'reckless' ? (r() < 0.5 ? 'a' : 'b') : gentle('a') >= gentle('b') ? 'a' : 'b'; G.applyFx(g, c[k].fx, g.athletes.find((a) => a.id === m.ath)); }
+    else if (m.k === 'method') { g.ideas.push(m.ids[0]); g.modals.shift(); }
+    else if (m.k === 'cycle') { if (m.sides) g.side = { ...m.sides[0] }; g.modals.shift(); }
+    else if (m.k === 'crisis') { g.modals.shift(); if (G.takeLoan(g)) G.administration(g); }
+    else if (m.k === 'retire') { for (const id of m.ids) { const a = g.athletes.find((x) => x.id === id); if (a) G.retireAs(g, id, G.coachQ(g, a) > 2 && g.coaches.length < 12); } g.modals.shift(); }
+    else g.modals.shift();
   }
+}
+export function botPlay(g: Game, st: BotStyle, until: number, log?: (g: Game) => void, each?: (g: Game) => void): void {
+  let guard = 0;
+  while (yearOf(g) < until && guard++ < 9000) { answer(g, st, log); manage(g, st); each?.(g); G.month(g); }
+  answer(g, st, log);
 }
 const val = (g: Game, a: Game['athletes'][0]) => (yearOf(g) - a.born > SPORTS[a.sport].peak[1] ? a.skill - 8 : Math.max(a.skill, a.pot + a.fog - 6));
 function spot(g: Game, b: BuildingDef): [number, number, 0 | 1] | null {
@@ -48,35 +47,47 @@ function spot(g: Game, b: BuildingDef): [number, number, 0 | 1] | null {
   return null;
 }
 function manage(g: Game, st: BotStyle): void {
-  const y = yearOf(g), net = G.ledger(g).net, save = 40 + 25 * (y > 1920 ? 2 : 1);
-  for (const s of openSports(g)) if (!g.auto[s]) g.auto[s] = true;
+  const pol = st.policy ?? 'sensible', y = yearOf(g), net = G.ledger(g).net, save = pol === 'reckless' ? 0 : 40 + 25 * (y > 1920 ? 2 : 1), careful = pol !== 'reckless';
+  const venues = pol === 'broad' ? [...new Set([...st.venues, ...EVERY])] : pol === 'specialist' ? st.venues.slice(0, 1) : st.venues;
   if (!g.buildings.some((b) => b.b === 'track')) G.build(g, 'track', 5, 5, 0);
+  if (pol === 'novice') { for (const a of g.athletes) a.prog ??= 'grow'; } else if (G.people(g) > 16) { for (const s of openSports(g)) g.auto[s] = true; } else for (const a of g.athletes) a.prog = 'peak';
+  if (g.coaches.length) G.assignBest(g, g.athletes.filter((a) => a.coach === undefined));
+  if (pol === 'novice' && g.t % 6) return;
   for (const w of [...g.wanted]) if (!G.signWhy(g, w.p) && g.money > w.p.fee + 15) G.sign(g, w.p);
-  // look for people when there is room, a little more often when the squad is thin
-  const left = (g.next - 1893) * 12 + 6 - g.t, room = openSports(g).some((s) => s !== 'football' && G.placesOf(g, s).used < G.placesOf(g, s).of), thin = G.people(g) < 4 + (y - 1893) / 8;
+  if (g.offers.length && g.deals.length < G.dealSlots(g)) { const o = g.offers.filter((d) => d.need.k !== 'host' && (d.need.k !== 'abroad' || y > 1905)).sort((a, b) => b.monthly - a.monthly)[0]; if (o) G.takeOffer(g, o.id); }
+  g.host = g.t > 30 && G.hostPay(g) > G.hostCost(g);
+  g.habit.spring = g.deals.some((d) => d.need.k === 'abroad') || net > 10 * (y > 1950 ? 3 : 1) ? 'best' : 'none';
+  if (pol === 'commercial') g.habit.tour = 'all';
+  const progs: string[] = net < (pol === 'academy' ? 5 : 9) * (y > 1950 ? 2.5 : 1) ? [] : pol === 'academy' ? ['schools', 'clubs', 'grants'] : pol === 'commercial' ? ['open'] : pol === 'science' ? ['coaching'] : ['clubs', 'schools'];
+  for (const p of progs) if (!g.progs[p]?.on && (p !== 'schools' || y >= 1900) && (p !== 'grants' || y >= 1908) && (p !== 'coaching' || y >= 1920)) { G.toggleProg(g, p); break; }
+  if (net < -4 && careful) for (const p of Object.values(g.progs)) p.on = false;
+  // living beyond our means: part with whoever has least ahead of them, and with idle coaches
+  if (careful && pol !== 'novice' && net < -5 && g.money < -net * 26 + save) { const w = g.athletes.filter((a) => !a.team && !a.partner && !a.medals[0]).sort((a, b) => val(g, a) - val(g, b)); for (const a of w.slice(0, Math.max(1, Math.round(w.length * 0.06)))) if (G.people(g) > 5) G.leave(g, a); const c = g.coaches.find((x) => !G.usedBy(g, x)); if (c) G.fireCoach(g, c.id); }
+  const room = openSports(g).some((s) => s !== 'football' && G.placesOf(g, s).used < G.placesOf(g, s).of), thin = G.people(g) < 4 + (y - 1893) / 8, left = G.monthsToGames(g);
   if (!g.trial && room && left > 6 && (thin ? g.t % 5 === 0 : g.t % 14 === 0)) {
-    // the event with the weakest best athlete
-    const ev = G.trialEvents(g).filter((e) => G.placesOf(g, e.sport).used < G.placesOf(g, e.sport).of).map((e) => ({ e, v: Math.max(-40, ...g.athletes.filter((a) => a.ev === e.id).map((a) => val(g, a) - goldLevel(y))) - (e.sport === 'athletics' ? 3 : 0) })).sort((a, b) => a.v - b.v)[0]?.e.id;
-    for (const k of ['national', 'open', 'school'] as const) { const m = k === 'school' ? {} : { ev }; if (ev && !G.trialWhy(g, k, m) && g.money > G.trialCost(g, k) * 1.5 + (thin ? 0 : 30) && drained(g, G.trialKey(k, m)) < 0.6) { G.holdTrial(g, k, m); break; } }
+    const ev = [...G.trialEvents(g)].filter((e) => G.placesOf(g, e.sport).used < G.placesOf(g, e.sport).of).map((e) => ({ e, v: Math.max(-40, ...g.athletes.filter((a) => a.ev === e.id).map((a) => val(g, a) - goldLevel(y))) - (e.sport === 'athletics' ? 3 : 0) })).sort((a, b) => a.v - b.v)[0]?.e.id;
+    for (const k of (pol === 'academy' ? ['school', 'national', 'open'] : ['national', 'open', 'school']) as Array<'national' | 'open' | 'school'>) { const m = k === 'school' ? {} : { ev }; if (ev && !G.trialWhy(g, k, m) && g.money > G.trialCost(g, k) * 1.5 + (thin ? 0 : 30) && drained(g, G.trialKey(k, m)) < 0.6) { G.holdTrial(g, k, m); break; } }
   }
-  if (st.smart && g.t % 4 === 1 && net > 0) { const m = G.projects(g).filter((x) => !G.studyWhy(g, x) && (!x.sports || x.sports.some((s) => openSports(g).includes(s)))).sort((a, b) => G.studyPrice(g, a).cost / (a.plan ? 2.5 : 1) - G.studyPrice(g, b).cost / (b.plan ? 2.5 : 1))[0]; if (m && G.studyPrice(g, m).cost < (g.money - save) * 0.7 && G.studyPrice(g, m).factor < 1.8) G.startStudy(g, m.id); }
+  if (g.t % (pol === 'science' ? 2 : 4) === 1 && (net > 0 || pol === 'science')) { const m = G.projects(g).filter((x) => !G.studyWhy(g, x) && (!x.sports || x.sports.some((s) => openSports(g).includes(s)))).sort((a, b) => G.studyPrice(g, a).cost / (a.plan ? 2.5 : 1) - G.studyPrice(g, b).cost / (b.plan ? 2.5 : 1))[0]; if (m && G.studyPrice(g, m).cost < (g.money - save) * (pol === 'science' ? 0.9 : 0.7) && G.studyPrice(g, m).factor < (pol === 'science' ? 2.6 : 1.8)) G.startStudy(g, m.id); }
   if (g.t % 3 === 0) {
     const want: BuildingId[] = [];
     if (boarders(g) >= beds(g) - 1 && G.people(g) >= 3 || (G.people(g) >= 3 && !beds(g)) || g.wanted.some((w) => G.signWhy(g, w.p)?.k === 'bed')) want.push('dorm');
-    want.push(...st.venues, 'canteen', 'scouts', 'clinic', 'museum', 'press', 'lab');
+    want.push(...(pol === 'science' ? ['clinic', 'lab'] as BuildingId[] : pol === 'commercial' ? ['press', 'museum'] as BuildingId[] : []), ...venues, 'canteen', 'scouts', 'clinic', 'museum', 'press', 'lab');
     for (const id of want) {
       if (id !== 'dorm' && g.buildings.some((b) => b.b === id)) continue;
       const why = G.whyNot(g, id);
       if (why === 'Not enough money') break;
-      if (why || g.money < G.placeCost(g, id) + save || net < -6) continue;
+      if (why || g.money < G.placeCost(g, id) + save || (net < -6 && careful)) continue;
       const p = spot(g, BUILDINGS[id]);
       if (!p) { if (g.land < 3) G.buyLand(g); break; }
       G.build(g, id, ...p); break;
     }
     const ups = g.buildings.filter((b) => !G.upgradeWhy(g, b) && g.money > G.upgradePrice(g, b) + save).sort((a, b) => a.lv - b.lv || G.upgradePrice(g, a) - G.upgradePrice(g, b));
-    if (ups[0] && net > -4) G.upgrade(g, ups[0].id);
-    for (const s of openSports(g)) if (g.athletes.some((a) => a.sport === s)) { const c = g.pool[0]; const cur = g.coaches[s]; const best = [...g.pool].sort((a, b) => b.q - a.q)[0]; if (best && best.q > (cur?.q ?? 0) + (cur ? 1 : 0) && net > 2) { if (!G.hire(g, s, best.id)) break; } void c; }
+    if (ups[0] && (net > -4 || !careful)) { const s = BUILDINGS[ups[0].b].sports?.[0]; G.upgrade(g, ups[0].id, s && G.placesOf(g, s).used >= G.placesOf(g, s).of ? 'big' : 'fine'); }
+    // hire whoever helps the people without a coach most; let the least useful one go when someone better is around
+    const alone = g.athletes.filter((a) => a.coach === undefined), need = alone.length ? alone : g.athletes, w = (c: Game['pool'][0]) => need.reduce((n, a) => n + G.fit(c, a.ev), 0) / Math.max(1, need.length), best = [...g.pool].sort((a, b) => w(b) - w(a))[0];
+    if (best && net > 2 && g.athletes.length && (pol === 'novice' ? !g.coaches.length : alone.length > (g.coaches.length ? 2 : 0))) G.hire(g, best.id);
+    if (g.t % 24 === 0) G.reassignAll(g);
   }
-  void homeOf; void pair;
 }
 export type { SportId };

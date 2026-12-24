@@ -23,8 +23,11 @@ await p.getByRole('button', { name: 'Less Gym' }).click(); await p.getByRole('bu
 await click(/Build a residence/); await p.waitForTimeout(500); await click(/^Residence/); await place('dorm'); await p.keyboard.press('3'); await p.waitForFunction(() => S.g.buildings.find((b) => b.b === 'dorm')?.lv || S.g.modals.length, null, { timeout: 30000 }); await closeAll(); await p.waitForFunction(() => S.g.buildings.find((b) => b.b === 'dorm')?.lv, null, { timeout: 30000 }); await p.keyboard.press(' ');
 await click(/Hold national trials/); await p.waitForTimeout(300); await shot('national'); await p.locator('.trialkinds li').nth(1).getByRole('button').click(); await p.keyboard.press('3');
 await p.locator('.cands').waitFor({ timeout: 30000 }); await p.waitForTimeout(900); await shot('nationals'); await closeAll(); await p.keyboard.press(' ');
-await tab('Research'); await p.waitForTimeout(300); await p.locator('.studies .btn:enabled').first().click(); await p.waitForTimeout(200); await shot('research');
-await tab('Sports'); await click(/^Athletics/); await click('Hire a coach'); await p.waitForTimeout(400); await shot('sport'); await tab('Athletes'); await tab('Athletes').catch(() => {}); await p.keyboard.press('Escape'); await p.waitForTimeout(200); if (await p.getByRole('button', { name: 'Back to the campus' }).count()) await click('Back to the campus');
+await click(/Hire a coach who suits/); await p.waitForTimeout(500); await shot('hire'); await p.locator('.market .btn.main:enabled').first().click(); await p.waitForTimeout(300);
+if (await p.locator('.clist').count()) { const f = p.getByRole('button', { name: /^Find a coach for/ }); if (await f.count()) await f.click(); } await shot('coaches');
+await tab('Research'); await p.waitForTimeout(300); const st = p.locator('.studies .btn:enabled').first(); if (await st.count()) await st.click(); await shot('research');
+await tab('Season'); await p.waitForTimeout(400); await p.locator('.mhead').nth(1).click(); await p.getByRole('radio', { name: 'Everyone' }).click(); await shot('season'); await tab('Office'); await p.waitForTimeout(500); await shot('office'); await p.keyboard.press('Escape');
+await p.keyboard.press('n'); await p.waitForTimeout(600); await shot('next'); await closeAll(); await p.waitForTimeout(200);
 await p.keyboard.press('3'); await p.waitForTimeout(2500); await shot('running');
 log(JSON.stringify(await p.evaluate(() => ({ t: S.g.t, money: Math.round(S.g.money), n: S.g.athletes.length, wanted: S.g.wanted.length, study: S.g.study, b: S.g.buildings.map((q) => q.b).join() }))));
 await b.close(); log('done');

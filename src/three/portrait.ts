@@ -12,12 +12,13 @@ const S = 224; const cache = new Map<string, string>(); const queue: Array<{ k: 
 let R: THREE.WebGLRenderer | null = null, sc: THREE.Scene, cam: THREE.PerspectiveCamera, on = false;
 const key = (f: FaceSpec) => `${f.seed}|${f.sex}|${f.nat}|${Math.floor(f.age / 4)}|${Math.floor(f.year / 10)}|${f.sport ?? ''}|${f.outfit ?? ''}`;
 export const faceNow = (f: FaceSpec): string | undefined => cache.get(key(f));
+const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'; let dead = false;
 function init(): void {
-  R = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); R.setSize(S, S); R.setPixelRatio(1); R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.1; R.setClearColor(0, 0);
+  try { R = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); } catch { dead = true; return; } R.setSize(S, S); R.setPixelRatio(1); R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.1; R.setClearColor(0, 0);
   sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight('#ffffff', '#c9a88f', 1.8)); const k = new THREE.DirectionalLight('#fff3e0', 2.5); k.position.set(-3, 4, 5); const r = new THREE.DirectionalLight('#cfe4ff', 1.5); r.position.set(4, 3, -4); sc.add(k, r); cam = new THREE.PerspectiveCamera(20, 1, 0.1, 20);
 }
 function draw(f: FaceSpec): string {
-  if (!R) init(); const c = natStyle(f.nat), rig = buildPerson(lookOf(f.seed, f.sex, f.nat, f.age, f.year, f.sport), { outfit: f.outfit ?? (f.sport === 'fencing' ? 'fence' : f.sport ? (SPORTS[f.sport].outfit as Outfit) : 'coach'), main: c.main, trim: c.trim, year: f.year }, 2);
+  if (!R && !dead) init(); if (dead) return BLANK; const c = natStyle(f.nat), rig = buildPerson(lookOf(f.seed, f.sex, f.nat, f.age, f.year, f.sport), { outfit: f.outfit ?? (f.sport === 'fencing' ? 'fence' : f.sport ? (SPORTS[f.sport].outfit as Outfit) : 'coach'), main: c.main, trim: c.trim, year: f.year }, 2);
   rig.armL.rotation.z = 0.12; rig.armR.rotation.z = -0.12; rig.root.rotation.y = -0.32; rig.head.rotation.set(0.02, 0.16, 0); sc.add(rig.root); rig.root.updateWorldMatrix(true, true); const p = new THREE.Vector3(); rig.head.getWorldPosition(p); cam.position.set(0, p.y + 0.12, 1.42); cam.lookAt(0, p.y + 0.085, 0); R!.render(sc, cam); const u = R!.domElement.toDataURL('image/webp', 0.9); disposePerson(rig); return u;
 }
 function pump(): void { const q = queue.shift(); if (!q) { on = false; return; } const u = cache.get(q.k) ?? draw(q.f); if (cache.size > 260) cache.delete(cache.keys().next().value!); cache.set(q.k, u); q.cb.forEach((f) => f(u)); setTimeout(pump, 6); }
@@ -30,7 +31,7 @@ export function askFace(f: FaceSpec, cb: (u: string) => void): () => void {
 // ---------- pictures of buildings, for the build menu ----------
 const plans = new Map<string, string>();
 export function buildingPic(id: BuildingId, lv: number, nat: string): string {
-  const k = `${id}${lv}${nat}`, old = plans.get(k); if (old) return old; if (!R) init(); const c = natStyle(nat), d = BUILDINGS[id];
+  const k = `${id}${lv}${nat}`, old = plans.get(k); if (old) return old; if (!R && !dead) init(); if (dead) return BLANK; const c = natStyle(nat), d = BUILDINGS[id];
   const m = makeBuilding(id, lv, 0, { accent: c.main, trim: c.trim, seed: 3 }).group, bb = new THREE.Box3().setFromObject(m), size = bb.getSize(new THREE.Vector3()), mid = bb.getCenter(new THREE.Vector3()); sc.add(m);
   const q = new THREE.PerspectiveCamera(24, 1.5, 1, 400), far = Math.max(size.x * 1.02, size.z * 1.25, size.y * 1.9) * 2.05 + 3; q.position.set(mid.x + far * 0.36, mid.y + far * 0.5, mid.z + far * 0.78); q.lookAt(mid.x, mid.y * 0.8, mid.z);
   R!.setSize(270, 180, false); R!.render(sc, q); const u = R!.domElement.toDataURL('image/webp', 0.9); R!.setSize(S, S, false); m.removeFromParent(); m.traverse((o) => { const e = o as THREE.Mesh; if (e.isMesh) e.geometry.dispose(); }); plans.set(k, u); void d; return u;

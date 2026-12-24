@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { country } from '../data/countries';
+import { CRAFT, CRAFT_COLOR, CRAFT_DOES, fitWord, type Craft } from '../data/coaching';
 import { SPORTS, eventOf, goldLevel, type SportId } from '../data/sports';
 import { ageOf, dayRating } from '../sim/athletes';
 import type { Athlete, Game } from '../sim/types';
@@ -15,7 +16,8 @@ const P: Record<string, ReactNode> = {
   trials: <><circle cx="6" cy="8" r="2.6" /><circle cx="18" cy="8" r="2.6" /><circle cx="12" cy="6" r="3" /><path d="M2 19c0-4 2-6 4-6M22 19c0-4-2-6-4-6M6.5 20c0-5 2.4-8 5.5-8s5.5 3 5.5 8z" /></>,
   research: <><path d="M9 3h6M10 3v6L4.6 18.4A1.8 1.8 0 0 0 6.2 21h11.6a1.8 1.8 0 0 0 1.6-2.6L14 9V3M7.4 15h9.2" /></>, home: <path d="M4 11.5 12 5l8 6.5M6.5 10v9h11v-9" />, minus: <path d="M5 12h14" />, plus: <path d="M5 12h14M12 5v14" />,
   money: <><ellipse cx="12" cy="6.5" rx="7.5" ry="3.2" /><path d="M4.5 6.5v5.4c0 1.8 3.4 3.2 7.5 3.2s7.5-1.4 7.5-3.2V6.5M4.5 12v5.3c0 1.8 3.4 3.2 7.5 3.2s7.5-1.4 7.5-3.2V12" /></>,
-  records: <><path d="M7 3h10v6a5 5 0 0 1-10 0zM7 5H3.6c0 3.3 1.3 5 3.6 5.4M17 5h3.4c0 3.3-1.3 5-3.6 5.4M12 14v4M8 21h8M9.5 18h5" /></>,
+  office: <><path d="M4 20V6l8-3 8 3v14" /><path d="M8 9h8M8 13h8M8 17h5" /></>, season: <><rect x="4" y="5" width="16" height="15" rx="1" /><path d="M4 10h16M8.5 3v4M15.5 3v4M8 14h3M13.5 14h2.5" /></>, coaches: <><circle cx="9" cy="14" r="5" /><path d="M13 11l8-4v4l-8 1M9 9V5h4" /></>, next: <path d="M5 5l8 7-8 7zM15 5v14" />, up: <path d="M6 14l6-6 6 6" />, down: <path d="M6 10l6 6 6-6" />,
+  world: <><path d="M7 3h10v6a5 5 0 0 1-10 0zM7 5H3.6c0 3.3 1.3 5 3.6 5.4M17 5h3.4c0 3.3-1.3 5-3.6 5.4M12 14v4M8 21h8M9.5 18h5" /></>,
   play: <path d="M7 4.5v15l12-7.5z" fill="currentColor" />, pause: <path d="M7 5h3.6v14H7zM13.6 5h3.6v14h-3.6z" fill="currentColor" stroke="none" />,
   close: <path d="M5 5l14 14M19 5 5 19" />, back: <path d="M14.5 5 7.5 12l7 7" />, menu: <path d="M4 6h16M4 12h16M4 18h16" />,
   sound: <><path d="M4 9.5v5h4l5 4v-13l-5 4z" /><path d="M16.5 9a4.5 4.5 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11" /></>, mute: <><path d="M4 9.5v5h4l5 4v-13l-5 4z" /><path d="M16.5 9.5l5 5M21.5 9.5l-5 5" /></>,
@@ -41,6 +43,18 @@ export function Seg<T extends string | number>({ v, set, opts, label }: { v: T; 
 }
 export const Meter = ({ l, v, tone, hint, txt, to }: { l: string; v: number; /** where it is heading */ to?: number; tone?: 'good' | 'warn' | 'bad'; hint?: string; txt?: string }) => <div className="meter" title={hint}><span>{l}</span><i className={tone}><b style={{ width: `${Math.max(2, Math.min(100, v))}%` }} />{to !== undefined && <u style={{ left: `${Math.max(1, Math.min(99, to))}%` }} />}</i><em>{txt ?? Math.round(v)}</em></div>;
 export const Stars = ({ n }: { n: number }) => <span className="stars" role="img" aria-label={`${n} of 5`}>{[1, 2, 3, 4, 5].map((i) => <i key={i} className={i <= n ? 'on' : ''}><Icon n="star" s={13} /></i>)}</span>;
+/** A coach's strengths, best first when space is short. */
+export function Crafts({ sk, top }: { sk: Craft; top?: number }) {
+  const l = CRAFT.map((n, i) => ({ n, i, v: sk[i] })), show = top ? l.sort((a, b) => b.v - a.v).slice(0, top) : l;
+  return <ul className={`crafts ${top ? 'few' : ''}`}>{show.map((x) => <li key={x.n} title={`${x.n}: ${CRAFT_DOES[x.i]}`}><span>{x.n}</span><i role="img" aria-label={`${x.v} of 5`}>{[1, 2, 3, 4, 5].map((k) => <b key={k} style={k <= x.v ? { background: CRAFT_COLOR[x.i] } : undefined} />)}</i></li>)}</ul>;
+}
+export const Fit = ({ v }: { v: number }) => <span className={`fit ${v >= 3.4 ? 'good' : v >= 2.3 ? 'mid' : 'bad'}`} title={fitWord(v)}><Icon n="star" s={13} />{v.toFixed(1)}</span>;
+/** A small line over time, with an optional target line. */
+export function Line({ pts, h = 90, mark, fill, label }: { pts: Array<[number, number]>; h?: number; mark?: number; fill?: string; label: string }) {
+  if (pts.length < 2) return null; const W = 380, xs = pts.map((p) => p[0]), ys = [...pts.map((p) => p[1]), ...(mark !== undefined ? [mark] : [])], x0 = xs[0], x1 = xs[xs.length - 1], lo = Math.min(...ys), hi = Math.max(...ys), pad = (hi - lo || 1) * 0.12, X = (x: number) => ((x - x0) / (x1 - x0 || 1)) * W, Y = (y: number) => h - ((y - lo + pad) / (hi - lo + pad * 2 || 1)) * h, d = pts.map((p, i) => `${i ? 'L' : 'M'}${X(p[0]).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join('');
+  return <svg className="line" viewBox={`0 0 ${W} ${h}`} preserveAspectRatio="none" role="img" aria-label={label}><path d={`${d}L${W} ${h}L0 ${h}Z`} fill={fill ?? '#2c6fb0'} opacity=".16" /><path d={d} fill="none" stroke={fill ?? '#2c6fb0'} strokeWidth="2.5" vectorEffect="non-scaling-stroke" />{mark !== undefined && <path d={`M0 ${Y(mark)}H${W}`} stroke="#c88d12" strokeWidth="2" strokeDasharray="6 5" vectorEffect="non-scaling-stroke" />}</svg>;
+}
+export const Switch = ({ on, set, t, s }: { on: boolean; set: () => void; t: ReactNode; s?: ReactNode }) => <button type="button" role="switch" aria-checked={on} className={`switch ${on ? 'on' : ''}`} onClick={() => { sfx.click(); set(); }}><i /><span><b>{t}</b>{s && <small>{s}</small>}</span></button>;
 export const Medals = ({ m }: { m: [number, number, number] }) => <span className="medals">{m.map((x, i) => (x ? <span key={i} className={`m${i + 1}`} title={['gold', 'silver', 'bronze'][i]}>{x}</span> : null))}</span>;
 export const Place = ({ n }: { n: number }) => <span className={`place ${n <= 3 ? `m${n}` : ''}`}>{n}</span>;
 

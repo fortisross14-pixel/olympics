@@ -1,13 +1,15 @@
 /** Small seeded random generator (mulberry32). */
 export type Rng = () => number;
+/** One step: the next state and a number in 0..1. */
+export function roll(s: number): [number, number] {
+  const t = (s + 0x6d2b79f5) >>> 0;
+  let r = Math.imul(t ^ (t >>> 15), t | 1);
+  r ^= r + Math.imul(r ^ (r >>> 7), r | 61);
+  return [t, ((r ^ (r >>> 14)) >>> 0) / 4294967296];
+}
 export function rng(seed: number): Rng {
   let t = seed >>> 0;
-  return () => {
-    t = (t + 0x6d2b79f5) >>> 0;
-    let r = Math.imul(t ^ (t >>> 15), t | 1);
-    r ^= r + Math.imul(r ^ (r >>> 7), r | 61);
-    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
-  };
+  return () => { const [s, v] = roll(t); t = s; return v; };
 }
 export const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -46,3 +48,4 @@ export function curve(pts: ReadonlyArray<readonly [number, number]>, x: number):
   }
   return pts[pts.length - 1][1];
 }
+export const shuffle = <T,>(r: Rng, l: T[]): T[] => { const a = [...l]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };

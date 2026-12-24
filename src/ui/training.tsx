@@ -1,4 +1,4 @@
-import { ABILITY, ABILITY_COLOR, HALF_DAYS, LIKES, SPECIALTY, VENUE_WORK, likeText, mixOf, type Three } from '../data/training';
+import { ABILITY, ABILITY_COLOR, HALF_DAYS, LIKES, VENUE_WORK, likeText, mixOf, type Three } from '../data/training';
 import { SPORTS, eventOf } from '../data/sports';
 import { forecast, freeOf, seenCap, suggestWeek } from '../sim/athletes';
 import type { Athlete, Game, Load } from '../sim/types';
@@ -41,4 +41,3 @@ export function Week({ g, a, off }: { g: Game; a: Athlete; off: boolean }) {
   </section>;
 }
 export const lovesText = (a: Athlete) => `Loves ${likeText(a.likes, a.sport) ?? LIKES[a.likes]}`;
-export const specialtyText = (n?: number) => (n === undefined ? '' : SPECIALTY[n]);

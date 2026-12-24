@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { sharp, shadows, tune } from './quality';
 import { BUILDINGS, LAND } from '../data/buildings';
 import { country } from '../data/countries';
 import { SPORTS, type BuildingId, type SportId } from '../data/sports';
@@ -40,7 +41,7 @@ export class Campus {
 
   constructor(private canvas: HTMLCanvasElement, private ev: CampusEvents) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    const r = this.renderer; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.06; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+    const r = this.renderer; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.06; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.setPixelRatio(sharp());
     this.scene.background = new THREE.Color('#bfe0ee'); this.scene.fog = new THREE.Fog('#bfe0ee', 190, 460);
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0005; this.sun.shadow.normalBias = 0.06;
     this.scene.add(this.world, this.land, this.sun, this.sun.target, this.hemi, this.pads);
@@ -52,19 +53,27 @@ export class Campus {
   private listen(): void {
     const c = this.canvas; let drag: { x: number; y: number; b: number; moved: boolean } | null = null;
     const on = <K extends string>(t: EventTarget, n: K, f: (e: any) => void, o?: AddEventListenerOptions) => { t.addEventListener(n, f, o); this.off.push(() => t.removeEventListener(n, f, o)); };
-    on(c, 'pointerdown', (e: PointerEvent) => { drag = { x: e.clientX, y: e.clientY, b: e.button, moved: false }; c.setPointerCapture(e.pointerId); });
+    // two fingers: pinch to zoom, twist to turn, slide up or down to tilt
+    const fingers = new Map<number, { x: number; y: number }>(); let pinch: { d: number; a: number; y: number } | null = null, multi = false;
+    const shape = () => { const [p, q] = [...fingers.values()]; return { d: Math.hypot(p.x - q.x, p.y - q.y), a: Math.atan2(q.y - p.y, q.x - p.x), y: (p.y + q.y) / 2 }; };
+    const lift = (e: PointerEvent) => { fingers.delete(e.pointerId); if (fingers.size < 2) pinch = null; if (!fingers.size) multi = false; };
+    on(c, 'pointerdown', (e: PointerEvent) => { if (e.pointerType === 'touch') { fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.size === 2) { multi = true; drag = null; pinch = shape(); return; } if (multi) return; } drag = { x: e.clientX, y: e.clientY, b: e.button, moved: false }; c.setPointerCapture(e.pointerId); });
+    on(c, 'pointercancel', (e: PointerEvent) => { lift(e); drag = null; });
     on(c, 'pointermove', (e: PointerEvent) => {
+      if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinch && fingers.size === 2) { const s = shape(); let da = s.a - pinch.a; if (da > Math.PI) da -= Math.PI * 2; if (da < -Math.PI) da += Math.PI * 2; this.goal.dist = clamp((this.goal.dist * pinch.d) / Math.max(20, s.d), 16, 190); this.goal.yaw += da; this.goal.pitch = clamp(this.goal.pitch + (s.y - pinch.y) * 0.004, 0.28, 1.35); this.pan(0, 0); pinch = s; return; }
+      if (multi) return;
       if (drag) {
         const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-        if (!drag.moved && Math.hypot(dx, dy) < 5) return;
+        if (!drag.moved && Math.hypot(dx, dy) < (e.pointerType === 'touch' ? 11 : 5)) return;
         drag.moved = true; drag.x = e.clientX; drag.y = e.clientY;
         if (drag.b === 0) { const k = (this.dist * 0.56) / c.clientHeight, s = Math.sin(this.goal.yaw), q = Math.cos(this.goal.yaw); this.pan(-(dx * q + (dy / Math.sin(this.goal.pitch)) * s) * k, (dx * s - (dy / Math.sin(this.goal.pitch)) * q) * k); this.tgt.copy(this.goal.tgt); }
         else { this.goal.yaw -= dx * 0.006; this.goal.pitch = clamp(this.goal.pitch + dy * 0.005, 0.28, 1.35); }
-      } else this.moveGhost(e.clientX, e.clientY);
+      } else if (e.pointerType !== 'touch') this.moveGhost(e.clientX, e.clientY);
     });
     on(c, 'pointerup', (e: PointerEvent) => {
-      const d = drag; drag = null; if (!d || d.moved) return;
-      if (this.ghost) { if (d.b === 2) return this.ev.cancel(); this.moveGhost(e.clientX, e.clientY); const g = this.ghost; this.ev.place(g.x, g.z, g.r); return; }
+      const was = multi, d = drag; lift(e); drag = null; if (was || !d || d.moved) return;
+      if (this.ghost) { if (d.b === 2) return this.ev.cancel(); this.moveGhost(e.clientX, e.clientY); if (e.pointerType === 'touch') return; const g = this.ghost; this.ev.place(g.x, g.z, g.r); return; }
       if (d.b !== 0) return;
       const p = this.pickAt(e.clientX, e.clientY); this.ev.pick(p?.kind ?? 'none', p?.id ?? 0);
     });
@@ -79,7 +88,7 @@ export class Campus {
   private ray(cx: number, cy: number): THREE.Raycaster { const b = this.canvas.getBoundingClientRect(), r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(((cx - b.left) / b.width) * 2 - 1, -((cy - b.top) / b.height) * 2 + 1), this.cam); return r; }
   private groundAt(cx: number, cy: number): THREE.Vector3 | null { return this.ray(cx, cy).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3()); }
   private pickAt(cx: number, cy: number): { kind: 'building' | 'athlete'; id: number } | null {
-    const b = this.canvas.getBoundingClientRect(), v = new THREE.Vector3(); let best = 26, id = 0;
+    const b = this.canvas.getBoundingClientRect(), v = new THREE.Vector3(); let best = matchMedia('(pointer: coarse)').matches ? 34 : 26, id = 0;
     for (const a of this.actors.values()) { v.set(a.x, a.y + 1.1, a.z).project(this.cam); const sx = b.left + ((v.x + 1) / 2) * b.width, sy = b.top + ((1 - v.y) / 2) * b.height, d = Math.hypot(sx - cx, sy - cy); if (d < best) { best = d; id = a.id; } }
     if (id) return { kind: 'athlete', id };
     const hit = this.ray(cx, cy).intersectObjects([...this.placed.values()].map((p) => p.group), true)[0];
@@ -98,6 +107,8 @@ export class Campus {
     this.grid = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)), new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.35 })); this.scene.add(this.grid);
     const b = this.canvas.getBoundingClientRect(); this.moveGhost(b.left + b.width / 2, b.top + b.height / 2);
   }
+  /** The confirm button for fingers: a tap only moves the plan. */
+  confirmGhost(): void { const g = this.ghost; if (g) this.ev.place(g.x, g.z, g.r); }
   turnGhost(): void { if (this.ghost && !BUILDINGS[this.ghost.id].lake) { this.ghost.r = this.ghost.r ? 0 : 1; this.updateGhost(); } }
   stopGhost(): void { const g = this.ghost; if (!g) return; g.group.removeFromParent(); g.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); g.plate.removeFromParent(); this.grid?.removeFromParent(); this.grid = null; if (g.move) { const p = this.placed.get(g.move); if (p) p.group.visible = true; } this.ghost = null; this.pads.clear(); this.ev.ghost(null); }
   private moveGhost(cx: number, cy: number): void {
@@ -244,7 +255,7 @@ export class Campus {
 
   // ---------- every frame ----------
   frame(dt: number, moving: boolean): void {
-    const c = this.canvas, w = c.clientWidth, h = c.clientHeight; if (!w || !h || !this.g) return; const s = this.renderer.getSize(new THREE.Vector2()); if (s.x !== w || s.y !== h) { this.renderer.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
+    const c = this.canvas, w = c.clientWidth, h = c.clientHeight; if (!w || !h || !this.g) return; const s = this.renderer.getSize(new THREE.Vector2()); if (tune(this.renderer) || s.x !== w || s.y !== h) { this.renderer.setSize(w, h, false); this.sun.castShadow = shadows(); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
     const k = this.keys, sp = this.dist * 0.75 * dt; let dx = 0, dz = 0; if (k.has('a') || k.has('arrowleft')) dx -= sp; if (k.has('d') || k.has('arrowright')) dx += sp; if (k.has('w') || k.has('arrowup')) dz -= sp; if (k.has('s') || k.has('arrowdown')) dz += sp; if (k.has('q')) this.goal.yaw -= dt * 1.4; if (k.has('e')) this.goal.yaw += dt * 1.4; if (dx || dz) { const S = Math.sin(this.goal.yaw), C = Math.cos(this.goal.yaw); this.pan(dx * C + dz * S, -dx * S + dz * C); }
     const f = 1 - Math.exp(-dt * 9); this.tgt.lerp(this.goal.tgt, f); this.yaw += (this.goal.yaw - this.yaw) * f; this.pitch += (this.goal.pitch - this.pitch) * f; this.dist += (this.goal.dist - this.dist) * f;
     this.cam.position.set(this.tgt.x + Math.sin(this.yaw) * Math.cos(this.pitch) * this.dist, Math.sin(this.pitch) * this.dist + 1, this.tgt.z + Math.cos(this.yaw) * Math.cos(this.pitch) * this.dist); this.cam.lookAt(this.tgt.x, 1, this.tgt.z);
