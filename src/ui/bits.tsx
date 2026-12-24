@@ -19,7 +19,7 @@ const P: Record<string, ReactNode> = {
   office: <><path d="M4 20V6l8-3 8 3v14" /><path d="M8 9h8M8 13h8M8 17h5" /></>, season: <><rect x="4" y="5" width="16" height="15" rx="1" /><path d="M4 10h16M8.5 3v4M15.5 3v4M8 14h3M13.5 14h2.5" /></>, coaches: <><circle cx="9" cy="14" r="5" /><path d="M13 11l8-4v4l-8 1M9 9V5h4" /></>, next: <path d="M5 5l8 7-8 7zM15 5v14" />, up: <path d="M6 14l6-6 6 6" />, down: <path d="M6 10l6 6 6-6" />,
   world: <><path d="M7 3h10v6a5 5 0 0 1-10 0zM7 5H3.6c0 3.3 1.3 5 3.6 5.4M17 5h3.4c0 3.3-1.3 5-3.6 5.4M12 14v4M8 21h8M9.5 18h5" /></>,
   play: <path d="M7 4.5v15l12-7.5z" fill="currentColor" />, pause: <path d="M7 5h3.6v14H7zM13.6 5h3.6v14h-3.6z" fill="currentColor" stroke="none" />,
-  close: <path d="M5 5l14 14M19 5 5 19" />, back: <path d="M14.5 5 7.5 12l7 7" />, menu: <path d="M4 6h16M4 12h16M4 18h16" />,
+  install: <path d="M12 3v12M7 10.5l5 5 5-5M4 20h16" />, close: <path d="M5 5l14 14M19 5 5 19" />, back: <path d="M14.5 5 7.5 12l7 7" />, menu: <path d="M4 6h16M4 12h16M4 18h16" />,
   sound: <><path d="M4 9.5v5h4l5 4v-13l-5 4z" /><path d="M16.5 9a4.5 4.5 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11" /></>, mute: <><path d="M4 9.5v5h4l5 4v-13l-5 4z" /><path d="M16.5 9.5l5 5M21.5 9.5l-5 5" /></>,
   bed: <path d="M3 6v13M3 16h18v3M21 16v-3a3 3 0 0 0-3-3h-7v6M7 12.4h.01" />, hurt: <path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z" fill="currentColor" stroke="none" />, lock: <><rect x="5" y="11" width="14" height="9" rx="1" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></>,
   check: <path d="M4.5 12.5 10 18 20 6.5" />, turn: <><path d="M20 12a8 8 0 1 1-2.6-5.9" /><path d="M20 3v4.5h-4.5" /></>, star: <path d="m12 3 2.7 5.8 6.3.8-4.6 4.3 1.2 6.3-5.6-3.1-5.6 3.1 1.2-6.3L3 9.6l6.3-.8z" fill="currentColor" stroke="none" />,

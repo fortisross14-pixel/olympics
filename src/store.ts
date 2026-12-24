@@ -10,8 +10,8 @@ import type { BuildingId, SportId } from './data/sports';
 /** The game object is changed in place; `bump` tells the screen to look again. */
 export type Panel = null | { k: 'office' } | { k: 'build'; tab?: 'venue' | 'support' } | { k: 'season'; key?: string } | { k: 'squad'; sport?: SportId } | { k: 'athlete'; id: number } | { k: 'coaches'; id?: number } | { k: 'sports' } | { k: 'sport'; id: SportId } | { k: 'money'; tab?: 'budget' | 'backers' | 'programmes' } | { k: 'world'; tab?: 'rank' | 'nations' | 'games' | 'heroes' | 'marks'; ev?: string } | { k: 'building'; id: number } | { k: 'trials'; id?: TrialId; sport?: SportId } | { k: 'research'; id?: string };
 export interface Placing { b: BuildingId; move?: number; ok: boolean; why: string | null; helps: string[]; sx: number; sy: number }
-export interface UI { screen: 'start' | 'play'; panel: Panel; speed: 0 | 1 | 2 | 3; last: 1 | 2 | 3; placing: Placing | null; menu: boolean; follow?: number; slot: Slot; /** the last save did not work */ unsaved: boolean; /** played by finger */ touch: boolean }
-export const S: { g: Game | null; ui: UI; v: number } = { g: null, v: 0, ui: { screen: 'start', panel: null, speed: 0, last: 2, placing: null, menu: false, slot: 1, unsaved: false, touch: typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches } };
+export interface UI { screen: 'start' | 'play'; panel: Panel; speed: 0 | 1 | 2 | 3; last: 1 | 2 | 3; placing: Placing | null; menu: boolean; follow?: number; slot: Slot; /** the last save did not work */ unsaved: boolean; /** played by finger */ touch: boolean; /** this game was opened in another window */ away: boolean }
+export const S: { g: Game | null; ui: UI; v: number } = { g: null, v: 0, ui: { screen: 'start', panel: null, speed: 0, last: 2, placing: null, menu: false, slot: 1, unsaved: false, away: false, touch: typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches } };
 const subs = new Set<() => void>();
 export function bump(): void { S.v++; subs.forEach((f) => f()); }
 export function useStore(): typeof S { useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => S.v); return S; }
@@ -32,7 +32,10 @@ export async function saveNow(): Promise<boolean> {
 export function saveClosing(): void { clearTimeout(timer); timer = 0; if (playing()) storeNow(S.ui.slot, JSON.stringify(S.g)); }
 export const findSaves = () => slots<Game>(readSave);
 export { readSave };
-export function begin(g: Game, slot: Slot = S.ui.slot): void { S.g = g; yearKept = -1; Object.assign(S.ui, { screen: 'play', panel: null, speed: 0, placing: null, menu: false, slot, unsaved: false }); saveSoon(); bump(); }
+/** The installed game and a browser tab share their saves. The window that opened a game last keeps it; the other steps back without saving over it. */
+const me = Math.random(), line = typeof BroadcastChannel === 'function' && typeof window === 'object' ? new BroadcastChannel('world-of-sport') : null;
+if (line) line.onmessage = (e: MessageEvent<{ from: number; slot: Slot }>) => { if (e.data.from === me || !playing() || e.data.slot !== S.ui.slot) return; clearTimeout(timer); timer = 0; ui({ screen: 'start', menu: false, speed: 0, panel: null, placing: null, away: true }); };
+export function begin(g: Game, slot: Slot = S.ui.slot): void { line?.postMessage({ from: me, slot }); S.g = g; yearKept = -1; Object.assign(S.ui, { screen: 'play', panel: null, speed: 0, placing: null, menu: false, slot, unsaved: false, away: false }); saveSoon(); bump(); }
 export const fresh = (nat: string, gifts?: Gifts, setup?: Setup) => newGame(nat, undefined, gifts, setup);
 /** Seconds per month at each speed. */
 export const PACE = [0, 5, 2.2, 0.55];

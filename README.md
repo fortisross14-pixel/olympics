@@ -4,6 +4,8 @@ Run one country's Olympic team from 1893 to today. Build the training campus, fi
 
 Play it: https://fortisross14-pixel.github.io/olympics/ (made for a laptop or a tablet held sideways; three save slots in your browser)
 
+It can be installed as an app from its first screen and then opens without internet. In Chrome and Edge the app and the browser share the same saves; on an iPad, or in Safari on a Mac, save a game to a file and load it in the app.
+
 - **24 countries**, each with its own strengths and starting difficulty.
 - **12 events in 1896, 55 by 2024.** Women's events arrive mostly from the 1920s on.
 - **You shape the nation.** Every country has its own specialization; add your own talent points to track, field, swimming, combat and more before you start.
