@@ -18,7 +18,7 @@ export function Side({ title, children, back, tools }: { title: ReactNode; child
 // ---------- build ----------
 export function BuildPanel({ g }: { g: Game }) {
   const y = yearOf(g), [t, setT] = useState<'venue' | 'support' | 'looks'>('venue'), list = BUILDING_LIST.filter((b) => b.group === t && b.id !== 'hq' && b.from <= y + 12);
-  const rank = (b: (typeof list)[0]) => { const w = G.whyNot(g, b.id); return !w ? 0 : w === 'Not enough money' ? 1 : w.startsWith('Available') ? 2 : 3; }, n = LAND[g.land + 1];
+  const rank = (b: (typeof list)[0]) => { const w = G.whyNot(g, b.id); return !w ? 0 : w === 'Not enough money' ? 1 : w.startsWith('Available') ? 3 : 2; }, n = LAND[g.land + 1];
   return <Side title="Build">
     <Seg label="Kind of building" v={t} set={setT} opts={[{ v: 'venue', l: 'Venues' }, { v: 'support', l: 'Support' }, { v: 'looks', l: 'Grounds' }]} />
     <div className="plans">{list.sort((a, b) => rank(a) - rank(b) || a.cost - b.cost).map((b) => { const w = G.whyNot(g, b.id), off = !!w; return <button type="button" key={b.id} className="plan" disabled={off} onClick={() => ui({ placing: { b: b.id, ok: false, why: null, helps: [], sx: 0, sy: 0 }, panel: null })}>

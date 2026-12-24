@@ -44,7 +44,7 @@ export function App() {
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
   }, []);
   const play = s.ui.screen === 'play' && g;
-  return <><canvas ref={cv} className="campus" aria-label="Your sports campus" style={{ visibility: play && g.games ? 'hidden' : 'visible' }} />
+  return <><canvas ref={cv} className={`campus ${play ? 'playing' : ''}`} aria-label="Your sports campus" style={{ visibility: play && g.games ? 'hidden' : 'visible' }} />
     {!play && <Start />}
     {play && !g.games && <><Top g={g} /><Goal g={g} /><Dock g={g} />{!pl && <PanelView g={g} />}{pl && <Placing g={g} />}{hover && !pl && !g.modals.length && <div className="tip" style={{ left: hover.sx + 14, top: hover.sy + 12 }}>{hover.text}</div>}<Toasts g={g} /><ModalView g={g} />{s.ui.menu && <Menu g={g} />}</>}
     {play && g.games && <GamesView g={g} />}</>;

@@ -95,9 +95,9 @@ export function buildPerson(k: Look, wear: Wear, detail: 0 | 1 | 2 = 1): Rig {
   mesh([pelvis], hips);
   // jackets hang over the hips
   if (o === 'jacket' || o === 'suit' || o === 'fence' || o === 'judo' || (o === 'coach' && !old)) {
-    const len = o === 'fence' ? 0.13 : o === 'judo' ? 0.2 : 0.17, w0 = waist + 0.018, hem = surface(seg + 10, 6, (u, v, p) => {
-      const a = u * Math.PI * 2, w = lerp(w0, hip + 0.052, smooth(0, 0.85, v)), e = 2.3, S = Math.sin(a), C = Math.cos(a), q = (Math.abs(S) ** e + Math.abs(C) ** e) ** (-1 / e);
-      p.set(S * w * q, 0.12 - v * (len + 0.1), C * w * lerp(0.76, 0.96, v) * q);
+    const len = o === 'fence' ? 0.1 : o === 'judo' ? 0.18 : 0.075, w0 = waist + 0.018, hem = surface(seg + 10, 6, (u, v, p) => {
+      const a = u * Math.PI * 2, w = lerp(w0, hip + (o === 'judo' ? 0.034 : 0.03), smooth(0, 0.8, v)), e = 2.3, S = Math.sin(a), C = Math.cos(a), q = (Math.abs(S) ** e + Math.abs(C) ** e) ** (-1 / e);
+      p.set(S * w * q, 0.12 - v * (len + 0.1), C * w * lerp(0.78, 1.04, smooth(0, 0.7, v)) * q);
     }, (_p, _u, v) => new THREE.Color(o === 'judo' && v < 0.42 && v > 0.16 ? D.belt! : v > 0.95 && o === 'jacket' ? D.stripe ?? D.topC : D.topC));
     const m = new THREE.Mesh(hem, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide })); m.castShadow = true; hips.add(m);
   }
