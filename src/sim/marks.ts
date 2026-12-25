@@ -1,6 +1,6 @@
 import { gamesT, windowT } from '../data/methods';
 import { SPORTS, eventLabel, eventOf, eventsSoon, goldLevel, type EventDef } from '../data/sports';
-import { dayRating, eligible, eventOffset, standardOf, toast, worldRank } from './athletes';
+import { dayRating, eligible, eventOffset, note, standardOf, toast, worldRank } from './athletes';
 import { autoTactic, makeContest, recordable, stepContest } from './contest';
 import { hash } from './rng';
 import type { Athlete, Best, Entry, Game } from './types';
@@ -16,6 +16,7 @@ export function addMark(g: Game, a: Athlete, ev: string, v: number, what: string
   let best = false;
   for (const q of crew) {
     if (g.t >= windowT(g.next)) q.qs[ev] = Math.max(q.qs[ev] ?? 0, v);
+    if (ev === q.ev && !q.team) note(g, q, v, 1);
     const s = q.sb[ev]; if (!s || s.y !== y || v > s.v) q.sb[ev] = { v, y };
     if (!e.gold) continue;
     const val = markValue(e, v, y), old = q.bests[ev];
@@ -38,17 +39,21 @@ export function secondOf(g: Game, a: Athlete): EventDef | undefined {
   if (a.second) return l.find((e) => e.id === a.second);
   const f = eventOf(a.ev).fam; return l.filter((e) => e.fam === f && eventOffset(a, e) > -6).sort((p, q) => eventOffset(a, q) - eventOffset(a, p))[0];
 }
-/** Olympic qualification, asked for from 1924 and always for one particular event. */
+/** From 1924 there are two doors: top three at the national championships, then top four or the standard at the Olympic qualifier.
+ *  A top-four place at the autumn championships the year before opens both at once. Tennis goes by the world ranking. */
+export const hasTicket = (g: Game, a: Athlete, ev = a.ev) => !!a.team || a.tix[ev] === g.next;
 export function qualified(g: Game, a: Athlete, year: number, ev = a.ev): boolean {
   if (year < 1924 || (a.team && year < 1960)) return true;
   if (a.sport === 'tennis') return worldRank(a) <= 16;
-  return (a.qs[ev] ?? 0) >= standardOf(year);
+  return a.inq[ev] === year;
 }
+/** How far along the road to the Games: nothing yet, a start at the qualifier, or in. */
+export const stage = (g: Game, a: Athlete, ev = a.ev): 0 | 1 | 2 => (qualified(g, a, g.next, ev) ? 2 : hasTicket(g, a, ev) ? 1 : 0);
 export function qualWhy(g: Game, a: Athlete, y: number, ev = a.ev): string {
   if (a.sport === 'tennis') return `World ranking ${worldRank(a)}, needs 16`;
-  const e = eventOf(ev), s = standardOf(y), q = a.qs[ev];
-  if (e.gold && e.unit !== 'pts') return q ? `Best ${fmt(e, markValue(e, q, y))}, standard ${fmt(e, markValue(e, s, y))}` : `No result yet, standard ${fmt(e, markValue(e, s, y))}`;
-  return !q ? 'Has not competed yet' : q >= s ? 'Good enough results' : 'Results too weak so far';
+  if (a.inq[ev] === y) return 'Has a place at the Games';
+  const e = eventOf(ev), s = standardOf(y), mark = e.gold && e.unit !== 'pts' ? fmt(e, markValue(e, s, y)) : '';
+  return hasTicket(g, a, ev) ? `At the qualifier: top four${mark ? `, or ${mark}` : ''}` : 'Needs a top three at the national championships';
 }
 /** Why this athlete may not start in this event; null when they may. The one rule book for screens, coaches and saves. */
 export function entryWhy(g: Game, a: Athlete, e: EventDef, year: number): string | null {
@@ -70,9 +75,9 @@ export function party(g: Game, entries: Entry[]): number[] {
 export const seats = (g: Game, ids: number[]) => ids.reduce((n, id) => n + (g.athletes.find((a) => a.id === id)?.team ? 3 : 1), 0);
 
 /** Sensible default team for the Games: best entries first, nobody in more than two events. */
-export function teamFrom(g: Game, y: number, evs: EventDef[]): Entry[] {
+export function teamFrom(g: Game, y: number, evs: EventDef[], open = false): Entry[] {
   const out: Record<string, number[]> = {}, busy: Record<number, number> = {}, all: Array<{ a: Athlete; e: EventDef; v: number }> = [];
-  for (const e of evs) for (const a of g.athletes) if (canEnter(g, a, e, y)) all.push({ a, e, v: dayRating(g, a, y) + eventOffset(a, e) });
+  for (const e of evs) for (const a of g.athletes) { const w = entryWhy(g, a, e, y); if (!w || (open && w === 'Not qualified')) all.push({ a, e, v: dayRating(g, a, y) + eventOffset(a, e) }); }
   all.sort((p, q) => q.v - p.v);
   for (const { a, e, v } of all) {
     const l = (out[e.id] ??= []);
@@ -87,6 +92,8 @@ export interface Odds { gold: number; medal: number; top4: number }
 export interface Projection { per: Record<string, Odds>; /** a likely range of medals */ lo: number; hi: number; mean: number; golds: number; top4: number }
 let memo: { k: string; g: Game; p: Projection } | null = null;
 /** Play every entered event many times over, as if the Games were today, and count what comes home. Uses none of the game's own luck. */
+/** What an event will look like, without starting it or touching the luck. */
+export const peek = (g: Game, ev: string, ids: number[]) => aside(g, hash(ev), () => makeContest(g, eventOf(ev), ids, { big: 1 }));
 export function project(g: Game, entries: Entry[], n = 24): Projection {
   const k = `${g.t}|${g.next}|${n}|${JSON.stringify(entries)}|${g.athletes.map((a) => `${Math.round(a.skill * 4)}${Math.round(a.form)}${a.inj}`).join()}`;
   if (memo && memo.g === g && memo.k === k) return memo.p;

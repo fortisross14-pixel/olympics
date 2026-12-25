@@ -30,7 +30,7 @@ export function GamesView({ g }: { g: Game }) {
     const loop = (t: number) => { a.frame(Math.min(0.05, (t - t0) / 1000)); t0 = t; raf = requestAnimationFrame(loop); }; raf = requestAnimationFrame(loop); if (st.phase === 'open' && !small) { sfx.fanfare(); sfx.crowd(true); }
     // an event that was under way when the page closed goes on from the last finished round
     if (st.live && !st.live.done) { const k = st.live; c.current = k; hold(k); setLast(k.views.at(-1) ?? null); setCall(preset(k)); a.open(k, st.y); if (k.views.length) a.rest(k); bump(); }
-    else if (small) { st.phase = 'run'; }
+    else if (small) { st.phase = 'run'; if (next) a.open(G.peek(g, next, st.entries.find((e) => e.ev === next)!.ids), st.y); }
     return () => { cancelAnimationFrame(raf); a.dispose(); };
   }, []); // eslint-disable-line
   useEffect(() => { if (ar.current) ar.current.speed = fast ? 3 : 1; }, [fast]);

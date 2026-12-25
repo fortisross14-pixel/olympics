@@ -1,5 +1,6 @@
 import { COUNTRIES, NAMES, country } from '../data/countries';
 import { EVENTS, SPORTS, eventsIn, goldLevel, type EventDef, type SportId } from '../data/sports';
+import { REAL } from '../data/names2';
 import { clamp, curve, gauss, hash, pick, roll, weighted, type Rng } from './rng';
 import type { Game, Rec, Rival } from './types';
 
@@ -18,10 +19,11 @@ export function aside<T>(g: { rs: number }, seed: number, f: () => T): T { const
 export const newId = (g: Game) => ++g.tick;
 
 export function makeName(r: Rng, nat: string, sex: 'M' | 'W'): string {
-  const c = country(nat), b = NAMES[c.bank], f = pick(r, sex === 'M' ? b.m : b.f), s = pick(r, b.s);
-  return c.bank === 'chinese' || c.bank === 'korean' ? `${s} ${f}` : `${f} ${s}`;
+  const c = country(nat), b = NAMES[c.bank], one = () => { const f = pick(r, sex === 'M' ? b.m : b.f), s = pick(r, b.s); return c.bank === 'chinese' || c.bank === 'korean' ? `${s} ${f}` : `${f} ${s}`; };
+  let n = one(); while (REAL.has(n)) n = one(); return n;
 }
 export const lastName = (n: string, nat?: string) => { const p = n.split(' '); return nat && ['chinese', 'korean'].includes(country(nat).bank) ? p[0] : p[p.length - 1]; };
+export const foreName = (n: string, nat: string) => { const p = n.split(' '); return ['chinese', 'korean'].includes(country(nat).bank) ? p[p.length - 1] : p[0]; };
 export const natPower = (nat: string, year: number) => curve(country(nat).power, year);
 
 export const eventSex = (r: Rng, e: EventDef): 'M' | 'W' => (e.sex === 'X' ? (r() < 0.5 ? 'M' : 'W') : e.sex);

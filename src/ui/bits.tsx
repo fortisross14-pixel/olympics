@@ -16,11 +16,13 @@ const P: Record<string, ReactNode> = {
   trials: <><circle cx="6" cy="8" r="2.6" /><circle cx="18" cy="8" r="2.6" /><circle cx="12" cy="6" r="3" /><path d="M2 19c0-4 2-6 4-6M22 19c0-4-2-6-4-6M6.5 20c0-5 2.4-8 5.5-8s5.5 3 5.5 8z" /></>,
   research: <><path d="M9 3h6M10 3v6L4.6 18.4A1.8 1.8 0 0 0 6.2 21h11.6a1.8 1.8 0 0 0 1.6-2.6L14 9V3M7.4 15h9.2" /></>, home: <path d="M4 11.5 12 5l8 6.5M6.5 10v9h11v-9" />, minus: <path d="M5 12h14" />, plus: <path d="M5 12h14M12 5v14" />,
   money: <><ellipse cx="12" cy="6.5" rx="7.5" ry="3.2" /><path d="M4.5 6.5v5.4c0 1.8 3.4 3.2 7.5 3.2s7.5-1.4 7.5-3.2V6.5M4.5 12v5.3c0 1.8 3.4 3.2 7.5 3.2s7.5-1.4 7.5-3.2V12" /></>,
-  office: <><path d="M4 20V6l8-3 8 3v14" /><path d="M8 9h8M8 13h8M8 17h5" /></>, season: <><rect x="4" y="5" width="16" height="15" rx="1" /><path d="M4 10h16M8.5 3v4M15.5 3v4M8 14h3M13.5 14h2.5" /></>, coaches: <><circle cx="9" cy="14" r="5" /><path d="M13 11l8-4v4l-8 1M9 9V5h4" /></>, next: <path d="M5 5l8 7-8 7zM15 5v14" />, up: <path d="M6 14l6-6 6 6" />, down: <path d="M6 10l6 6 6-6" />,
+  to: <path d="M4 12h15M13 6l6 6-6 6" />, office: <><path d="M4 20V6l8-3 8 3v14" /><path d="M8 9h8M8 13h8M8 17h5" /></>, season: <><rect x="4" y="5" width="16" height="15" rx="1" /><path d="M4 10h16M8.5 3v4M15.5 3v4M8 14h3M13.5 14h2.5" /></>, coaches: <><circle cx="9" cy="14" r="5" /><path d="M13 11l8-4v4l-8 1M9 9V5h4" /></>, next: <path d="M5 5l8 7-8 7zM15 5v14" />, up: <path d="M6 14l6-6 6 6" />, down: <path d="M6 10l6 6 6-6" />,
   world: <><path d="M7 3h10v6a5 5 0 0 1-10 0zM7 5H3.6c0 3.3 1.3 5 3.6 5.4M17 5h3.4c0 3.3-1.3 5-3.6 5.4M12 14v4M8 21h8M9.5 18h5" /></>,
   play: <path d="M7 4.5v15l12-7.5z" fill="currentColor" />, pause: <path d="M7 5h3.6v14H7zM13.6 5h3.6v14h-3.6z" fill="currentColor" stroke="none" />,
   install: <path d="M12 3v12M7 10.5l5 5 5-5M4 20h16" />, close: <path d="M5 5l14 14M19 5 5 19" />, back: <path d="M14.5 5 7.5 12l7 7" />, menu: <path d="M4 6h16M4 12h16M4 18h16" />,
   sound: <><path d="M4 9.5v5h4l5 4v-13l-5 4z" /><path d="M16.5 9a4.5 4.5 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11" /></>, mute: <><path d="M4 9.5v5h4l5 4v-13l-5 4z" /><path d="M16.5 9.5l5 5M21.5 9.5l-5 5" /></>,
+ path: <path d="M5 21c0-6 7-5 7-9s-5-4-3-9" strokeDasharray="2 3.4" strokeWidth="4.5" />, road: <><path d="M7 21 10 3M17 21 14 3" /><path d="M12 19v-3M12 12.5V10M12 6.5V5" /></>, tree: <><path d="M12 21v-7" /><circle cx="12" cy="9" r="5.6" /></>, hedge: <path d="M3 18v-5a3 3 0 0 1 5-2.4 4.6 4.6 0 0 1 8 0A3 3 0 0 1 21 13v5zM3 18h18" />, flower: <><circle cx="12" cy="8" r="2" /><path d="M12 6a2.6 2.6 0 1 1 1.8 1.2A2.6 2.6 0 1 1 13 9.8a2.6 2.6 0 1 1-2 0 2.6 2.6 0 1 1-.8-2.6A2.6 2.6 0 1 1 12 6M12 13v8M12 18c2-3 4-3 6-3" /></>, bench: <path d="M4 8h16M4 11.5h16M3 15h18M6 15v5M18 15v5" />, lamp: <path d="M12 21V9M8 21h8M9 9h6l-1.5-5h-3z" />, flag: <path d="M6 21V4c4-2 7 2 12 0v9c-5 2-8-2-12 0" />, wipe: <path d="M9 20h11M4.5 14.5 13 6l6 6-7.5 8H9z" />,
+  clock: <><circle cx="12" cy="12" r="8.4" /><path d="M12 7v5l3.4 2" /></>, note: <path d="M6 3h9l4 4v14H6zM9 11h7M9 15h7M9 7h3" />,
   bed: <path d="M3 6v13M3 16h18v3M21 16v-3a3 3 0 0 0-3-3h-7v6M7 12.4h.01" />, hurt: <path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z" fill="currentColor" stroke="none" />, lock: <><rect x="5" y="11" width="14" height="9" rx="1" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></>,
   check: <path d="M4.5 12.5 10 18 20 6.5" />, turn: <><path d="M20 12a8 8 0 1 1-2.6-5.9" /><path d="M20 3v4.5h-4.5" /></>, star: <path d="m12 3 2.7 5.8 6.3.8-4.6 4.3 1.2 6.3-5.6-3.1-5.6 3.1 1.2-6.3L3 9.6l6.3-.8z" fill="currentColor" stroke="none" />,
 };
@@ -43,10 +45,12 @@ export function Seg<T extends string | number>({ v, set, opts, label }: { v: T; 
 }
 export const Meter = ({ l, v, tone, hint, txt, to }: { l: string; v: number; /** where it is heading */ to?: number; tone?: 'good' | 'warn' | 'bad'; hint?: string; txt?: string }) => <div className="meter" title={hint}><span>{l}</span><i className={tone}><b style={{ width: `${Math.max(2, Math.min(100, v))}%` }} />{to !== undefined && <u style={{ left: `${Math.max(1, Math.min(99, to))}%` }} />}</i><em>{txt ?? Math.round(v)}</em></div>;
 export const Stars = ({ n }: { n: number }) => <span className="stars" role="img" aria-label={`${n} of 5`}>{[1, 2, 3, 4, 5].map((i) => <i key={i} className={i <= n ? 'on' : ''}><Icon n="star" s={13} /></i>)}</span>;
-/** A coach's strengths, best first when space is short. */
-export function Crafts({ sk, top }: { sk: Craft; top?: number }) {
+/** How good somebody could become: sure stars in gold, possible ones pale. */
+export const StarRange = ({ r, s = 20 }: { r: [number, number]; s?: number }) => { const row = [1, 2, 3, 4, 5].map((i) => <Icon key={i} n="star" s={s} />), t = r[0] === r[1] ? `${r[0]} stars` : `${r[0]} to ${r[1]} stars`; return <span className="srange" role="img" aria-label={t} title={t} style={{ width: s * 5 }}><i>{row}</i><i className="srmay" style={{ width: r[1] * s }}>{row}</i><i className="srsure" style={{ width: r[0] * s }}>{row}</i></span>; };
+/** A coach's strengths, best first when space is short. Strengths we have not seen show a question mark. */
+export function Crafts({ sk, top, seen }: { sk: Craft; top?: number; seen?: number[] }) {
   const l = CRAFT.map((n, i) => ({ n, i, v: sk[i] })), show = top ? l.sort((a, b) => b.v - a.v).slice(0, top) : l;
-  return <ul className={`crafts ${top ? 'few' : ''}`}>{show.map((x) => <li key={x.n} title={`${x.n}: ${CRAFT_DOES[x.i]}`}><span>{x.n}</span><i role="img" aria-label={`${x.v} of 5`}>{[1, 2, 3, 4, 5].map((k) => <b key={k} style={k <= x.v ? { background: CRAFT_COLOR[x.i] } : undefined} />)}</i></li>)}</ul>;
+  return <ul className={`crafts ${top ? 'few' : ''}`}>{show.map((x) => <li key={x.n} title={`${x.n}: ${CRAFT_DOES[x.i]}`}><span>{x.n}</span>{seen && !seen.includes(x.i) ? <em className="unk" title="Not seen yet">?</em> : <i role="img" aria-label={`${x.v} of 5`}>{[1, 2, 3, 4, 5].map((k) => <b key={k} style={k <= x.v ? { background: CRAFT_COLOR[x.i] } : undefined} />)}</i>}</li>)}</ul>;
 }
 export const Fit = ({ v }: { v: number }) => <span className={`fit ${v >= 3.4 ? 'good' : v >= 2.3 ? 'mid' : 'bad'}`} title={fitWord(v)}><Icon n="star" s={13} />{v.toFixed(1)}</span>;
 /** A small line over time, with an optional target line. */
@@ -61,7 +65,7 @@ export const Place = ({ n }: { n: number }) => <span className={`place ${n <= 3 
 /** How near this athlete is to the podium at the next Games, in words. */
 export function outlook(g: Game, a: Athlete): { t: string; c: 'gold' | 'good' | 'mid' | 'low'; d: number } {
   const d = dayRating(g, a, g.next) - goldLevel(g.next);
-  return d > 0.5 ? { t: 'Could win gold', c: 'gold', d } : d > -4 ? { t: 'Medal contender', c: 'good', d } : d > -8 ? { t: 'Outside chance', c: 'mid', d } : d > -14 ? { t: 'Long shot', c: 'low', d } : { t: 'Not ready', c: 'low', d };
+  return d > 4 ? { t: 'Favourite', c: 'gold', d } : d > 0 ? { t: 'Medal contender', c: 'gold', d } : d > -4 ? { t: 'Outside medal chance', c: 'good', d } : d > -9 ? { t: 'Long shot', c: 'mid', d } : { t: 'Not ready', c: 'low', d };
 }
 /** One bar that answers "how far from gold, and how far can they go?" */
 export function GoldBar({ g, a, big }: { g: Game; a: Athlete; big?: boolean }) {

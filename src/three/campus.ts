@@ -4,96 +4,154 @@ import { BUILDINGS, LAND } from '../data/buildings';
 import { country } from '../data/countries';
 import { SPORTS, type BuildingId, type SportId } from '../data/sports';
 import { canPlace } from '../sim/game';
-import { sizeOf } from '../sim/athletes';
+import { around4, isPaved, sizeOf, tile, tx, tz } from '../sim/ground';
 import { clamp, lerp, rng } from '../sim/rng';
 import type { Athlete, Building, Game } from '../sim/types';
 import { decYear, monthOf, yearOf } from '../sim/world';
 import { pose, type Pose } from './anim';
 import { buildPerson, disposePerson, type Outfit, type Rig } from './body';
-import { makeBuilding, ovalAt, type Spot, type Style } from './buildings';
+import { makeBuilding, makeKit, ovalAt, spotsOf, type Spot, type Style } from './buildings';
+import { leaf, plantMesh, blade, type Plant, type Seat } from './flora';
 import { surface } from './geo';
-import { Kit, TILE, glassMat, shade, solidMat } from './kit';
+import { Kit, TILE, solidMat } from './kit';
 import { makeLook } from './look';
 import { equip, makeBoat, type Prop } from './props';
+import { groundMat, lakeMat, land as soil, skyLight, tick } from './textures';
 
 export const natStyle = (nat: string): { main: string; trim: string } => { const c = country(nat); return { main: c.main, trim: c.trim }; };
 export function wearFor(a: { sport: SportId; sex: 'M' | 'W' }, nat: string, year: number, outfit?: Outfit) { const c = natStyle(nat); return { outfit: outfit ?? (SPORTS[a.sport].outfit as Outfit), main: c.main, trim: c.trim, year }; }
 export const lookOf = (seed: number, sex: 'M' | 'W', nat: string, age: number, year: number, sport?: SportId) => makeLook(seed, sex, country(nat).mix, age, year, sport ? SPORTS[sport].bulk : 0);
 
-interface Actor { id: number; rig: Rig; ry: number; x: number; y: number; z: number; mode: 'train' | 'walk' | 'rest'; spot: Spot | null; home: number; clock: number; path: Array<[number, number]>; prop: Prop | null; phase: number; key: string; after: 'train' | 'rest'; mate?: Rig; boat?: ReturnType<typeof makeBoat>; restPose: Pose }
+interface Actor { id: number; rig: Rig; ry: number; x: number; y: number; z: number; mode: 'train' | 'walk' | 'rest'; spot: Spot | null; home: number; clock: number; path: Array<[number, number]>; prop: Prop | null; phase: number; key: string; after: 'train' | 'rest'; mate?: Rig; boat?: ReturnType<typeof makeBoat>; restPose: Pose; close?: boolean }
 interface Placed { b: Building; key: string; group: THREE.Group; spots: Spot[]; pop: number }
-export interface GhostInfo { ok: boolean; why: string | null; helps: string[]; sx: number; sy: number }
-export interface CampusEvents { pick: (kind: 'building' | 'athlete' | 'none', id: number) => void; ghost: (i: GhostInfo | null) => void; place: (x: number, z: number, r: 0 | 1) => void; cancel: () => void; hover: (h: { text: string; sx: number; sy: number } | null) => void }
+export interface GhostInfo { ok: boolean; why: string | null; helps: string[] }
+/** Somebody who came for the trials. */
+export interface Guest { seed: number; sex: 'M' | 'W'; age: number; sport: SportId; /** who comes from the same country looks alike */ order?: number }
+interface GuestRig { rig: Rig; x: number; z: number; ry: number; t: number; born: number; pose: Pose; prop: Prop | null }
+export interface CampusEvents { pick: (kind: 'building' | 'athlete' | 'none', id: number) => void; ghost: (i: GhostInfo | null) => void; place: (x: number, z: number, r: 0 | 1) => void; cancel: () => void; /** a building is held long enough to be picked up */ lift: (id: number) => boolean; paint: (tiles: Array<[number, number]>) => void; hover: (h: { text: string; sx: number; sy: number } | null) => void }
 
-const GREEN = new THREE.Color('#ffffff');
+const GP = 32;
+const TREES: Plant[] = ['oak', 'broad', 'poplar', 'oak', 'blossom', 'broad', 'pine'];
+const smallKit = (id: BuildingId, st: Style) => makeKit(id, st);
 export class Campus {
   scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(30, 1.6, 1, 900); renderer: THREE.WebGLRenderer;
   private tgt = new THREE.Vector3(36, 0, 34); private yaw = 0.42; private pitch = 0.72; private dist = 104;
   private goal = { tgt: new THREE.Vector3(36, 0, 34), yaw: 0.42, pitch: 0.72, dist: 104 };
   private world = new THREE.Group(); private land = new THREE.Group(); private placed = new Map<number, Placed>(); private actors = new Map<number, Actor>();
-  private ground!: THREE.Mesh; private groundTex!: THREE.CanvasTexture; private groundCv = document.createElement('canvas');
-  private sun = new THREE.DirectionalLight('#fff0d8', 3); private hemi = new THREE.HemisphereLight('#eaf4ff', '#93a06c', 1.55);
+  private groundTex: THREE.CanvasTexture | null = null; private groundCv = document.createElement('canvas');
+  private sun = new THREE.DirectionalLight('#fff4e2', 2.7); private hemi = new THREE.HemisphereLight('#f6f8ff', '#a8b890', 1.35);
   private ghost: { id: BuildingId; r: 0 | 1; move?: number; group: THREE.Group; plate: THREE.Mesh; x: number; z: number } | null = null;
   private grid: THREE.LineSegments | null = null; private ring: THREE.Mesh; private pads: THREE.Group = new THREE.Group();
-  private keys = new Set<string>(); private pathGrid: Uint8Array = new Uint8Array(0); private landKey = ''; private treeMat!: THREE.MeshStandardMaterial; private grassMat!: THREE.MeshStandardMaterial;
+  private keys = new Set<string>(); private pathGrid: Uint8Array = new Uint8Array(0); private landKey = ''; private wild = new THREE.Group();
   private sel: { kind: 'building' | 'athlete'; id: number } | null = null; private t = 0; private off: Array<() => void> = []; private sail: THREE.Group[] = [];
-  paused = false; g!: Game; private groundKey = '';
+  paused = false; g!: Game; private groundKey = ''; private groundDirty = false; private paintedRoads: number[] | null = null;
+  /** What one finger does right now. */
+  private mode: 'pan' | 'ghost' | 'brush' | null = null; private held: { x: number; y: number } | null = null; private grab: { dx: number; dz: number } | null = null; private speed = new THREE.Vector2(); private holdTimer = 0;
+  private brushOn = false; private lastTile: [number, number] | null = null; private mark: THREE.Mesh | null = null;
+  private small = new Map<string, THREE.InstancedMesh>(); private smallKey = ''; private people: GuestRig[] = []; private busy = false; private back: { x: number; z: number; dist: number; yaw: number; pitch: number } | null = null; private guestT = 0;
 
   constructor(private canvas: HTMLCanvasElement, private ev: CampusEvents) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    const r = this.renderer; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.06; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.setPixelRatio(sharp());
-    this.scene.background = new THREE.Color('#bfe0ee'); this.scene.fog = new THREE.Fog('#bfe0ee', 190, 460);
+    const r = this.renderer; r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1.06; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.setPixelRatio(sharp());
+    this.scene.background = new THREE.Color('#c4e6f2'); this.scene.fog = new THREE.Fog('#c4e6f2', 250, 660);
+    this.scene.environment = skyLight(r); this.scene.environmentIntensity = 0.42;
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0005; this.sun.shadow.normalBias = 0.06;
-    this.scene.add(this.world, this.land, this.sun, this.sun.target, this.hemi, this.pads);
+    this.scene.add(this.world, this.land, this.wild, this.sun, this.sun.target, this.hemi, this.pads);
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.8, 36).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd75a', transparent: true, opacity: 0.95, depthWrite: false })); this.ring.visible = false; this.scene.add(this.ring);
     this.listen();
   }
 
   // ---------- input ----------
   private listen(): void {
-    const c = this.canvas; let drag: { x: number; y: number; b: number; moved: boolean } | null = null;
+    const c = this.canvas; let drag: { x: number; y: number; x0: number; y0: number; b: number; moved: boolean; touch: boolean } | null = null;
     const on = <K extends string>(t: EventTarget, n: K, f: (e: any) => void, o?: AddEventListenerOptions) => { t.addEventListener(n, f, o); this.off.push(() => t.removeEventListener(n, f, o)); };
-    // two fingers: pinch to zoom, twist to turn, slide up or down to tilt
-    const fingers = new Map<number, { x: number; y: number }>(); let pinch: { d: number; a: number; y: number } | null = null, multi = false;
-    const shape = () => { const [p, q] = [...fingers.values()]; return { d: Math.hypot(p.x - q.x, p.y - q.y), a: Math.atan2(q.y - p.y, q.x - p.x), y: (p.y + q.y) / 2 }; };
-    const lift = (e: PointerEvent) => { fingers.delete(e.pointerId); if (fingers.size < 2) pinch = null; if (!fingers.size) multi = false; };
-    on(c, 'pointerdown', (e: PointerEvent) => { if (e.pointerType === 'touch') { fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.size === 2) { multi = true; drag = null; pinch = shape(); return; } if (multi) return; } drag = { x: e.clientX, y: e.clientY, b: e.button, moved: false }; c.setPointerCapture(e.pointerId); });
-    on(c, 'pointercancel', (e: PointerEvent) => { lift(e); drag = null; });
+    // one finger moves the map, or whatever is being built; two fingers always move the map: slide, pinch, twist
+    const fingers = this.fingers; let pinch: { d: number; a: number; x: number; y: number } | null = null, multi = false;
+    const shape = () => { const [p, q] = [...fingers.values()]; return { d: Math.max(20, Math.hypot(p.x - q.x, p.y - q.y)), a: Math.atan2(q.y - p.y, q.x - p.x), x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }; };
+    const lift = (e: PointerEvent) => { fingers.delete(e.pointerId); if (fingers.size < 2) pinch = null; if (!fingers.size) multi = false; clearTimeout(this.holdTimer); };
+    on(c, 'pointerdown', (e: PointerEvent) => {
+      const touch = e.pointerType === 'touch'; this.speed.set(0, 0); clearTimeout(this.holdTimer);
+      if (touch) { fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.size === 2) { multi = true; drag = null; this.mode = null; this.held = null; this.grab = null; this.lastTile = null; pinch = shape(); return; } if (multi) return; }
+      drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, b: e.button, moved: false, touch }; try { c.setPointerCapture(e.pointerId); } catch { /* the finger is gone already */ }
+      this.mode = this.brushOn && e.button === 0 ? 'brush' : this.ghost && touch ? 'ghost' : 'pan';
+      // hold a building to pick it up
+      if (this.mode === 'pan' && !this.ghost && e.button === 0) { const x = e.clientX, y = e.clientY; this.holdTimer = window.setTimeout(() => { if (!drag || drag.moved || multi) return; const p = this.pickAt(x, y, true); if (p?.kind === 'building' && this.ev.lift(p.id)) { drag.moved = true; this.held = { x, y }; this.mode = 'ghost'; navigator.vibrate?.(12); } }, 430); }
+    });
+    on(c, 'pointercancel', (e: PointerEvent) => { lift(e); drag = null; this.mode = null; this.held = null; this.lastTile = null; });
     on(c, 'pointermove', (e: PointerEvent) => {
       if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (pinch && fingers.size === 2) { const s = shape(); let da = s.a - pinch.a; if (da > Math.PI) da -= Math.PI * 2; if (da < -Math.PI) da += Math.PI * 2; this.goal.dist = clamp((this.goal.dist * pinch.d) / Math.max(20, s.d), 16, 190); this.goal.yaw += da; this.goal.pitch = clamp(this.goal.pitch + (s.y - pinch.y) * 0.004, 0.28, 1.35); this.pan(0, 0); pinch = s; return; }
+      if (pinch && fingers.size === 2) {
+        const s = shape(), was = this.groundAt(pinch.x, pinch.y); let da = s.a - pinch.a; if (da > Math.PI) da -= Math.PI * 2; if (da < -Math.PI) da += Math.PI * 2;
+        this.zoomTo((this.dist * pinch.d) / s.d); this.yaw += Math.abs(da) > 0.004 ? da : 0; this.goal.yaw = this.yaw; this.keep(was, s.x, s.y); pinch = s; return;
+      }
       if (multi) return;
       if (drag) {
-        const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-        if (!drag.moved && Math.hypot(dx, dy) < (e.pointerType === 'touch' ? 11 : 5)) return;
-        drag.moved = true; drag.x = e.clientX; drag.y = e.clientY;
-        if (drag.b === 0) { const k = (this.dist * 0.56) / c.clientHeight, s = Math.sin(this.goal.yaw), q = Math.cos(this.goal.yaw); this.pan(-(dx * q + (dy / Math.sin(this.goal.pitch)) * s) * k, (dx * s - (dy / Math.sin(this.goal.pitch)) * q) * k); this.tgt.copy(this.goal.tgt); }
+        const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < (drag.touch ? 9 : 5)) return;
+        if (!drag.moved) { drag.moved = true; clearTimeout(this.holdTimer); if (this.mode === 'ghost') this.takeHold(drag.x0, drag.y0); }
+        if (this.mode === 'brush') this.stroke(e.clientX, e.clientY);
+        else if (this.mode === 'ghost') { this.held = { x: e.clientX, y: e.clientY }; this.follow(e.clientX, e.clientY); }
+        else if (drag.b === 0) { const was = this.groundAt(drag.x, drag.y); this.keep(was, e.clientX, e.clientY, true); }
         else { this.goal.yaw -= dx * 0.006; this.goal.pitch = clamp(this.goal.pitch + dy * 0.005, 0.28, 1.35); }
-      } else if (e.pointerType !== 'touch') this.moveGhost(e.clientX, e.clientY);
+        drag.x = e.clientX; drag.y = e.clientY;
+      } else if (this.mode === 'ghost' && this.held) { this.held = { x: e.clientX, y: e.clientY }; this.follow(e.clientX, e.clientY); }
+      else if (e.pointerType !== 'touch') { if (this.brushOn) this.hoverTile(e.clientX, e.clientY); else this.moveGhost(e.clientX, e.clientY); }
     });
     on(c, 'pointerup', (e: PointerEvent) => {
-      const was = multi, d = drag; lift(e); drag = null; if (was || !d || d.moved) return;
-      if (this.ghost) { if (d.b === 2) return this.ev.cancel(); this.moveGhost(e.clientX, e.clientY); if (e.pointerType === 'touch') return; const g = this.ghost; this.ev.place(g.x, g.z, g.r); return; }
+      const was = multi, d = drag, m = this.mode; lift(e); drag = null; this.mode = null; this.held = null; this.grab = null;
+      if (was || !d) return;
+      if (m === 'brush') { if (!d.moved) this.stroke(e.clientX, e.clientY); this.lastTile = null; return; }
+      if (d.moved) { if (m === 'pan' && d.b === 0) { this.goal.tgt.x += this.speed.x * 0.22; this.goal.tgt.z += this.speed.y * 0.22; this.pan(0, 0); } return; }
+      if (this.ghost) { if (d.b === 2) return this.ev.cancel(); if (d.touch) { this.grab = null; this.moveGhost(e.clientX, e.clientY); return; } this.moveGhost(e.clientX, e.clientY); const g = this.ghost; this.ev.place(g.x, g.z, g.r); return; }
+      if (this.brushOn) return this.ev.cancel();
       if (d.b !== 0) return;
       const p = this.pickAt(e.clientX, e.clientY); this.ev.pick(p?.kind ?? 'none', p?.id ?? 0);
     });
     on(c, 'pointerleave', () => this.ev.hover(null));
-    on(c, 'wheel', (e: WheelEvent) => { e.preventDefault(); const f = Math.exp(clamp(e.deltaY, -120, 120) * 0.0016), nd = clamp(this.goal.dist * f, 16, 190); const p = this.groundAt(e.clientX, e.clientY); if (p) this.goal.tgt.lerp(p, clamp(1 - nd / this.goal.dist, -0.2, 0.25)); this.goal.dist = nd; this.pan(0, 0); }, { passive: false });
+    on(c, 'wheel', (e: WheelEvent) => { e.preventDefault(); const f = Math.exp(clamp(e.deltaY, -120, 120) * 0.0016), nd = clamp(this.goal.dist * f, 16, 240); const p = this.groundAt(e.clientX, e.clientY); if (p) this.goal.tgt.lerp(p, clamp(1 - nd / this.goal.dist, -0.2, 0.25)); this.goal.dist = nd; this.pan(0, 0); }, { passive: false });
     on(c, 'contextmenu', (e: Event) => e.preventDefault());
     const typing = () => /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName ?? '');
     on(window, 'keydown', (e: KeyboardEvent) => { if (typing() || e.metaKey || e.ctrlKey) return; const k = e.key.toLowerCase(); this.keys.add(k); if (k === 'r' && this.ghost) this.turnGhost(); });
     on(window, 'keyup', (e: KeyboardEvent) => this.keys.delete(e.key.toLowerCase())); on(window, 'blur', () => this.keys.clear());
   }
-  private pan(dx: number, dz: number): void { const L = LAND[this.g?.land ?? 0]; this.goal.tgt.x = clamp(this.goal.tgt.x + dx, -4, L.w * TILE + 4); this.goal.tgt.z = clamp(this.goal.tgt.z + dz, -14, L.d * TILE + 4); this.goal.tgt.y = 0; }
+  private fingers = new Map<number, { x: number; y: number }>();
+  /** Put the camera where its numbers say, at once. */
+  private aim(): void { this.cam.position.set(this.tgt.x + Math.sin(this.yaw) * Math.cos(this.pitch) * this.dist, Math.sin(this.pitch) * this.dist + 1, this.tgt.z + Math.cos(this.yaw) * Math.cos(this.pitch) * this.dist); this.cam.lookAt(this.tgt.x, 1, this.tgt.z); this.cam.updateMatrixWorld(); }
+  /** Slide the map so that a piece of ground stays under a finger. */
+  private keep(ground: THREE.Vector3 | null, cx: number, cy: number, glide = false): void {
+    this.aim(); const q = this.groundAt(cx, cy); if (!ground || !q) return; let dx = ground.x - q.x, dz = ground.z - q.z; const far = Math.hypot(dx, dz), cap = this.dist * 0.6; if (far > cap) { dx *= cap / far; dz *= cap / far; }
+    this.goal.tgt.copy(this.tgt); this.pan(dx, dz); if (glide) { const now = performance.now(), dt = Math.max(0.008, (now - this.slideT) / 1000); this.slideT = now; if (dt < 0.1) this.speed.lerp(new THREE.Vector2((this.goal.tgt.x - this.tgt.x) / dt, (this.goal.tgt.z - this.tgt.z) / dt), 0.35); else this.speed.set(0, 0); this.speed.clampLength(0, this.dist * 2.2); } this.tgt.copy(this.goal.tgt); this.aim();
+  }
+  private slideT = 0;
+  /** Closer views look flatter, wide views look more from above. */
+  private zoomTo(d: number, now = true): void { this.goal.dist = clamp(d, 16, 240); this.goal.pitch = clamp(0.5 + (this.goal.dist - 20) * 0.0032, 0.46, 1); if (now) { this.dist = this.goal.dist; this.pitch = this.goal.pitch; } }
+  zoom(f: number): void { this.zoomTo(this.goal.dist * f, false); }
+  spin(a: number): void { this.goal.yaw += a; }
+  /** Over the middle of what has been built. */
+  home(snap = false): void { const l = this.g ? this.g.buildings.filter((b) => BUILDINGS[b.b].group !== 'looks') : []; if (!l.length) return; let x = 0, z = 0; for (const b of l) { const s = sizeOf(b); x += (b.x + s.w / 2) * TILE; z += (b.z + s.d / 2) * TILE; } this.view({ x: x / l.length, z: z / l.length, dist: 96, yaw: 0.42, pitch: 0.74 }, snap); }
+
+  // ---------- roads and small things, painted with a finger ----------
+  setBrush(on: boolean): void { this.brushOn = on; this.lastTile = null; if (on) { this.drawGrid(); this.mark ??= new THREE.Mesh(new THREE.PlaneGeometry(TILE, TILE).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd75a', transparent: true, opacity: 0.5, depthWrite: false })); this.mark.visible = false; this.scene.add(this.mark); } else { this.mark?.removeFromParent(); if (!this.ghost) { this.grid?.removeFromParent(); this.grid = null; } } }
+  private tileAt(cx: number, cy: number): [number, number] | null { const q = this.groundAt(cx, cy), L = LAND[this.g.land]; if (!q) return null; const x = Math.floor(q.x / TILE), z = Math.floor(q.z / TILE); return x < 0 || z < 0 || x >= L.w || z >= L.d ? null : [x, z]; }
+  private hoverTile(cx: number, cy: number): void { const t = this.tileAt(cx, cy); if (!this.mark) return; this.mark.visible = !!t; if (t) this.mark.position.set((t[0] + 0.5) * TILE, 0.2, (t[1] + 0.5) * TILE); this.canvas.style.cursor = 'crosshair'; }
+  private stroke(cx: number, cy: number): void {
+    const t = this.tileAt(cx, cy); if (!t) { this.lastTile = null; return; } this.hoverTile(cx, cy); const p = this.lastTile ?? t; if (this.lastTile && p[0] === t[0] && p[1] === t[1]) return;
+    // walk from the last tile to this one without cutting corners, so that roads stay connected
+    const out: Array<[number, number]> = this.lastTile ? [] : [t]; let [x, z] = p; while (x !== t[0] || z !== t[1]) { if (Math.abs(t[0] - x) >= Math.abs(t[1] - z)) x += Math.sign(t[0] - x); else z += Math.sign(t[1] - z); out.push([x, z]); } this.lastTile = t; this.ev.paint(out);
+  }
+  private drawGrid(): void {
+    this.grid?.removeFromParent(); const L = LAND[this.g.land], pts: number[] = []; for (let x = 0; x <= L.w; x++) pts.push(x * TILE, 0.16, 0, x * TILE, 0.16, L.d * TILE); for (let z = 0; z <= L.d; z++) pts.push(0, 0.16, z * TILE, L.w * TILE, 0.16, z * TILE);
+    this.grid = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)), new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.35 })); this.scene.add(this.grid);
+  }
+  private pan(dx: number, dz: number): void { const L = LAND[this.g?.land ?? 0]; this.goal.tgt.x = clamp(this.goal.tgt.x + dx, -4, L.w * TILE + 4); this.goal.tgt.z = clamp(this.goal.tgt.z + dz, -14, L.d * TILE + 14); this.goal.tgt.y = 0; }
   private ray(cx: number, cy: number): THREE.Raycaster { const b = this.canvas.getBoundingClientRect(), r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(((cx - b.left) / b.width) * 2 - 1, -((cy - b.top) / b.height) * 2 + 1), this.cam); return r; }
   private groundAt(cx: number, cy: number): THREE.Vector3 | null { return this.ray(cx, cy).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3()); }
-  private pickAt(cx: number, cy: number): { kind: 'building' | 'athlete'; id: number } | null {
+  private pickAt(cx: number, cy: number, house = false): { kind: 'building' | 'athlete'; id: number } | null {
     const b = this.canvas.getBoundingClientRect(), v = new THREE.Vector3(); let best = matchMedia('(pointer: coarse)').matches ? 34 : 26, id = 0;
-    for (const a of this.actors.values()) { v.set(a.x, a.y + 1.1, a.z).project(this.cam); const sx = b.left + ((v.x + 1) / 2) * b.width, sy = b.top + ((1 - v.y) / 2) * b.height, d = Math.hypot(sx - cx, sy - cy); if (d < best) { best = d; id = a.id; } }
+    if (!house) for (const a of this.actors.values()) { v.set(a.x, a.y + 1.1, a.z).project(this.cam); const sx = b.left + ((v.x + 1) / 2) * b.width, sy = b.top + ((1 - v.y) / 2) * b.height, d = Math.hypot(sx - cx, sy - cy); if (d < best) { best = d; id = a.id; } }
     if (id) return { kind: 'athlete', id };
     const hit = this.ray(cx, cy).intersectObjects([...this.placed.values()].map((p) => p.group), true)[0];
     if (hit) for (const p of this.placed.values()) { let o: THREE.Object3D | null = hit.object; while (o) { if (o === p.group) return { kind: 'building', id: p.b.id }; o = o.parent; } }
-    const q = this.groundAt(cx, cy); if (q) { const tx = Math.floor(q.x / TILE), tz = Math.floor(q.z / TILE); for (const p of this.placed.values()) { const s = sizeOf(p.b); if (tx >= p.b.x && tx < p.b.x + s.w && tz >= p.b.z && tz < p.b.z + s.d) return { kind: 'building', id: p.b.id }; } }
+    const q = this.groundAt(cx, cy); if (q) { const x = Math.floor(q.x / TILE), z = Math.floor(q.z / TILE); for (const b of this.g.buildings) { const s = sizeOf(b); if (x >= b.x && x < b.x + s.w && z >= b.z && z < b.z + s.d) return { kind: 'building', id: b.id }; } }
     return null;
   }
 
@@ -103,31 +161,48 @@ export class Campus {
     g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.material = (m.material as THREE.MeshStandardMaterial).clone(); const q = m.material as THREE.MeshStandardMaterial; q.transparent = true; q.opacity = 0.78; m.castShadow = false; } });
     const plate = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#5fd08a', transparent: true, opacity: 0.45, depthWrite: false }));
     this.scene.add(g, plate); this.ghost = { id, r, move, group: g, plate, x: -9, z: -9 }; if (move) { const p = this.placed.get(move); if (p) p.group.visible = false; }
-    const L = LAND[this.g.land], pts: number[] = []; for (let x = 0; x <= L.w; x++) pts.push(x * TILE, 0.16, 0, x * TILE, 0.16, L.d * TILE); for (let z = 0; z <= L.d; z++) pts.push(0, 0.16, z * TILE, L.w * TILE, 0.16, z * TILE);
-    this.grid = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)), new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.35 })); this.scene.add(this.grid);
-    const b = this.canvas.getBoundingClientRect(); this.moveGhost(b.left + b.width / 2, b.top + b.height / 2);
+    this.drawGrid();
+    const old = move ? this.g.buildings.find((b) => b.id === move) : undefined, gh = this.ghost;
+    if (old) { gh.x = old.x; gh.z = old.z; this.updateGhost(); if (this.held) this.takeHold(this.held.x, this.held.y); return; }
+    if (this.held) { this.follow(this.held.x, this.held.y); return; }
+    // start on the nearest free spot to the middle of the screen
+    this.freeSpot(this.tgt.x / TILE, this.tgt.z / TILE);
   }
+  /** Take the building being placed to the closest spot where it fits. */
+  freeSpot(tx?: number, tz?: number): void {
+    const gh = this.ghost; if (!gh) return; const { id, r, move } = gh, d = BUILDINGS[id], L = LAND[this.g.land], w = r ? d.d : d.w, h = r ? d.w : d.d, mx = tx === undefined ? gh.x : tx - w / 2, mz = d.lake ? 0 : tz === undefined ? gh.z : tz - h / 2; let best = 1e9;
+    for (let z = 0; z <= (d.lake ? 0 : L.d - h); z++) for (let x = 0; x <= L.w - w; x++) { const q = Math.hypot(x - mx, z - mz); if (q < best && !canPlace(this.g, id, x, z, r, move)) { best = q; gh.x = x; gh.z = z; } }
+    if (best > 1e8) { gh.x = clamp(Math.round(mx), 0, L.w - w); gh.z = clamp(Math.round(mz), 0, L.d - h); }
+    this.updateGhost(); const cx = (gh.x + w / 2) * TILE, cz = (gh.z + h / 2) * TILE; if (Math.hypot(cx - this.goal.tgt.x, cz - this.goal.tgt.z) > this.dist * 0.3) { this.goal.tgt.set(cx, 0, cz); this.pan(0, 0); }
+  }
+  /** A finger that came from the build menu, or that has just picked a building up. */
+  carry(id: number, x: number, y: number): void { this.fingers.set(id, { x, y }); this.mode = 'ghost'; this.held = { x, y }; try { this.canvas.setPointerCapture(id); } catch { /* lifted already */ } if (this.ghost) this.follow(x, y); }
+  /** Where the finger holds the building: it keeps that distance, or hangs just above the finger. */
+  private takeHold(x: number, y: number): void { const g = this.ghost, q = this.groundAt(x, y); this.grab = null; if (!g || !q) return; const s = sizeOf({ b: g.id, r: g.r }), dx = (g.x + s.w / 2) * TILE - q.x, dz = (g.z + s.d / 2) * TILE - q.z; if (Math.abs(dx) < (s.w / 2 + 1) * TILE && Math.abs(dz) < (s.d / 2 + 1) * TILE) this.grab = { dx, dz }; }
+  private follow(x: number, y: number): void { this.moveGhost(x, this.grab ? y : y - 46); }
+  /** The middle of the building being placed, on screen. */
+  ghostAt(): { x: number; y: number } | null { const g = this.ghost; if (!g) return null; const v = g.group.position.clone().setY(8).project(this.cam), b = this.canvas.getBoundingClientRect(); return { x: b.left + ((v.x + 1) / 2) * b.width, y: b.top + ((1 - v.y) / 2) * b.height }; }
   /** The confirm button for fingers: a tap only moves the plan. */
   confirmGhost(): void { const g = this.ghost; if (g) this.ev.place(g.x, g.z, g.r); }
-  turnGhost(): void { if (this.ghost && !BUILDINGS[this.ghost.id].lake) { this.ghost.r = this.ghost.r ? 0 : 1; this.updateGhost(); } }
-  stopGhost(): void { const g = this.ghost; if (!g) return; g.group.removeFromParent(); g.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); g.plate.removeFromParent(); this.grid?.removeFromParent(); this.grid = null; if (g.move) { const p = this.placed.get(g.move); if (p) p.group.visible = true; } this.ghost = null; this.pads.clear(); this.ev.ghost(null); }
+  turnGhost(): void { if (this.ghost && !BUILDINGS[this.ghost.id].lake) { this.ghost.r = this.ghost.r ? 0 : 1; const s = sizeOf({ b: this.ghost.id, r: this.ghost.r }), L = LAND[this.g.land]; this.ghost.x = clamp(this.ghost.x, 0, L.w - s.w); this.ghost.z = clamp(this.ghost.z, 0, L.d - s.d); this.updateGhost(); } }
+  stopGhost(): void { const g = this.ghost; if (!g) return; g.group.removeFromParent(); g.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); g.plate.removeFromParent(); if (!this.brushOn) { this.grid?.removeFromParent(); this.grid = null; } this.grab = null; if (g.move) { const p = this.placed.get(g.move); if (p) p.group.visible = true; } this.ghost = null; this.pads.clear(); this.ev.ghost(null); }
   private moveGhost(cx: number, cy: number): void {
     if (!this.ghost) { const p = this.pickAt(cx, cy); if (p?.kind === 'athlete') { const a = this.g.athletes.find((x) => x.id === p.id); this.ev.hover(a ? { text: `${a.name}, ${SPORTS[a.sport].name.toLowerCase()}`, sx: cx, sy: cy } : null); } else if (p) { const b = this.g.buildings.find((x) => x.id === p.id); this.ev.hover(b ? { text: `${BUILDINGS[b.b].name}${BUILDINGS[b.b].max > 1 && b.lv ? `, level ${b.lv}` : ''}`, sx: cx, sy: cy } : null); } else this.ev.hover(null); this.canvas.style.cursor = p ? 'pointer' : 'grab'; return; }
-    const q = this.groundAt(cx, cy); if (!q) return; const d = BUILDINGS[this.ghost.id], w = this.ghost.r ? d.d : d.w, h = this.ghost.r ? d.w : d.d, L = LAND[this.g.land];
-    this.ghost.x = clamp(Math.round(q.x / TILE - w / 2), 0, L.w - w); this.ghost.z = d.lake ? 0 : clamp(Math.round(q.z / TILE - h / 2), 0, L.d - h); this.canvas.style.cursor = 'crosshair'; this.updateGhost();
+    const q = this.groundAt(cx, cy); if (!q) return; if (this.grab) { q.x += this.grab.dx; q.z += this.grab.dz; } const ox = this.ghost.x, oz = this.ghost.z, d = BUILDINGS[this.ghost.id], w = this.ghost.r ? d.d : d.w, h = this.ghost.r ? d.w : d.d, L = LAND[this.g.land];
+    this.ghost.x = clamp(Math.round(q.x / TILE - w / 2), 0, L.w - w); this.ghost.z = d.lake ? 0 : clamp(Math.round(q.z / TILE - h / 2), 0, L.d - h); this.canvas.style.cursor = 'crosshair'; if (ox !== this.ghost.x || oz !== this.ghost.z) this.updateGhost();
   }
   private updateGhost(): void {
     const g = this.ghost!, d = BUILDINGS[g.id], w = g.r ? d.d : d.w, h = g.r ? d.w : d.d, cx = (g.x + w / 2) * TILE, cz = (g.z + h / 2) * TILE;
     g.group.position.set(cx, 0.05, cz); g.group.rotation.y = g.r ? Math.PI / 2 : 0; g.plate.position.set(cx, 0.18, cz); g.plate.scale.set(w * TILE, 1, h * TILE);
     const why = canPlace(this.g, g.id, g.x, g.z, g.r, g.move); (g.plate.material as THREE.MeshBasicMaterial).color.set(why ? '#e0523a' : '#5fd08a');
     // show who gains from standing next to whom
-    this.pads.clear(); const helps: string[] = [], support = ['canteen', 'clinic', 'lab', 'garden'];
+    this.pads.clear(); const helps: string[] = [], support = ['canteen', 'clinic', 'lab'];
     if (!why) for (const o of this.g.buildings) {
       if (o.id === g.move) continue; const s = sizeOf(o), od = BUILDINGS[o.b], gx = Math.max(o.x - (g.x + w), g.x - (o.x + s.w)), gz = Math.max(o.z - (g.z + h), g.z - (o.z + s.d));
       if (Math.max(gx, gz) > 1) continue;
       if ((support.includes(g.id) && od.sports) || (d.sports && support.includes(o.b))) { helps.push(od.name); const m = new THREE.Mesh(new THREE.PlaneGeometry(s.w * TILE, s.d * TILE).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd75a', transparent: true, opacity: 0.42, depthWrite: false })); m.position.set((o.x + s.w / 2) * TILE, 0.3, (o.z + s.d / 2) * TILE); this.pads.add(m); }
     }
-    const v = new THREE.Vector3(cx, 7, cz).project(this.cam), b = this.canvas.getBoundingClientRect(); this.ev.ghost({ ok: !why, why, helps, sx: b.left + ((v.x + 1) / 2) * b.width, sy: b.top + ((1 - v.y) / 2) * b.height });
+    this.ev.ghost({ ok: !why, why, helps });
   }
 
   // ---------- keeping the scene in step with the game ----------
@@ -137,15 +212,30 @@ export class Campus {
     this.g = g; const lk = `${g.land}|${Math.floor((yearOf(g) - 1893) / 12)}`; if (lk !== this.landKey) { this.landKey = lk; this.makeLand(); this.groundKey = ''; }
     const seen = new Set<number>();
     for (const b of g.buildings) {
-      seen.add(b.id); const key = `${b.b}${b.lv}${b.wip > 0}${b.x},${b.z},${b.r}${b.who?.seed ?? ''}`, old = this.placed.get(b.id); if (old?.key === key) continue;
+      if (BUILDINGS[b.b].brush) continue; seen.add(b.id); const key = `${b.b}${b.lv}${b.wip > 0}${b.x},${b.z},${b.r}${b.who?.seed ?? ''}`, old = this.placed.get(b.id); if (old?.key === key) continue;
       const lvUp = old && old.b.lv !== undefined && old.key.replace(/true|false/, '') !== key.replace(/true|false/, ''); if (old) this.drop(old);
       const st = this.style(b.id), m = makeBuilding(b.b, b.lv, b.wip, st), s = sizeOf(b); if (b.who) m.group.add(this.bronze(b.who));
       m.group.position.set((b.x + s.w / 2) * TILE, 0.04, (b.z + s.d / 2) * TILE); m.group.rotation.y = b.r ? Math.PI / 2 : 0; this.world.add(m.group); this.placed.set(b.id, { b, key, group: m.group, spots: m.spots, pop: lvUp || !old ? 0 : 1 });
       for (const a of this.actors.values()) if (a.home === b.id) a.key = '';
     }
     for (const [id, p] of this.placed) if (!seen.has(id)) { this.drop(p); this.placed.delete(id); }
-    const gk = g.buildings.map((b) => `${b.b}${b.x},${b.z}${b.r}`).join() + g.land; if (gk !== this.groundKey) { this.groundKey = gk; this.paintGround(); }
-    this.syncPeople(); this.season();
+    const gk = g.buildings.map((b) => (BUILDINGS[b.b].brush ? '' : `${b.b}${b.x},${b.z}${b.r}`)).join('') + g.land; if (gk !== this.groundKey || g.roads !== this.paintedRoads) { this.groundKey = gk; this.paintedRoads = g.roads; this.groundDirty = true; }
+    this.syncSmall(); this.syncPeople(); this.season();
+  }
+  /** Trees, benches and flowers can be many: one drawing per kind. */
+  private syncSmall(): void {
+    const l = this.g.buildings.filter((b) => BUILDINGS[b.b].brush), key = l.map((b) => `${b.b}${b.x},${b.z}`).join() + this.g.nat; if (key === this.smallKey) return; this.smallKey = key;
+    for (const m of this.small.values()) { m.removeFromParent(); if (!(TREES as string[]).includes(m.name)) m.geometry.dispose(); m.dispose(); } this.small.clear(); const st = this.style(4), m4 = new THREE.Matrix4(), qt = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+    const kinds = new Map<string, Building[]>(), hedges = new Set<number>(); for (const b of l) { if (b.b === 'hedge') hedges.add(tile(b.x, b.z)); const k = b.b === 'tree' ? TREES[(b.x * 7 + b.z * 13) % TREES.length] : b.b === 'bench' || b.b === 'flags' || b.b === 'lamp' || b.b === 'flowers' ? b.b : ''; if (k) kinds.set(k, [...(kinds.get(k) ?? []), b]); }
+    const put = (name: string, k: Kit, at: Array<{ x: number; z: number; s: number; a: number }>, mat: THREE.Material) => { const src = k.build().children[0] as THREE.Mesh | undefined; if (!src) return; const im = new THREE.InstancedMesh(src.geometry, mat, at.length); at.forEach((p, i) => { m4.compose(new THREE.Vector3((p.x + 0.5) * TILE, 0.04, (p.z + 0.5) * TILE), qt.setFromAxisAngle(up, p.a), new THREE.Vector3(p.s, p.s, p.s)); im.setMatrixAt(i, m4); }); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; this.world.add(im); this.small.set(name, im); };
+    const roads = new Set(this.g.roads.map((t) => t & 4095));
+    for (const [name, bs] of kinds) {
+      if ((TREES as string[]).includes(name)) { const m = plantMesh(name as Plant, bs.map((b) => ({ x: (b.x + 0.5) * TILE, z: (b.z + 0.5) * TILE, s: 1.15 + ((b.x * 31 + b.z * 17) % 10) * 0.05, a: (b.x * 3 + b.z * 5) % 6 }))); m.frustumCulled = false; m.name = name; this.world.add(m); this.small.set(name, m); continue; }
+      const k = new Kit(); k.solid.push(...smallKit(name as BuildingId, st).solid);
+      // benches and flags look at the nearest road
+      const face = (b: Building) => (roads.has(tile(b.x, b.z + 1)) ? 0 : roads.has(tile(b.x + 1, b.z)) ? Math.PI / 2 : roads.has(tile(Math.max(0, b.x - 1), b.z)) ? -Math.PI / 2 : roads.has(tile(b.x, Math.max(0, b.z - 1))) ? Math.PI : 0);
+      put(name, k, bs.map((b) => ({ x: b.x, z: b.z, s: 1, a: name === 'bench' || name === 'flags' ? face(b) : 0 })), solidMat); }
+    if (hedges.size) { const k = new Kit(), bar = (x: number, z: number, w: number, d: number) => k.as('leaf').box(x, 0, z, w, 1.1, d, '#4f8d3e').box(x, 1.06, z, w - 0.12, 0.14, d - 0.16, '#6fae4c').as(); for (const t of hedges) { const x = tx(t), z = tz(t), cx = (x + 0.5) * TILE, cz = (z + 0.5) * TILE, E = hedges.has(tile(x + 1, z)), W = x > 0 && hedges.has(tile(x - 1, z)), S = hedges.has(tile(x, z + 1)), N = z > 0 && hedges.has(tile(x, z - 1)); if (!E && !W && !S && !N) { bar(cx, cz, 5.4, 1.2); continue; } bar(cx, cz, 1.3, 1.3); if (E) bar(cx + 1.8, cz, 2.4, 1.2); if (W) bar(cx - 1.8, cz, 2.4, 1.2); if (S) bar(cx, cz + 1.8, 1.2, 2.4); if (N) bar(cx, cz - 1.8, 1.2, 2.4); } const src = k.build().children[0] as THREE.Mesh, im = new THREE.InstancedMesh(src.geometry, solidMat, 1); im.setMatrixAt(0, m4.makeTranslation(0, 0.02, 0)); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; this.world.add(im); this.small.set('hedge', im); }
   }
   private drop(p: Placed): void { p.group.removeFromParent(); p.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); }); }
   private bronze(w: NonNullable<Building['who']>): THREE.Group {
@@ -157,7 +247,7 @@ export class Campus {
     const team = g.athletes.find((a) => a.team); const all: Array<{ a: Athlete; id: number; coach?: boolean }> = list.map((a) => ({ a, id: a.id })); if (team) for (let i = 0; i < 3; i++) all.push({ a: { ...team, seed: team.seed + i * 13, inj: 0, load: 2, partner: undefined }, id: -team.id * 10 - i });
     const rowed = new Set<number>();
     for (const { a, id } of all) {
-      if (rowed.has(id)) continue; const own0 = [...this.placed.values()].filter((p) => BUILDINGS[p.b.b].sports?.includes(a.sport) && p.b.lv > 0)[0], hall = !a.team && a.plan[0] >= 5 && !a.partner ? [...this.placed.values()].find((p) => p.b.b === 'gym' && p.b.lv > 0 && p.spots.some((s) => !s.sport || s.sport === 'weightlifting')) : undefined, home = hall ?? own0; want.add(id);
+      if (rowed.has(id)) continue; const own0 = [...this.placed.values()].filter((p) => BUILDINGS[p.b.b].sports?.includes(a.sport) && p.b.lv > 0)[0], hall = !a.team && a.block === 'str' && !a.partner ? [...this.placed.values()].find((p) => p.b.b === 'gym' && p.b.lv > 0 && p.spots.some((s) => !s.sport || s.sport === 'weightlifting')) : undefined, home = hall ?? own0; want.add(id);
       if (a.sport === 'rowing' && a.partner) rowed.add(a.partner);
       const age = Math.floor((decYear(g) - a.born) / 3), n = home ? (idx[home.b.id] = (idx[home.b.id] ?? -1) + 1) : 0, own = home?.spots.filter((s) => !s.sport || s.sport === a.sport || (home === hall && s.sport === 'weightlifting')) ?? [], fit = home?.spots.filter((s) => s.sport === a.sport) ?? [], pool = fit.length ? [...fit, ...own.filter((s) => !s.sport)] : own;
       const spot = pool.length ? pool[(fit.length ? 0 : n) % pool.length] : null, key = `${a.sport}${age}${home?.b.id}${home?.b.lv}${home?.b.x},${home?.b.z}${n}${a.partner ?? ''}${Math.floor(y / 16)}`; let q = this.actors.get(id);
@@ -168,7 +258,7 @@ export class Campus {
         if (spot) { this.arm(q, a, y); const [x, yy, z, ry] = this.spotWorld(q, 0); q.x = x; q.y = yy; q.z = z; q.ry = ry; } else { const h = this.placed.values().next().value as Placed | undefined; q.x = h ? h.group.position.x + (id % 5) : 0; q.z = h ? h.group.position.z + 9 : 0; q.mode = 'rest'; }
         this.actors.set(id, q);
       }
-      const still = a.inj > 0 || (a.load === 0 && !a.team); if (still && q.mode === 'train') this.send(q, 'rest'); if (!still && q.mode === 'rest' && q.clock > 50) q.clock = 3; if (still && q.mode === 'rest') q.clock = 99;
+      const still = a.inj > 0 || (a.block === 'rest' && !a.team); if (still && q.mode === 'train') this.send(q, 'rest'); if (!still && q.mode === 'rest' && q.clock > 50) q.clock = 3; if (still && q.mode === 'rest') q.clock = 99;
     }
     for (const [id, a] of this.actors) if (!want.has(id)) { this.dropActor(a); this.actors.delete(id); }
   }
@@ -194,7 +284,7 @@ export class Campus {
   private send(q: Actor, to: 'train' | 'rest'): void {
     const g = this.g; let gx: number, gz: number; q.prop && (q.prop.obj.visible = false); if (q.mate) q.mate.root.visible = false; if (q.boat) q.boat.g.visible = false;
     if (q.y > 2 || q.spot?.path === 'boat') { const p = this.placed.get(q.home); if (p) { q.x = p.group.position.x; q.z = p.group.position.z + (sizeOf(p.b).d / 2) * TILE + 1; } }
-    if (to === 'rest') { const opts = g.buildings.filter((b) => ['canteen', 'dorm', 'garden', 'hq', 'museum'].includes(b.b) && b.lv > 0), b = opts[(q.id + Math.floor(this.t / 40)) % Math.max(1, opts.length)]; if (!b) return; const s = sizeOf(b); gx = (b.x + s.w / 2) * TILE + ((q.id % 5) - 2) * 1.1; gz = (b.z + s.d) * TILE + 0.8 - (b.b === 'garden' ? 3.4 : 0); q.restPose = q.id % 3 === 0 ? 'stretch' : 'idle'; }
+    if (to === 'rest') { const opts = g.buildings.filter((b) => ['canteen', 'dorm', 'garden', 'hq', 'museum', 'fountain', 'pond'].includes(b.b) && b.lv > 0), b = opts[(q.id + Math.floor(this.t / 40)) % Math.max(1, opts.length)]; if (!b) return; const s = sizeOf(b); gx = (b.x + s.w / 2) * TILE + ((q.id % 5) - 2) * 1.1; gz = (b.z + s.d) * TILE + 0.8 - (b.b === 'garden' ? 3.4 : 0); q.restPose = q.id % 3 === 0 ? 'stretch' : 'idle'; }
     else { const w = this.spotWorld(q, this.t); gx = w[0]; gz = w[2]; if (q.spot?.path === 'boat') { const p = this.placed.get(q.home)!; gx = p.group.position.x + 4; gz = 2; } }
     q.path = this.route(q.x, q.z, gx, gz); q.mode = 'walk'; q.after = to;
   }
@@ -206,46 +296,61 @@ export class Campus {
 
   // ---------- land ----------
   private makeLand(): void {
-    this.land.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); }); this.land.clear(); this.sail = [];
-    const L = LAND[this.g.land], W = L.w * TILE, D = L.d * TILE, r = rng(77), y = yearOf(this.g);
-    this.grassMat ??= new THREE.MeshStandardMaterial({ color: '#8fb865', roughness: 1 }); this.treeMat ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
-    const far = surface(60, 44, (u, v, o) => { const x = -420 + u * (W + 840), z = v * (D + 420); const dx = Math.max(0, -x - 26, x - W - 26), dz = Math.max(0, z - D - 26), d = Math.hypot(dx, dz), h = clamp(d / 190, 0, 1) ** 1.5; o.set(x, -0.06 + h * (18 + 9 * Math.sin(x * 0.021) + 7 * Math.cos(z * 0.027 + x * 0.011)), z); }, undefined, false);
-    far.deleteAttribute('color'); const f = new THREE.Mesh(far, this.grassMat); f.receiveShadow = true; this.land.add(f);
-    // lake and the far shore
-    const lake = new THREE.Mesh(new THREE.PlaneGeometry(W + 840, 150).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#5aa9c6', roughness: 0.16, metalness: 0.15 })); lake.position.set(W / 2, -0.55, -75); lake.receiveShadow = true; this.land.add(lake);
-    const shore = new Kit(); shore.box(W / 2, -1.2, -0.5, W + 840, 1.2, 1.6, '#d9c89c').box(W / 2, -1.2, -112.6, W + 840, 1.3, 2.4, '#d9c89c'); for (let i = 0; i < 90; i++) { const x = -60 + r() * (W + 120); shore.ball(x, -0.45, -1.4 - r() * 1.2, 0.35 + r() * 0.5, r() < 0.5 ? '#b9b2a2' : '#a59d8c', 0.6, 7); if (r() < 0.6) for (let j = 0; j < 4; j++) shore.rod([x + 1 + r(), -0.5, -1.8 - r()], [x + 1 + r(), 0.6 + r() * 0.5, -1.9 - r()], 0.03, '#7d9a4a', 4); } this.land.add(shore.build());
-    const hills = surface(60, 10, (u, v, o) => { const x = W + 420 - u * (W + 840); o.set(x, -1 + Math.sin(v * Math.PI * 0.5) * (22 + 13 * Math.sin(x * 0.017 + 1) + 8 * Math.sin(x * 0.043)), -112 - v * 116); }, (p) => new THREE.Color(p.y > 30 ? '#7f9a78' : '#7fa562'), false); hills.computeVertexNormals(); const hm = new THREE.Mesh(hills, solidMat); hm.receiveShadow = true; this.land.add(hm);
+    this.land.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !(m as unknown as THREE.InstancedMesh).isInstancedMesh) m.geometry.dispose(); }); this.land.clear(); this.sail = [];
+    const L = LAND[this.g.land], W = L.w * TILE, D = L.d * TILE, r = rng(77), y = yearOf(this.g), earth = groundMat();
+    const rise = (x: number, z: number) => { const dx = Math.max(0, -x - 26, x - W - 26), dz = Math.max(0, z - D - 26); return clamp(Math.hypot(dx, dz) / 190, 0, 1) ** 1.5 * (18 + 9 * Math.sin(x * 0.021) + 7 * Math.cos(z * 0.027 + x * 0.011)); };
+    const lay = (g: THREE.BufferGeometry) => { g.deleteAttribute('color'); const m = new THREE.Mesh(g, earth); m.receiveShadow = true; this.land.add(m); };
+    lay(surface(70, 44, (u, v, o) => { const x = -420 + u * (W + 840), z = v * (D + 420); o.set(x, rise(x, z), z); }, undefined, false));
+    // the beach runs down into the lake
+    lay(surface(170, 12, (u, v, o) => { const x = -420 + u * (W + 840), z = -14 + v * 14, t = clamp((-z + Math.sin(x * 0.11) * 0.5 * v) / 9, 0, 1); o.set(x, (v >= 1 ? 0 : -1.7 * t * t * (3 - 2 * t)) + rise(x, 0) * (v >= 1 ? 1 : 1 - t), z); }, undefined, false));
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(W + 840, 150).rotateX(-Math.PI / 2), lakeMat()); water.position.set(W / 2, -0.55, -75); water.receiveShadow = true; this.land.add(water);
+    const bed = new THREE.Mesh(new THREE.PlaneGeometry(W + 840, 130).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#3f93a8', roughness: 1 })); bed.position.set(W / 2, -1.72, -76); this.land.add(bed);
+    lay(surface(70, 12, (u, v, o) => { const x = -420 + u * (W + 840); o.set(x, -1.6 + Math.sin((1 - v) * Math.PI * 0.5) * (22 + 13 * Math.sin(x * 0.017 + 1) + 8 * Math.sin(x * 0.043)), -112 - (1 - v) * 116); }, undefined, false));
+    const grow = (p: Plant, at: Seat[], shadow = true) => { if (at.length) this.land.add(plantMesh(p, at, shadow)); };
+    { const rocks: Seat[] = [], reeds: Seat[] = []; for (let i = 0; i < 70; i++) { const x = -60 + r() * (W + 120); rocks.push({ x, y: -0.62, z: -2.4 - r() * 2.6, s: 0.5 + r() * 1.1, a: r() * 6 }); if (r() < 0.75) for (let q = 0; q < 3; q++) reeds.push({ x: x + 1 + r() * 2.4, y: -0.75, z: -3 - r() * 1.6, s: 0.7 + r() * 0.5, a: r() * 6 }); } grow('rock', rocks, false); grow('reed', reeds, false); }
     // the town across the water grows with the century
     const town = new Kit(), n = 10 + Math.floor((y - 1893) / 3.2), roofs = ['#b9583e', '#a9523a', '#8c5a44', '#6f7f86'], walls = ['#efe2c8', '#e6cfa8', '#f3ecdd', '#d9b99a']; const q = rng(5);
     for (let i = 0; i < n; i++) { const x = W / 2 + (q() - 0.5) * (70 + n * 2.6), z = -122 - q() * 14, s = 3 + q() * 2.6, h = y > 1960 && q() < (y - 1950) / 190 ? 9 + q() * 13 : 3 + q() * 2.5, base = 1 + (-118 - z) * 0.32; if (h > 8) { town.box(x, base - 3, z, s, h + 3, s, q() < 0.5 ? '#e9ecec' : '#c9d3d6'); for (let k = 1; k < h / 1.6; k++) town.box(x, base + k * 1.6, z + 0.05, s + 0.1, 0.55, s, '#6f98aa'); } else town.box(x, base - 3, z, s, h + 3, s, walls[Math.floor(q() * 4)]).hip(x, base + h, z, s, 1.7, s, roofs[Math.floor(q() * 4)], '#8a4a34', 0.3); }
     town.box(W / 2 + 14, 0, -128, 4, 14, 4, '#f0e6cf').hip(W / 2 + 14, 14, -128, 4, 8, 4, '#5f8270', '#527363', 0.3); this.land.add(town.build(false));
-    // trees
-    const kinds = [(k: Kit) => k.tree(0, 0, 1.5, 'round', '#6c9c48'), (k: Kit) => k.tree(0, 0, 1.6, 'pine', '#4e7f52'), (k: Kit) => k.tree(0, 0, 1.7, 'poplar', '#7aa650')], spots: Array<Array<[number, number, number]>> = [[], [], []];
-    for (let i = 0; i < 620; i++) { const side = r(); let x: number, z: number; if (side < 0.3) { x = -8 - r() ** 1.4 * 130; z = 2 + r() * (D + 60); } else if (side < 0.6) { x = W + 8 + r() ** 1.4 * 130; z = 2 + r() * (D + 60); } else if (side < 0.82) { x = -60 + r() * (W + 120); z = D + 9 + r() ** 1.3 * 90; } else { x = -130 + r() * (W + 260); z = -124 - r() * 60; if (Math.abs(x - W / 2) < 60) continue; } if (z > 0 && (x > W ? x - W : -x) < 0 && z < D + 8) continue; const h = z < 0 ? 1 + Math.sin(clamp((-118 - z) / 110, 0, 1) * 1.57) * 22 : (() => { const dx = Math.max(0, -x - 26, x - W - 26), dz = Math.max(0, z - D - 26), d = clamp(Math.hypot(dx, dz) / 190, 0, 1) ** 1.5; return d * (18 + 9 * Math.sin(x * 0.021) + 7 * Math.cos(z * 0.027 + x * 0.011)); })(); spots[Math.floor(r() * 2.6)].push([x, h - 0.1, z]); }
-    const m4 = new THREE.Matrix4(), qt = new THREE.Quaternion(); kinds.forEach((mk, i) => { const k = new Kit(); mk(k); const src = k.build(), geo = (src.children[0] as THREE.Mesh).geometry, im = new THREE.InstancedMesh(geo, this.treeMat, spots[i].length); spots[i].forEach(([x, h, z], j) => { const s = 0.8 + r() * 0.7; m4.compose(new THREE.Vector3(x, h, z), qt.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r() * 6.3), new THREE.Vector3(s, s * (0.9 + r() * 0.3), s)); im.setMatrixAt(j, m4); im.setColorAt(j, new THREE.Color().setHSL(0.1, 0.05 * r(), 0.86 + r() * 0.14)); }); im.castShadow = true; im.receiveShadow = true; this.land.add(im); });
+    // woods and meadows around the grounds: full and shaded near by, plainer far away
+    const all: Plant[] = ['oak', 'broad', 'pine', 'poplar', 'oak', 'broad'], near = new Map<Plant, Seat[]>(), far = new Map<Plant, Seat[]>(), put = (m: Map<Plant, Seat[]>, p: Plant, s: Seat) => m.set(p, [...(m.get(p) ?? []), s]);
+    for (let i = 0; i < 660; i++) { const side = r(); let x: number, z: number; if (side < 0.3) { x = -8 - r() ** 1.4 * 130; z = 2 + r() * (D + 60); } else if (side < 0.6) { x = W + 8 + r() ** 1.4 * 130; z = 2 + r() * (D + 60); } else if (side < 0.84) { x = -60 + r() * (W + 120); z = D + 9 + r() ** 1.3 * 90; } else { x = -130 + r() * (W + 260); z = -126 - r() * 60; if (Math.abs(x - W / 2) < 60) continue; }
+      if (z > 0 && x > -6 && x < W + 6 && z < D + 8) continue; if (Math.abs(x - W / 2 - TILE / 2) < 6 && z > D) continue; const grove = Math.sin(x * 0.07) + Math.sin(z * 0.09 + x * 0.03), y0 = z < 0 ? -1.6 + Math.sin(clamp((-112 - z) / 116, 0, 1) * 1.57) * (22 + 13 * Math.sin(x * 0.017 + 1) + 8 * Math.sin(x * 0.043)) : rise(x, z), close = z > 0 && x > -40 && x < W + 40 && z < D + 34;
+      const p = grove > 0.9 ? 'pine' : all[Math.floor(r() * all.length)]; put(close ? near : far, p, { x, y: y0 - 0.1, z, s: 1 + r() * 0.85, a: r() * 6.3 });
+      if (close) { if (r() < 0.6) put(near, 'bush', { x: x + 2 + r() * 2, y: y0, z: z + r() * 3, s: 0.9 + r() * 0.8, a: r() * 6 }); for (let q = 0; q < 3; q++) put(near, 'tuft', { x: x + (r() - 0.5) * 9, y: y0, z: z + (r() - 0.5) * 9, s: 1 + r(), a: r() * 6 }); if (r() < 0.3) put(near, 'bloom', { x: x - 2 - r() * 2, y: y0, z: z + r() * 3, s: 1.1, a: r() * 6 }); } }
+    for (const [p, l] of near) grow(p, l); for (const [p, l] of far) grow(`${p}Far` as Plant, l, false);
     // boundary, gate and road
-    const e = new Kit(); const hedge = (x: number, z: number, w: number, d: number) => e.box(x, 0, z, w, 1, d, '#5c8a45').box(x, 0.95, z, w * 0.99, 0.12, d * 0.8, '#6d9c50'); hedge(-1.4, D / 2, 0.9, D + 2.8); hedge(W + 1.4, D / 2, 0.9, D + 2.8); hedge(W * 0.25 - 2.4, D + 1.4, W * 0.5 - 3.4, 0.9); hedge(W * 0.75 + 2.4, D + 1.4, W * 0.5 - 3.4, 0.9);
-    const st = this.style(1); for (const s of [-1, 1]) e.box(W / 2 + s * 3.6, 0, D + 1.4, 1.1, 3.3, 1.1, '#efe2c8').box(W / 2 + s * 3.6, 3.3, D + 1.4, 1.4, 0.3, 1.4, '#d8c9a8').ball(W / 2 + s * 3.6, 3.95, D + 1.4, 0.42, '#d8b24a'); e.box(W / 2, 3.9, D + 1.4, 7, 0.8, 0.24, st.accent).box(W / 2, 4.75, D + 1.4, 7.4, 0.14, 0.34, '#d8b24a'); e.box(W / 2, -0.05, D + 60, 6, 0.1, 118, '#d6c49a'); this.land.add(e.build());
+    const e = new Kit(), tops: Seat[] = []; const hedge = (x: number, z: number, w: number, d: number) => { e.as('leaf').box(x, 0, z, w, 1, d, '#4f8d3e').as(); const n = Math.floor(Math.max(w, d) / 1.7); for (let i = 0; i < n; i++) { const t = (i + 0.5) / n - 0.5; tops.push({ x: x + (w > d ? t * w : 0), y: 0.55, z: z + (d > w ? t * d : 0), s: 0.85 + r() * 0.25, a: r() * 6 }); } }; hedge(-1.4, D / 2, 0.9, D + 2.8); hedge(W + 1.4, D / 2, 0.9, D + 2.8); const X = W / 2 + TILE / 2; hedge((X - 4.4 - 1.8) / 2, D + 1.4, X - 4.4 + 1.8, 0.9); hedge((X + 4.4 + W + 1.8) / 2, D + 1.4, W + 1.8 - X - 4.4, 0.9);
+    const st = this.style(1); for (const s of [-1, 1]) e.as('stone').box(X + s * 3.6, 0, D + 1.4, 1.1, 3.3, 1.1, '#efe2c8').as().box(X + s * 3.6, 3.3, D + 1.4, 1.4, 0.3, 1.4, '#d8c9a8').ball(X + s * 3.6, 3.95, D + 1.4, 0.42, '#d8b24a'); e.box(X, 3.9, D + 1.4, 7, 0.8, 0.24, st.accent).box(X, 4.75, D + 1.4, 7.4, 0.14, 0.34, '#d8b24a'); for (const s of [-1, 1]) e.planter(X + s * 5.2, D + 2.6, 2, '#e6dac0').lantern(X + s * 3.6, 2.7, D + 2.1); this.land.add(e.build()); grow('bush', tops);
     for (let i = 0; i < 4; i++) { const k = new Kit(); k.raw(surface(10, 8, (u, v, o) => { const a = Math.PI + u * Math.PI; o.set(-Math.cos(a) * 0.9 * Math.sin(v * Math.PI) ** 0.5, 0.5 + Math.sin(a) * 0.7, (v - 0.5) * 5); }, () => new THREE.Color('#f4f0e4'), false)).box(0, 0.35, 0, 1.4, 0.1, 3.6, '#b98f62').rod([0, 0.3, 0.3], [0, 6, 0.3], 0.06, '#a9784d'); const sh = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(2.3, 0), new THREE.Vector2(0, 4.6)]); for (const f2 of [0, 1]) { const sg = new THREE.ShapeGeometry(sh); sg.rotateY(f2 ? Math.PI / 2 : Math.PI / 2); if (f2) { const ix = sg.index!; for (let j = 0; j < ix.count; j += 3) { const a = ix.getX(j); ix.setX(j, ix.getX(j + 1)); ix.setX(j + 1, a); } sg.computeVertexNormals(); } sg.translate(0, 1.1, 0.2); k.add(sg, ['#ffffff', st.accent, '#f0d9a0', '#ffffff'][i]); } const b = k.build(); b.position.set(-30 + i * 46, -0.6, -48 - i * 13); this.land.add(b); this.sail.push(b); }
-    // the grounds
-    if (this.ground) { this.ground.removeFromParent(); this.ground.geometry.dispose(); this.groundTex.dispose(); }
-    this.groundCv.width = L.w * 56; this.groundCv.height = L.d * 56; this.groundTex = new THREE.CanvasTexture(this.groundCv); this.groundTex.colorSpace = THREE.SRGBColorSpace; this.groundTex.anisotropy = 8;
-    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(W, D).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: this.groundTex, roughness: 1 })); this.ground.position.set(W / 2, 0.02, D / 2); this.ground.receiveShadow = true; this.scene.add(this.ground);
+    this.groundCv.width = L.w * GP; this.groundCv.height = (L.d + 20) * GP; this.groundTex?.dispose(); const t = (this.groundTex = new THREE.CanvasTexture(this.groundCv)); t.flipY = false; t.anisotropy = 4; soil.tMap.value = t; soil.uSize.value.set(W, D + 20 * TILE);
   }
+  /** Paths, roads and the shade of walls, as a map the ground is coloured by. */
   private paintGround(): void {
-    const L = LAND[this.g.land], P = 56, c = this.groundCv.getContext('2d')!, r = rng(3), W = L.w, D = L.d; c.fillStyle = '#8fb865'; c.fillRect(0, 0, W * P, D * P);
-    for (let i = 0; i < W * D * 5; i++) { c.fillStyle = r() < 0.5 ? 'rgba(120,160,80,.12)' : 'rgba(170,205,120,.13)'; c.beginPath(); c.ellipse(r() * W * P, r() * D * P, 10 + r() * 46, 6 + r() * 26, r() * 3, 0, 7); c.fill(); }
+    const L = LAND[this.g.land], P = GP, c = this.groundCv.getContext('2d')!, W = L.w, D = L.d; c.globalCompositeOperation = 'source-over'; c.fillStyle = '#000'; c.fillRect(0, 0, this.groundCv.width, this.groundCv.height); c.globalCompositeOperation = 'lighten';
     const grid = (this.pathGrid = new Uint8Array(W * D)); for (const b of this.g.buildings) { const s = sizeOf(b); for (let z = b.z; z < b.z + s.d; z++) for (let x = b.x; x < b.x + s.w; x++) if (z < D && x < W) grid[z * W + x] = 1; }
-    // gravel paths from the gate to every front door
-    const lines: Array<Array<[number, number]>> = [], gate: [number, number] = [(W / 2) * TILE, (D - 0.5) * TILE]; const order = [...this.g.buildings].filter((b) => BUILDINGS[b.b].group !== 'looks' || b.b === 'garden' || b.b === 'statue').sort((a, b) => b.z - a.z);
-    for (const b of order) { const s = sizeOf(b), doors: Array<[number, number, number]> = [[b.x + s.w / 2, b.z + s.d + 0.5, 0], [b.x + s.w + 0.5, b.z + s.d / 2, 1], [b.x - 0.5, b.z + s.d / 2, 1.2], [b.x + s.w / 2, b.z - 0.5, 1.4]]; const d = doors.filter(([x, z]) => x > 0 && z > 0 && x < W && z < D && grid[Math.floor(z) * W + Math.floor(x)] !== 1).sort((p, q) => p[2] - q[2])[0]; if (!d) continue; const way = this.route(gate[0], gate[1], d[0] * TILE, d[1] * TILE); let prev = gate; const line: Array<[number, number]> = [gate]; for (const [x, z] of way) { line.push([x, z]); const t = Math.floor(z / TILE) * W + Math.floor(x / TILE); if (grid[t] === 0) grid[t] = 2; prev = [x, z]; } void prev; const dx = clamp(d[0], b.x + 0.4, b.x + s.w - 0.4), dz = clamp(d[1], b.z + 0.2, b.z + s.d - 0.2); line.push([dx * TILE, dz * TILE]); lines.push(line); }
-    c.lineCap = 'round'; c.lineJoin = 'round'; for (const [w, col] of [[2.5, 'rgba(116,146,78,.9)'], [2.1, '#d9c79c'], [1.6, '#e3d3ac']] as const) { c.strokeStyle = col; c.lineWidth = (w / TILE) * P; for (const l of lines) { c.beginPath(); l.forEach(([x, z], i) => { const px = (x / TILE) * P, pz = (z / TILE) * P; if (i === 0) c.moveTo(px, pz); else if (i < l.length - 1) { const [nx, nz] = l[i + 1]; c.arcTo(px, pz, (nx / TILE) * P, (nz / TILE) * P, P * 0.3); } else c.lineTo(px, pz); }); c.stroke(); } }
-    for (const l of lines) for (const [x, z] of l) for (let i = 0; i < 6; i++) { c.fillStyle = r() < 0.5 ? 'rgba(180,155,105,.5)' : 'rgba(250,240,210,.6)'; c.fillRect((x / TILE) * P + (r() - 0.5) * 16, (z / TILE) * P + (r() - 0.5) * 16, 2, 2); }
-    this.groundTex.needsUpdate = true;
+    const kind = new Map<number, boolean>(); for (const t of this.g.roads) { kind.set(t & 4095, isPaved(t)); if (tx(t) < W && tz(t) < D) grid[tz(t) * W + tx(t)] = 2; }
+    // every road reaches for its neighbours, for the gate and for the doors beside it
+    const gx = Math.floor(W / 2), legs: Array<[number, number, number, number, boolean]> = [], add = (x: number, z: number, x1: number, z1: number, p: boolean) => legs.push([x * P, z * P, x1 * P, z1 * P, p]);
+    for (const [t, p] of kind) { const x = tx(t), z = tz(t), cx = x + 0.5, cz = z + 0.5; let n = 0; for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { if (x + dx < 0 || z + dz < 0) continue; const o = kind.get(tile(x + dx, z + dz)); if (o === undefined) continue; n++; add(cx, cz, cx + dx / 2, cz + dz / 2, p); } if (x === gx && z === D - 1) { add(cx, cz, cx, D, p); n++; } if (!n) add(cx, cz, cx + 0.001, cz, p); }
+    for (const b of this.g.buildings) { if (BUILDINGS[b.b].brush) continue; const s = sizeOf(b), d = around4(b).filter(([x, z]) => kind.has(tile(x, z))).map(([x, z]) => ({ x, z, v: (z === b.z + s.d ? 0 : 3) + Math.hypot(x + 0.5 - b.x - s.w / 2, z + 0.5 - b.z - s.d / 2) * 0.4 })).sort((p, q) => p.v - q.v)[0]; if (d) add(d.x + 0.5, d.z + 0.5, clamp(d.x + 0.5, b.x + 0.12, b.x + s.w - 0.12), clamp(d.z + 0.5, b.z + 0.12, b.z + s.d - 0.12), kind.get(tile(d.x, d.z))!); }
+    add(gx + 0.5, D, gx + 0.5, D + 21, true);
+    c.lineCap = 'round'; c.lineJoin = 'round'; const draw = (paved: boolean, w: number, col: string) => { c.strokeStyle = col; c.lineWidth = (w / TILE) * P; c.beginPath(); for (const [x, z, x1, z1, p] of legs) if (p === paved) { c.moveTo(x, z); c.lineTo(x1, z1); } c.stroke(); };
+    for (let i = 0; i < 6; i++) { const v = Math.round((255 * (i + 1)) / 6); draw(false, 3.7 - i * 0.36, `rgb(${v},0,0)`); draw(true, 5.3 - i * 0.3, `rgb(0,${v},0)`); }
+    for (const b of this.g.buildings) { const s = sizeOf(b), flat = BUILDINGS[b.b].brush; if (flat && b.b !== 'hedge' && b.b !== 'tree') continue; for (let i = 0; i < 5; i++) { const q = ((flat ? 0.2 : 1.7) - i * 0.42) * (P / TILE); c.fillStyle = `rgb(0,0,${(flat ? 20 : 34) * (i + 1)})`; c.beginPath(); c.roundRect(b.x * P - q, b.z * P - q, s.w * P + 2 * q, s.d * P + 2 * q, Math.max(1, P * 0.3 + q)); c.fill(); } }
+    this.groundTex!.needsUpdate = true; this.sow(grid, W, D);
+  }
+  /** Tufts, wild flowers and stones on the lawn nobody has built on. */
+  private sow(grid: Uint8Array, W: number, D: number): void {
+    for (const m of this.wild.children) (m as THREE.InstancedMesh).dispose(); this.wild.clear(); const l: Partial<Record<Plant, Seat[]>> = {}, put = (p: Plant, x: number, z: number, s: number, a: number) => (l[p] ??= []).push({ x: x * TILE, z: z * TILE, s, a });
+    for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) { const r = rng(x * 131 + z * 977 + 5), road = grid[z * W + x] === 2; if (grid[z * W + x] === 1) continue; const meadow = Math.sin(x * 0.7) + Math.sin(z * 0.9 + x * 0.35) > 0.5;
+      for (let i = 0; i < (road ? 2 : meadow ? 5 : 2); i++) { const u = r(), v = r(), a = r() * 6; if (road && (Math.abs(u - 0.5) < 0.38 || Math.abs(v - 0.5) < 0.38)) continue; put('tuft', x + u, z + v, 0.6 + r() * 0.6, a); }
+      if (!road && r() < (meadow ? 0.3 : 0.06)) put('bloom', x + 0.2 + r() * 0.6, z + 0.2 + r() * 0.6, 0.8 + r() * 0.5, r() * 6); if (!road && r() < 0.035) put('bush', x + 0.5, z + 0.5, 0.8 + r() * 0.4, r() * 6); if (!road && r() < 0.02) put('rock', x + r(), z + r(), 0.5 + r() * 0.5, r() * 6); }
+    for (const [p, at] of Object.entries(l)) this.wild.add(plantMesh(p as Plant, at!));
   }
   private season(): void {
-    const m = monthOf(this.g) + 0.5, warm = Math.cos(((m - 6.5) / 12) * Math.PI * 2) * 0.5 + 0.5, aut = Math.exp(-(((m - 10) / 1.5) ** 2)), g = new THREE.Color('#c3bc8a').lerp(new THREE.Color('#8fb865'), clamp(warm * 1.7, 0, 1)); this.grassMat.color.copy(g); (this.ground.material as THREE.MeshStandardMaterial).color.copy(new THREE.Color('#e9dfc4').lerp(GREEN, clamp(warm * 1.7, 0, 1)));
-    this.treeMat.color.set('#ffffff').lerp(new THREE.Color('#ffb060'), aut * 0.85).lerp(new THREE.Color('#d9c9b0'), (1 - warm) * 0.35); this.sun.color.set('#fff2dc').lerp(new THREE.Color('#ffd9a8'), 1 - warm); this.sun.intensity = lerp(2.5, 3.1, warm);
+    const m = monthOf(this.g) + 0.5, warm = Math.cos(((m - 6.5) / 12) * Math.PI * 2) * 0.5 + 0.5, aut = Math.exp(-(((m - 10) / 1.5) ** 2)), green = clamp(warm * 1.7, 0, 1); soil.uDry.value = (1 - green) * 0.5; soil.uTint.value.set('#ffffff').lerp(new THREE.Color('#f3e6cf'), 1 - green); blade.color.set('#ffffff').lerp(new THREE.Color('#e9d8a0'), 1 - green);
+    leaf.color.set('#ffffff').lerp(new THREE.Color('#ffa850'), aut * 0.8).lerp(new THREE.Color('#d9c9b0'), (1 - warm) * 0.3); this.sun.color.set('#fff4e2').lerp(new THREE.Color('#ffd9a8'), 1 - warm); this.sun.intensity = lerp(2.4, 2.75, warm);
   }
 
   // ---------- focus ----------
@@ -253,17 +358,49 @@ export class Campus {
   look(id: BuildingId): void { const p = [...this.placed.values()].find((x) => x.b.b === id); if (p) { this.goal.tgt.set(p.group.position.x, 0, p.group.position.z); this.goal.dist = 58; } }
   view(o: { x?: number; z?: number; dist?: number; yaw?: number; pitch?: number }, snap = false): void { if (o.x !== undefined) this.goal.tgt.x = o.x; if (o.z !== undefined) this.goal.tgt.z = o.z; Object.assign(this.goal, { dist: o.dist ?? this.goal.dist, yaw: o.yaw ?? this.goal.yaw, pitch: o.pitch ?? this.goal.pitch }); if (snap) { this.tgt.copy(this.goal.tgt); this.dist = this.goal.dist; this.yaw = this.goal.yaw; this.pitch = this.goal.pitch; } }
 
+  // ---------- visitors ----------
+  private hidden: THREE.Object3D[] = [];
+  /** People who came for the trials line up in front of the venue. Returns false when they cannot be shown. */
+  guests(list: Guest[] | null): boolean {
+    for (const q of this.people) { q.prop?.dispose(); disposePerson(q.rig); } this.people = []; this.busy = false; for (const p of this.hidden) p.visible = true; this.hidden = [];
+    if (!list) { if (this.back) { this.view(this.back); this.back = null; } return true; }
+    if (!list.length || !this.g) return false; const y = yearOf(this.g), home = [...this.placed.values()].find((p) => p.b.lv > 0 && BUILDINGS[p.b.b].sports?.includes(list[0].sport)); if (!home) return false;
+    const s = sizeOf(home.b), X = home.group.position.x, edge = home.group.position.z + (s.d / 2) * TILE, others = [...this.placed.values()].filter((p) => p !== home && BUILDINGS[p.b.b].group !== 'looks').map((p) => { const q = sizeOf(p.b); return { g: p.group, x: p.group.position.x, z: p.group.position.z, w: (q.w * TILE) / 2 + 1, d: (q.d * TILE) / 2 + 1 }; }), wide = (Math.min(7, list.length) * 2.7) / 2, inWay = (x: number, z: number, m = 0) => others.filter((o) => Math.abs(o.x - x) < o.w + m && Math.abs(o.z - z) < o.d);
+    // in front of the venue, or on it when a neighbour stands too close
+    const Z = [0, 2.8, 5].some((k) => inWay(X, edge + 2.4 + k, wide).length) ? edge - 5 : edge + 2.4, per = list.length > 7 ? Math.ceil(list.length / 2) : list.length, st = this.style(2); this.guestT = 0;
+    list.forEach((g, i) => { const row = Math.floor(i / per), n = Math.min(per, list.length - row * per), k = i % per; const rig = buildPerson(lookOf(g.seed, g.sex, this.g.nat, g.age, y, g.sport), wearFor(g, this.g.nat, y), 0); rig.root.visible = false; this.world.add(rig.root); const spot = spotsOf(home.b.b, home.b.lv, st).find((q) => q.sport === g.sport) ?? spotsOf(home.b.b, home.b.lv, st)[0], kind: Pose = !spot || ['swim', 'row', 'ride', 'cycle', 'climb', 'rings', 'handstand', 'leap'].includes(spot.pose) ? 'stretch' : spot.pose; this.people.push({ rig, x: X + (k - (n - 1) / 2) * 2.7, z: Z + row * 2.8, ry: 0.12 * (((i * 7) % 5) - 2), t: 0, born: 0.5 + i * 0.42, pose: kind, prop: null }); });
+    this.back = { x: this.goal.tgt.x, z: this.goal.tgt.z, dist: this.goal.dist, yaw: this.goal.yaw, pitch: this.goal.pitch };
+    // look from the side with the fewest buildings in the way, and lift out whatever still blocks the view
+    const dist = 9 + per * 1.9, block = (yaw: number) => { const hit = new Set<THREE.Object3D>(); for (let k = 0; k <= 12; k++) for (const side of [-wide, 0, wide]) { const u = k / 12, c = dist * 0.94 * u; for (const o of inWay(X + side * (1 - u * 0.6) + Math.sin(yaw) * c, Z + 3 + Math.cos(yaw) * c)) hit.add(o.g); } return [...hit]; };
+    const yaw = [0.16, -0.2, 0.5, -0.5, 0.8, -0.8].map((v) => ({ v, n: block(v).length })).sort((a, b) => a.n - b.n)[0].v; this.hidden = block(yaw); for (const o of this.hidden) o.visible = false;
+    // the second row stands in the gaps of the first, as seen from here
+    if (list.length > per) { const s = (1.35 + 2.8 * Math.sin(yaw)) / Math.cos(yaw) / 2; this.people.forEach((q, i) => { q.x += i < per ? -s : s; }); }
+    this.view({ x: X, z: Z + (list.length > per ? 1.4 : -0.8), dist, yaw, pitch: 0.24 }); return true;
+  }
+  /** Everybody shows what they can do. */
+  guestsGo(on: boolean): void { this.busy = on; }
+  guestTag(i: number): { x: number; y: number } | null { const q = this.people[i]; if (!q || !q.rig.root.visible) return null; const v = new THREE.Vector3(q.x, 3.1, q.z).project(this.cam), b = this.canvas.getBoundingClientRect(); return { x: b.left + ((v.x + 1) / 2) * b.width, y: b.top + ((1 - v.y) / 2) * b.height }; }
+  private guestFrame(dt: number): void {
+    this.guestT += dt; for (const q of this.people) { const a = this.guestT - q.born; if (a < 0) continue; const R = q.rig.root; R.visible = true; const u = Math.min(1, a / 0.45), v = u - 1, e = 1 + 2.6 * v * v * v + 1.6 * v * v; R.scale.setScalar(1.28 * Math.max(0.02, e)); R.position.set(q.x, 0.05 + Math.sin(Math.min(1, a / 0.35) * Math.PI) * 0.7, q.z); R.rotation.set(0, q.ry, 0); const t = this.guestT + q.born * 3; if (this.busy) pose(q.rig, q.pose, t, (t * 0.5) % 1, 1); else pose(q.rig, a < 1.5 ? 'wave' : 'idle', t); }
+  }
+
   // ---------- every frame ----------
   frame(dt: number, moving: boolean): void {
     const c = this.canvas, w = c.clientWidth, h = c.clientHeight; if (!w || !h || !this.g) return; const s = this.renderer.getSize(new THREE.Vector2()); if (tune(this.renderer) || s.x !== w || s.y !== h) { this.renderer.setSize(w, h, false); this.sun.castShadow = shadows(); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
     const k = this.keys, sp = this.dist * 0.75 * dt; let dx = 0, dz = 0; if (k.has('a') || k.has('arrowleft')) dx -= sp; if (k.has('d') || k.has('arrowright')) dx += sp; if (k.has('w') || k.has('arrowup')) dz -= sp; if (k.has('s') || k.has('arrowdown')) dz += sp; if (k.has('q')) this.goal.yaw -= dt * 1.4; if (k.has('e')) this.goal.yaw += dt * 1.4; if (dx || dz) { const S = Math.sin(this.goal.yaw), C = Math.cos(this.goal.yaw); this.pan(dx * C + dz * S, -dx * S + dz * C); }
+    // a building carried to the edge of the screen pulls the map along
+    const F = this.held; if (F && this.ghost && this.mode === 'ghost') { const b = c.getBoundingClientRect(), m = 70, ex = F.x < b.left + m ? -(1 - (F.x - b.left) / m) : F.x > b.right - m ? 1 - (b.right - F.x) / m : 0, ez = F.y < b.top + m ? -(1 - (F.y - b.top) / m) : F.y > b.bottom - m ? 1 - (b.bottom - F.y) / m : 0; if (ex || ez) { const v = this.dist * 0.7 * dt, S = Math.sin(this.goal.yaw), C = Math.cos(this.goal.yaw); this.pan((ex * C + ez * S) * v, (-ex * S + ez * C) * v); this.follow(F.x, F.y); } }
+    if (this.groundDirty) { this.groundDirty = false; this.paintGround(); }
     const f = 1 - Math.exp(-dt * 9); this.tgt.lerp(this.goal.tgt, f); this.yaw += (this.goal.yaw - this.yaw) * f; this.pitch += (this.goal.pitch - this.pitch) * f; this.dist += (this.goal.dist - this.dist) * f;
-    this.cam.position.set(this.tgt.x + Math.sin(this.yaw) * Math.cos(this.pitch) * this.dist, Math.sin(this.pitch) * this.dist + 1, this.tgt.z + Math.cos(this.yaw) * Math.cos(this.pitch) * this.dist); this.cam.lookAt(this.tgt.x, 1, this.tgt.z);
+    this.aim();
     const R = clamp(this.dist * 0.8, 24, 105); if (Math.abs(this.sun.shadow.camera.right - R) > R * 0.12) { Object.assign(this.sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 420 }); this.sun.shadow.camera.updateProjectionMatrix(); } const step = R / 200; this.sun.target.position.set(Math.round(this.tgt.x / step) * step, 0, Math.round(this.tgt.z / step) * step); this.sun.position.copy(this.sun.target.position).add(new THREE.Vector3(-95, 130, 88));
-    if (moving) this.t += dt; const t = this.t; this.sail.forEach((b, i) => { b.position.x += moving ? dt * (0.7 + i * 0.2) : 0; const W = LAND[this.g.land].w * TILE; if (b.position.x > W + 120) b.position.x = -110; b.rotation.set(0, Math.PI / 2, 0.05 * Math.sin(t * 0.9 + i)); });
+    tick(dt); if (moving) this.t += dt; const t = this.t; this.sail.forEach((b, i) => { b.position.x += moving ? dt * (0.7 + i * 0.2) : 0; const W = LAND[this.g.land].w * TILE; if (b.position.x > W + 120) b.position.x = -110; b.rotation.set(0, Math.PI / 2, 0.05 * Math.sin(t * 0.9 + i)); });
     for (const p of this.placed.values()) if (p.pop < 1) { p.pop = Math.min(1, p.pop + dt * 1.8); const q = p.pop - 1, e = 1 + 2.4 * q * q * q + 1.4 * q * q; p.group.scale.set(1, Math.max(0.05, e), 1); }
+    // from far away people need no shadows of their own
+    const close = this.dist < 85; for (const a of this.actors.values()) if (a.close !== close) { a.close = close; for (const r of [a.rig, a.mate]) r?.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = close; }); }
     const near = this.dist < 150; for (const a of this.actors.values()) this.act(a, dt, t, moving, near);
-    const S = this.sel; this.ring.visible = false; if (S?.kind === 'athlete') { const a = this.actors.get(S.id); if (a) { this.ring.visible = true; this.ring.position.set(a.x, a.y + 0.22, a.z); const q = 1.15 + 0.08 * Math.sin(performance.now() / 220); this.ring.scale.setScalar(q); } } else if (S) { const p = this.placed.get(S.id); if (p) { const z = sizeOf(p.b); this.ring.visible = true; this.ring.position.set(p.group.position.x, 0.12, p.group.position.z); this.ring.scale.set(z.w * TILE * 0.78, 1, z.d * TILE * 0.78); } }
+    const S = this.sel; this.ring.visible = false; if (S?.kind === 'athlete') { const a = this.actors.get(S.id); if (a) { this.ring.visible = true; this.ring.position.set(a.x, a.y + 0.22, a.z); const q = 1.15 + 0.08 * Math.sin(performance.now() / 220); this.ring.scale.setScalar(q); } } else if (S) { const p = this.g.buildings.find((q) => q.id === S.id); if (p) { const z = sizeOf(p); this.ring.visible = true; this.ring.position.set((p.x + z.w / 2) * TILE, 0.12, (p.z + z.d / 2) * TILE); this.ring.scale.set(z.w * TILE * 0.78, 1, z.d * TILE * 0.78); } }
+    if (this.people.length) this.guestFrame(dt);
     this.renderer.render(this.scene, this.cam);
   }
   private act(a: Actor & { kind?: Pose }, dt: number, t: number, moving: boolean, near: boolean): void {
@@ -288,6 +425,5 @@ export class Campus {
   /** Screen position above an athlete, for name tags. */
   tag(id: number): { x: number; y: number } | null { const a = this.actors.get(id); if (!a) return null; const v = new THREE.Vector3(a.x, a.y + 2.9, a.z).project(this.cam), b = this.canvas.getBoundingClientRect(); return v.z > 1 ? null : { x: ((v.x + 1) / 2) * b.width, y: ((1 - v.y) / 2) * b.height }; }
   stats() { return { calls: this.renderer.info.render.calls, tris: this.renderer.info.render.triangles, actors: this.actors.size }; }
-  dispose(): void { for (const f of this.off) f(); for (const a of this.actors.values()) this.dropActor(a); this.renderer.dispose(); }
+  dispose(): void { clearTimeout(this.holdTimer); this.guests(null); for (const f of this.off) f(); for (const a of this.actors.values()) this.dropActor(a); this.renderer.dispose(); }
 }
-void glassMat; void shade;

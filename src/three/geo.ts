@@ -72,8 +72,8 @@ export function paint(g: THREE.BufferGeometry, color: THREE.ColorRepresentation)
 export function merge(list: THREE.BufferGeometry[]): THREE.BufferGeometry {
   let n = 0;
   for (const g of list) n += g.attributes.position.count;
-  const out = new THREE.BufferGeometry();
-  for (const [name, size] of [['position', 3], ['normal', 3], ['color', 3], ['uv', 2]] as const) {
+  const out = new THREE.BufferGeometry(), kinds: Array<[string, number]> = [['position', 3], ['normal', 3], ['color', 3], ['uv', 2]]; if (list.some((g) => g.attributes.pat)) kinds.push(['pat', 1]);
+  for (const [name, size] of kinds) {
     const arr = new Float32Array(n * size);
     let o = 0;
     for (const g of list) {

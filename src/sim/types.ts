@@ -1,16 +1,15 @@
 import type { BuildingId, SportId } from '../data/sports';
-import type { Three } from '../data/training';
+import type { BlockId, Three } from '../data/training';
 import type { Gifts } from '../data/gifts';
 import type { Craft } from '../data/coaching';
-import type { TrialRun } from '../data/trials';
+import type { Job } from '../data/trials';
 import type { Contest } from './contest';
 
-export type Load = 0 | 1 | 2 | 3;
+export type Load = 1 | 2 | 3 | 4;
 export type Comp = 0 | 1 | 2;
 
 export interface LogLine { y: number; what: string; ev: string; place: number; mark?: string; /** competition level */ k?: MeetKind | 'games' }
 export type MeetKind = 'spring' | 'nat' | 'qual' | 'major' | 'tour';
-export type ProgId = 'grow' | 'race' | 'peak' | 'tech' | 'rest';
 /** Best result in one event: the mark in its own unit, as text, and the year. */
 export interface Best { r: number; mark: string; y: number }
 export interface Athlete {
@@ -19,27 +18,27 @@ export interface Athlete {
   skill: number; pot: number; form: number; fat: number; nerve: number; mor: number; inj: number;
   /** strength, fitness, technique now, and how far each can go; skill and pot are their mix for the event */
   ab: Three; cap: Three;
-  /** half-days a week in the gym, at the venue and on technique; the rest of the twelve are free */
-  plan: Three;
+  /** the monthly programme, how many months it has run, and whether the coach decides it */
+  block: BlockId; bt: number; led?: boolean;
   /** what they enjoy: gym, venue, technique, free time, competing */
   likes: number;
-  /** far from home: needs a bed */ far?: boolean; /** studies: was promised five free half-days */ study?: boolean;
+  /** far from home: needs a bed */ far?: boolean; /** studies: was promised that training never gets hard */ study?: boolean;
   load: Load; comp: Comp; lever: string;
   /** the sport's own gauge, 0..100 */
   g: number;
   trait: TraitId;
   /** how far off our estimate of the potential may be */
-  fog: number;
+  fog: number; /** half the width of that estimate, in rating points: the truth lies inside */ wide: number;
   medals: [number, number, number];
   games: number[];
   /** personal bests, by event */ bests: Record<string, Best>;
   /** best rating in the qualifying window, by event */ qs: Record<string, number>;
+  /** top three at the national championships: the Games it counts for, by event */ tix: Record<string, number>; /** a place at the Games, by event */ inq: Record<string, number>;
   /** best rating this season, by event */ sb: Record<string, { v: number; y: number }>;
   /** who trains them */ coach?: number;
   /** a second event: undefined lets the coach choose, null means none */ second?: string | null;
-  /** a standing plan that sets the week, the load and the competitions by itself */ prog?: ProgId;
   /** moments worth remembering */ story: Array<{ y: number; t: string }>;
-  /** twice a year: month and rating, for the progress chart */ hist: Array<[number, number]>;
+  /** the best of each month: month, rating, 1 if in competition, programme (index), difficulty */ ms: Array<[number, number, 0 | 1, number, number]>;
   /** the rivals met most often: wins and losses against each */ vs: Array<{ id: number; n: string; c: string; w: number; l: number }>;
   /** football: average age, how well they know each other, and the selection policy */ squad?: { age: number; chem: number; pol: 'keep' | 'blend' | 'renew' };
   log: LogLine[];
@@ -67,11 +66,11 @@ export const TRAITS: Record<TraitId, { name: string; does: string }> = {
 };
 /** Something a candidate insists on before joining. */
 export interface Ask { k: 'coach' | 'venue' | 'clinic' | 'canteen'; n: number }
-export interface Prospect { a: Athlete; fee: number; pitch: string; ask?: Ask; tested?: boolean; /** how they did at the trial, in rating points, and their place */ day?: number; rank?: number }
+export interface Prospect { a: Athlete; fee: number; pitch: string; ask?: Ask; tested?: boolean; /** how they did at the trial, in rating points, how blurred that is on paper, and their place in the event */ day?: number; blur?: number; rank?: number; /** strengths and character are in the report */ deep?: 0 | 1 | 2 }
 export interface Wanted { p: Prospect; until: number; told?: boolean }
 export interface Study { id: string; left: number; total: number }
 export type Role = 'scout' | 'medic' | 'manager';
-export interface Coach { id: number; seed: number; name: string; sex: 'M' | 'W'; q: number; wage: number; born: number; ex?: string; /** stars in speed, stamina, strength, technique and strategy */ sk: Craft; /** athletes they can look after, if not the usual number */ room?: number }
+export interface Coach { id: number; seed: number; name: string; sex: 'M' | 'W'; q: number; wage: number; born: number; ex?: string; /** stars in speed, stamina, strength, technique and strategy */ sk: Craft; /** athletes they can look after, if not the usual number */ room?: number; /** before hiring: the strengths we have seen */ seen?: number[]; /** before hiring: the month they stop waiting */ till?: number }
 export interface Rival { id: number; seed: number; name: string; nat: string; sex: 'M' | 'W'; born: number; peak: number; at: number; g: number; s: number; b: number; w?: number }
 export interface Building { id: number; b: BuildingId; x: number; z: number; r: 0 | 1; lv: number; /** months until finished */ wip: number; /** upgrades spent on room and on equipment */ big?: number; fine?: number; who?: { seed: number; name: string; year: number; born: number; sex: 'M' | 'W' } }
 export interface Podium { n: string; c: string; s: number; m?: string; me?: 1; b?: number }
@@ -90,16 +89,18 @@ export type Modal =
   | { k: 'cycle'; goal: Goal; year: number; sides?: Side[] }
   | { k: 'crisis' }
   | { k: 'news'; title: string; text: string; tone?: 'war' | 'good' }
-  | { k: 'scout'; list: Prospect[]; title: string; from?: string }
+  | { k: 'scout'; list: Prospect[]; title: string; from?: string; /** the trial day itself, still to be watched */ show?: { evs: string[]; date: string; who: string } }
+  | { k: 'talks'; ids: number[]; date: string }
+  | { k: 'year'; y: number; best?: { id: number; from: number; to: number }; flat?: number; net: number; people: number }
   | { k: 'card'; id: string; ath?: number; done?: string }
-  | { k: 'meet'; name: string; lines: MeetLine[]; money: number; host?: number }
+  | { k: 'meet'; name: string; lines: MeetLine[]; money: number; host?: number; /** what the first places were worth */ kind?: MeetKind; cup?: boolean }
   | { k: 'qualify'; lines: Array<{ id: number; ev?: string; ok: boolean; why: string }> }
   | { k: 'select' }
   | { k: 'retire'; ids: number[] }
   | { k: 'review'; y: number }
   | { k: 'method'; ids: string[] }
   | { k: 'end' };
-export interface MeetLine { id: number; ev: string; place: number; mark?: string; pb?: boolean; win: string; nat: string }
+export interface MeetLine { id: number; ev: string; place: number; mark?: string; pb?: boolean; win: string; nat: string; /** earned a start at the qualifier, or a place at the Games */ got?: 'tix' | 'in' }
 export interface Toast { id: number; t: number; text: string; tone: 'good' | 'bad' | 'info'; ath?: number; /** a bigger story, for the front page */ head?: string }
 /** What a backer asks for in return, counted per year except medals, which count at the next Games. */
 export interface Need { k: 'abroad' | 'medal' | 'young' | 'title' | 'host'; n: number }
@@ -113,14 +114,14 @@ export interface Winners { key: string; name: string; y: number; city: string; p
 export interface Game {
   v: number; seed: number; tick: number; nat: string;
   /** months since January 1893 */
-  t: number;
+  t: number; /** week of the month, 0 to 3 */ wk: number;
   money: number; trust: number; fame: number;
-  land: number; buildings: Building[]; athletes: Athlete[];
+  land: number; buildings: Building[]; /** tiles: x + z * 64, plus 4096 when paved */ roads: number[]; athletes: Athlete[];
   coaches: Coach[]; auto: Partial<Record<SportId, boolean>>;
   pool: Coach[];
   /** what the nation is naturally good at */ gifts: Gifts;
   /** research done */ methods: string[]; study: Study[]; /** ideas brought home from the Games: half price */ ideas: string[];
-  trial: TrialRun | null; trialLog: Record<string, number>; wanted: Wanted[];
+  /** dates in the diary: trials and interviews */ jobs: Job[]; trialLog: Record<string, number>; wanted: Wanted[];
   /** state of the random numbers, saved so that a reload never changes what happens next */ rs: number;
   /** 1 relaxed, 2 normal, 3 demanding */ hard: 1 | 2 | 3; /** first year of this game */ from: number;
   /** the season: who goes where, by meeting; standing orders by kind; which ones to attend in person; hosting the nationals */

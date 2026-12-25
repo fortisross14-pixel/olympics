@@ -1,23 +1,23 @@
-import type { SportId } from './sports';
-/** Ways to find athletes. The player decides when to hold them, and for which event. */
-export type TrialId = 'open' | 'sport' | 'school' | 'trip' | 'national' | 'gate';
-export interface TrialDef { id: TrialId; name: string; does: string; months: number; cost: number; n: number; /** share who live nearby */ near: number; /** extra talent */ lift: number; needs?: 'scouts' | 'dorm'; /** one event chosen by the player */ one?: boolean; young?: boolean }
-export const TRIALS: Record<TrialId, TrialDef> = {
-  open: { id: 'open', name: 'Local trials', does: 'One event. People from the neighbourhood, few need a bed.', months: 1, cost: 10, n: 5, near: 0.85, lift: -0.8, one: true },
-  national: { id: 'national', name: 'National trials', does: 'One event. More people and better ones, from all over the country.', months: 2, cost: 45, n: 7, near: 0.12, lift: 3, needs: 'dorm', one: true },
-  school: { id: 'school', name: 'School tour', does: 'All your sports, ages 14 to 16. Years of work, high ceilings, hard to judge.', months: 2, cost: 24, n: 5, near: 0.45, lift: 2.4, young: true },
-  trip: { id: 'trip', name: 'Scouting trip', does: 'Your scouts search one region. Few names, all worth a look.', months: 3, cost: 42, n: 3, near: 0, lift: 3.6, needs: 'scouts' },
-  sport: { id: 'sport', name: 'Coach’s choice', does: '', months: 0, cost: 0, n: 5, near: 0.4, lift: 1 },
-  gate: { id: 'gate', name: 'A knock at the gate', does: '', months: 0, cost: 0, n: 1, near: 0.4, lift: 3 },
+/** Finding people is a day's work: choose who to invite, for which events, how long it lasts, what you write down, and the date. */
+export type Reach = 'local' | 'school' | 'country' | 'scouts';
+export interface ReachDef { id: Reach; name: string; does: string; cost: number; /** share who live nearby */ near: number; /** extra talent */ lift: number; /** how many come, compared with the usual */ crowd: number; young?: boolean; needs?: 'scouts' | 'dorm' }
+export const REACH: Record<Reach, ReachDef> = {
+  local: { id: 'local', name: 'The neighbourhood', does: 'Cheap. Few need a bed.', cost: 6, near: 0.85, lift: -0.8, crowd: 1 },
+  school: { id: 'school', name: 'Schools', does: 'Ages 14 to 16. Years of work, high ceilings.', cost: 11, near: 0.45, lift: 1.8, crowd: 1, young: true },
+  country: { id: 'country', name: 'The whole country', does: 'More and better people. Most need a bed.', cost: 25, near: 0.12, lift: 2.8, crowd: 1.25, needs: 'dorm' },
+  scouts: { id: 'scouts', name: 'By invitation', does: 'Your scouts pick a few names. All worth a look.', cost: 30, near: 0, lift: 6, crowd: 0.55, needs: 'scouts' },
 };
-export const TRIAL_LIST = [TRIALS.open, TRIALS.national, TRIALS.school, TRIALS.trip];
-/** What a trial is looking for. */
-export interface Aim { sport?: SportId; region?: RegionId; ev?: string }
-export type RegionId = 'coast' | 'hills' | 'farms' | 'cities';
-export const REGIONS: Record<RegionId, { name: string; does: string; fams: string[] }> = {
-  coast: { name: 'The coast', does: 'Swimmers and rowers', fams: ['swim', 'row', 'tri'] },
-  hills: { name: 'The hills', does: 'Distance runners, cyclists, climbers', fams: ['distance', 'bike', 'climb', 'tri'] },
-  farms: { name: 'The farmland', does: 'Lifters, wrestlers, throwers, riders, marksmen', fams: ['lift', 'wrest', 'throw', 'horse', 'shoot', 'bow'] },
-  cities: { name: 'The cities', does: 'Sprinters, fencers, boxers, tennis players, gymnasts', fams: ['sprint', 'fence', 'box', 'tennis', 'gym', 'judo', 'track'] },
-};
-export interface TrialRun extends Aim { k: TrialId; from: number; due: number }
+export const REACHES = Object.values(REACH);
+export type Days = 0 | 1 | 2;
+export interface DayDef { name: string; people: number; events: number; cost: number; /** a longer look is a better look */ blur: number }
+export const DAYS: DayDef[] = [{ name: 'Half a day', people: 4, events: 2, cost: 1, blur: 1.15 }, { name: 'A full day', people: 7, events: 4, cost: 1.6, blur: 1 }, { name: 'Two days', people: 10, events: 6, cost: 2.4, blur: 0.78 }];
+/** What you write down decides how much you know about each person afterwards. */
+export interface ReportDef { name: string; does: string; cost: number; /** half the width of the guess about potential, in rating points */ wide: number; /** the same for today's level */ now: number }
+export const REPORTS: ReportDef[] = [{ name: 'A stopwatch', does: 'A rough idea', cost: 0, wide: 8, now: 3.6 }, { name: 'Coaches take notes', does: 'A fair idea, and their strengths', cost: 6, wide: 5, now: 2 }, { name: 'Full tests', does: 'A close look, and their character', cost: 15, wide: 2.6, now: 1 }];
+/** Interviews with coaches use the same three questions. */
+export const TALKS: ReportDef[] = [{ name: 'Read their letters', does: 'Shows 2 strengths', cost: 0, wide: 2, now: 0 }, { name: 'Interview them', does: 'Shows 4 strengths', cost: 5, wide: 4, now: 0 }, { name: 'Watch them teach', does: 'Shows everything', cost: 12, wide: 8, now: 0 }];
+export const TALK_PEOPLE = [2, 3, 5];
+/** Weeks of notice. News needs time to travel. */
+export const NOTICE = [{ w: 1, name: 'Next week', crowd: 0.7 }, { w: 2, name: 'In two weeks', crowd: 0.85 }, { w: 4, name: 'In a month', crowd: 1 }, { w: 8, name: 'In two months', crowd: 1.2 }];
+export interface Spec { k: 'trial' | 'coach'; who: Reach; evs: string[]; days: Days; rep: Days; /** weeks from now */ wait: number; /** coaches: the strength you look for, -1 for any */ craft?: number }
+export interface Job extends Spec { id: number; /** in weeks since January 1893 */ due: number; from: number }

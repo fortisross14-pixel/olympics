@@ -9,12 +9,14 @@ It can be installed as an app from its first screen and then opens without inter
 - **24 countries**, each with its own strengths and starting difficulty.
 - **12 events in 1896, 55 by 2024.** Women's events arrive mostly from the 1920s on.
 - **You shape the nation.** Every country has its own specialization; add your own talent points to track, field, swimming, combat and more before you start.
-- **You hold the trials.** Pick an event and see who turns up: experienced athletes are better today, teenagers have further to go. Better facilities draw better people, and those from far away need a bed.
-- **You plan each week:** gym, venue work, drills and free time, for three separate abilities.
-- **Research is not tied to the calendar.** Going early costs more and takes longer; waiting makes it cheap.
+- **You build the campus with a finger:** carry buildings into place, draw roads, plant trees, hedges, flowers and lamps.
+- **You book the trials.** Choose who is invited, which events, how long and how good the report is, then watch the day. You see ranges and stars, never exact marks. Coaches are found the same way.
+- **Training is a monthly programme** with a difficulty, and every athlete has a chart of their best mark month by month.
+- **Nationals are held sport by sport.** Only the top three go on to the Olympic qualifier.
+- **Research needs an office** and reaches at most twenty years from today. Going early costs more and takes longer; waiting makes it cheap.
 - **Every sport wins differently.** Athletics is about your best mark, tennis about the world ranking, others about peaking in the right year, reading a rival or picking the right weight.
 - **Coaches are specialists.** Each has eight strengths, from speed to tactics, and room for only a few athletes. Match them to what each event asks for, or let them run a whole sport.
-- **There is a season between Games:** national championships, invitationals, a major every year and qualifiers, with standing orders for who goes.
+- **There is a season between Games:** invitationals, a major every year, nationals and qualifiers, with standing orders for who goes.
 - **Rival countries** rise, fall and change what they back. Win too much in one sport and they come after you.
 - **Money with choices:** backers who expect something, long-term programmes, funding by sport, and one state loan in twenty years.
 - **Start in 1893, 1949, 1973 or 2001**, at three levels of difficulty.

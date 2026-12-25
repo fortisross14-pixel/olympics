@@ -10,7 +10,7 @@ import type { Game } from './types';
 const copy = (g: Game): Game => G.migrate(JSON.parse(JSON.stringify(g)));
 const play = (nat: string, until: number, seed = 5) => { const g = G.newGame(nat, seed); botPlay(g, { venues: ['combat', 'pool'] }, until); return g; };
 /** Stop with the Games open and at least one event of ours still to play. */
-const atGames = (nat = 'USA', y = 1908, seed = 5) => { const g = play(nat, y, seed); for (let i = 0; i < 12 && !g.modals.some((m) => m.k === 'select'); i++) { if (g.modals.length) answer(g, { venues: [] }); else G.month(g); } g.modals = g.modals.filter((m) => m.k === 'select'); expect(g.modals.length).toBe(1); g.modals = []; return g; };
+const atGames = (nat = 'USA', y = 1908, seed = 5) => { const g = play(nat, y, seed); for (let i = 0; i < 90 && !g.modals.some((m) => m.k === 'select'); i++) { if (g.modals.length) answer(g, { venues: [] }); else G.month(g); } g.modals = g.modals.filter((m) => m.k === 'select'); expect(g.modals.length).toBe(1); g.modals = []; return g; };
 
 test('a reload never changes what happens next', () => {
   const g = play('ITA', 1905), h = copy(g); expect(h).toEqual(JSON.parse(JSON.stringify(g)));
@@ -38,12 +38,40 @@ test('teams are checked against every rule', () => {
   // one ticket is always possible, and never on credit
   const one = ok.find((x) => !a.partner && !eventOf(x.ev).sport.startsWith('row'))!; expect(G.openGames(g, [{ ev: one.ev, ids: [one.ids[0]] }])).toBeNull(); expect(g.money).toBe(0);
 });
-test('qualification and personal bests belong to one event', () => {
+test('qualification takes two steps, event by event', () => {
   const g = play('USA', 1910), a = g.athletes.find((x) => x.sport === 'athletics')!, other = a.ev === '100m' ? 'longjump' : '100m';
-  g.next = 1928; g.t = gamesT(1928) - 6; a.qs = {}; a.bests = {}; a.sb = {};
-  G.addMark(g, a, a.ev, 99, 'test', false); expect(G.qualified(g, a, 1928)).toBe(true); expect(G.qualified(g, a, 1928, other)).toBe(false); expect(G.pbOf(a, other)).toBeUndefined();
-  // results from before the window do not count
-  a.qs = {}; g.t = gamesT(1928) - 30; G.addMark(g, a, a.ev, 99, 'test', false); expect(G.qualified(g, a, 1928)).toBe(false);
+  g.next = 1928; g.t = gamesT(1928) - 6; a.tix = {}; a.inq = {}; a.bests = {}; a.sb = {}; expect(G.stage(g, a)).toBe(0);
+  G.addMark(g, a, a.ev, 99, 'test', false); expect(G.pbOf(a, other)).toBeUndefined(); expect(G.qualified(g, a, 1928)).toBe(false); // a mark alone opens no door
+  a.tix[a.ev] = 1928; expect(G.stage(g, a)).toBe(1); a.inq[a.ev] = 1928; expect(G.stage(g, a)).toBe(2); expect(G.qualified(g, a, 1928, other)).toBe(false); expect(G.qualified(g, a, 1932)).toBe(false);
+});
+test('national championships and qualifiers are held sport by sport, and open the door', () => {
+  const g = play('USA', 1927, 8), y = 1928, l = G.seasonOf(g, y); expect(l.filter((m) => m.kind === 'nat').some((m) => m.grp === 'ath')).toBe(true); expect(new Set(l.map((m) => `${m.t}.${m.w}`)).size).toBe(l.length);
+  while (g.t < gamesT(1928) - 1) { answer(g, { venues: [] }); G.month(g); }
+  const seen = new Set<string>(); for (const a of g.athletes) for (const [ev, v] of Object.entries(a.inq)) if (v === 1928) { seen.add(ev); expect(a.tix[ev]).toBe(1928); }
+  expect(g.athletes.some((a) => Object.values(a.tix).includes(1928))).toBe(true); expect(seen.size).toBeGreaterThan(0);
+});
+test('only the events you announce bring people, and more money tells you more', () => {
+  const g = play('GBR', 1897); g.modals = []; g.money = 5000; const evs = G.trialEvents(g).filter((e) => e.sport === 'athletics').map((e) => e.id).slice(0, 2);
+  const cheap = G.recruits(g, evs, { who: 'local', days: 0, rep: 0, n: 12 }), dear = G.recruits(g, evs, { who: 'local', days: 2, rep: 2, n: 12 }), w = (l: typeof cheap) => l.reduce((n, p) => n + p.a.wide, 0);
+  expect(cheap.every((p) => evs.includes(p.a.ev))).toBe(true); expect(new Set(cheap.map((p) => p.a.ev)).size).toBe(2); expect(w(dear)).toBeLessThan(w(cheap) * 0.5);
+  for (const p of [...cheap, ...dear]) expect(Math.abs(p.a.fog)).toBeLessThanOrEqual(p.a.wide); // the truth is inside the range
+  g.jobs = []; const s: G.Spec = { k: 'trial', who: 'local', evs, days: 1, rep: 1, wait: 2 }, m = g.money, c = G.jobCost(g, s); expect(G.plan(g, s)).toBeNull(); expect(g.money).toBe(m - c); expect(G.jobCost(g, { ...s, evs: evs.slice(0, 1) })).toBeLessThan(c);
+  G.week(g); expect(g.modals.some((x) => x.k === 'scout' && x.show)).toBe(false); g.modals = []; G.week(g); expect(g.modals.some((x) => x.k === 'scout' && x.show)).toBe(true);
+});
+test('no two people on campus share a surname', () => {
+  const g = play('ARG', 1912), l = g.athletes.filter((a) => !a.team).map((a) => a.name.split(' ').slice(1).join(' ')); expect(new Set(l).size).toBe(l.length);
+});
+test('roads can be painted, wiped and drawn to a building', () => {
+  const g = G.newGame('USA', 4); g.modals = []; g.money = 5000; const [x, z, r] = G.autoSpot(g, 'pool')!; expect(G.build(g, 'pool', x, z, r)).toBeNull(); const b = g.buildings.at(-1)!; expect(G.linked(g, b)).toBe(false);
+  const m = g.money; expect(G.connect(g, b.id)).toBeNull(); expect(G.linked(g, b)).toBe(true); expect(g.money).toBeLessThan(m);
+  expect(G.paint(g, 0, 0, 0)).toBe(true); expect(G.paint(g, 0, 0, 0)).toBe(false); expect(G.paint(g, 1, 0, 0)).toBe(true); const before = g.money; expect(G.paint(g, 'wipe', 0, 0)).toBe(true); expect(g.money).toBe(before + 3);
+  expect(G.paint(g, 'tree', 1, 1)).toBe(true); expect(G.paint(g, 0, 1, 1)).toBe(false); expect(G.paint(g, 0, b.x, b.z)).toBe(false);
+  // more land keeps everything connected
+  expect(G.buyLand(g)).toBeNull(); expect(G.linked(g, g.buildings.find((q) => q.id === b.id)!)).toBe(true); expect(G.moveBuilding(g, b.id, 2, 3, 0)).toBeNull();
+});
+test('research needs an office and stays within twenty years', () => {
+  const g = G.newGame('USA', 4); g.modals = []; g.money = 5000; const m = G.projects(g)[0]; expect(G.projects(g).every((x) => Math.abs(x.from - 1893) <= 20)).toBe(true); expect(G.startStudy(g, m.id)).toMatch(/research office/);
+  G.build(g, 'study', ...G.autoSpot(g, 'study')!); for (const b of g.buildings) { b.lv = 1; b.wip = 0; } expect(G.startStudy(g, m.id)).toBeNull();
 });
 test('a rowing pair is one entry, one medal and one step to the target', () => {
   const g = atGames(); g.games = { y: g.next, name: '', city: '', host: '', entries: [], order: [], i: 0, phase: 'run', best: 1, res: { y: g.next, city: '', table: {}, ev: {}, mine: [{ ev: 'sculls', ids: [1, 2], n: 'A and B', place: 3 }] } };

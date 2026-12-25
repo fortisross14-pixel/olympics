@@ -221,22 +221,58 @@ const M: Record<BuildingId, Maker> = {
     return [{ x: 3, z: d / 2 - 0.8, ry: 2.8, pose: 'idle' }];
   },
   garden(k, _lv, _w, _d, s) {
-    k.box(0, 0, 0, 5.4, 0.12, 5.4, '#7fb35a').box(0, 0.02, 0, 1.2, 0.12, 5.4, '#e3d3ac').box(0, 0.02, 0, 5.4, 0.12, 1.2, '#e3d3ac').cyl(0, 0, 0, 1.1, 0.5, '#e6dcc6', 1, 20).cyl(0, 0.4, 0, 0.85, 0.14, '#5fb2cf', 0.85, 20).cyl(0, 0.4, 0, 0.1, 0.8, '#e6dcc6').ball(0, 1.25, 0, 0.18, '#e6dcc6');
-    const r = rng(s.seed + 5); for (const a of [-1, 1]) for (const b of [-1, 1]) { k.box(a * 1.75, 0.1, b * 2.45, 1.7, 0.45, 0.3, '#4c7f3f').box(a * 2.45, 0.1, b * 1.75, 0.3, 0.45, 1.7, '#4c7f3f'); for (let i = 0; i < 9; i++) k.ball(a * (0.95 + r() * 1.15), 0.24, b * (0.95 + r() * 1.15), 0.14 + r() * 0.06, ['#e0508a', '#f0c23c', '#f4f0f4', '#d8452f', '#8a5fc0'][Math.floor(r() * 5)], 0.8, 7); }
+    k.as('grass').box(0, 0, 0, 5.6, 0.12, 5.6, '#86bd58').as('cobble').box(0, 0.02, 0, 1.3, 0.12, 5.6, '#d9c9a4').box(0, 0.02, 0, 5.6, 0.12, 1.3, '#d9c9a4').cyl(0, 0, 0, 1.75, 0.15, '#d9c9a4', 1.75, 28).as('none').cyl(0, 0.1, 0, 1.1, 0.5, '#efe6d2', 1, 24).cyl(0, 0.5, 0, 0.85, 0.12, '#62c3dc', 0.85, 24).cyl(0, 0.5, 0, 0.12, 0.8, '#efe6d2').cyl(0, 1.2, 0, 0.14, 0.14, '#efe6d2', 0.42, 16).ball(0, 1.5, 0, 0.16, '#d8b24a').as();
+    const r = rng(s.seed + 5); for (const a of [-1, 1]) for (const b of [-1, 1]) { k.as('leaf').box(a * 1.75, 0.1, b * 2.6, 1.9, 0.5, 0.34, '#4f8d3e').box(a * 2.6, 0.1, b * 1.75, 0.34, 0.5, 1.9, '#4f8d3e').as(); for (let i = 0; i < 4; i++) k.plant('bloom', a * (1.15 + (i % 2) * 0.75 + r() * 0.2), 0.1, b * (1.15 + Math.floor(i / 2) * 0.75 + r() * 0.2), 0.95, i); k.plant('bush', a * 2.6, 0.35, b * 2.6, 0.6, a); }
     return [];
   },
-  statue(k) { k.box(0, 0, 0, 5, 0.1, 5, '#d8cdb6').cyl(0, 0.1, 0, 1.9, 0.2, '#c9bda2', 1.8, 28).box(0, 0.3, 0, 1.7, 0.25, 1.7, '#e6dcc6').box(0, 0.55, 0, 1.35, 1.5, 1.35, '#f1e9d8').box(0, 2.05, 0, 1.6, 0.18, 1.6, '#e6dcc6').box(0, 0.9, 0.69, 0.9, 0.5, 0.04, '#b98a3a'); return []; },
+  study(k, lv, w, d, s) {
+    hall(k, Math.max(1, lv), -1.2, -0.6, w - 4, d - 2.6, { accent: s.accent, floors: lv > 3 ? 2 : 1, h: 3.2 });
+    // the instruments are kept outside: a rain gauge, a board full of numbers and a bench to argue on
+    k.box(4.4, 0, 1.2, 0.12, 2.2, 0.12, '#6a4a30').box(4.4, 1.1, 1.26, 1.9, 1.2, 0.08, '#2f4a42').box(4.1, 1.7, 1.32, 0.9, 0.06, 0.03, '#e9efe9').box(4.3, 1.5, 1.32, 1.2, 0.06, 0.03, '#e9efe9').box(4, 1.3, 1.32, 0.7, 0.06, 0.03, '#e9efe9').cyl(4.6, 0, -1.2, 0.09, 1.5, '#cfd4d4').cyl(4.6, 1.5, -1.2, 0.34, 0.4, '#b9c4c6', 0.42, 14);
+    if (lv >= 3) k.add(new THREE.SphereGeometry(0.9, 16, 8, 0, Math.PI * 2, 0, 1).rotateX(2.4).translate(3.6, 3.9, -1), '#eef1ee').rod([3.6, 0, -1], [3.6, 3.6, -1], 0.08, '#b9c4c6');
+    return [];
+  },
+  tree(k) { k.tree(0, 0, 1.7, 'round', '#6c9c48'); return []; },
+  hedge(k) { k.as('leaf').box(0, 0, 0, 5.6, 1.1, 1.1, '#4f8d3e').box(0, 1.06, 0, 5.5, 0.14, 0.95, '#6fae4c').as(); return []; },
+  flowers(k, _lv, _w, _d, s) {
+    k.as('stone').cyl(0, 0, 0, 2.6, 0.3, '#d8cbb0', 2.5, 28).as('speck').cyl(0, 0.1, 0, 2.25, 0.24, '#7a5b3e', 2.25, 28).as(); const r = rng(s.seed + 11);
+    k.plant('bush', 0, 0.3, 0, 1.05).plant('bloom', 0, 0.95, 0, 1); for (let ring = 1; ring < 3; ring++) for (let i = 0; i < ring * 5; i++) { const a = (i / (ring * 5)) * 6.283 + ring; k.plant('bloom', Math.cos(a) * ring * 0.86, 0.26, Math.sin(a) * ring * 0.86, 0.95 + r() * 0.2, a * 3); }
+    return [];
+  },
+  bench(k) {
+    k.as('cobble').box(0, 0, 0.1, 4.8, 0.06, 2.4, '#d2c5a6').as('none'); for (const x of [-1.1, 1.1]) k.box(x, 0, 0, 0.12, 0.6, 0.12, '#2f4a42').box(x, 0, -0.5, 0.12, 1.3, 0.12, '#2f4a42').box(x, 0.54, -0.2, 0.12, 0.08, 0.86, '#2f4a42').box(x, 0.86, -0.12, 0.14, 0.07, 0.7, '#b98a55'); k.as('plank'); for (let i = 0; i < 3; i++) k.box(0, 0.6, -0.32 + i * 0.25, 2.8, 0.08, 0.2, '#c08d56'); for (let i = 0; i < 2; i++) k.box(0, 0.88 + i * 0.26, -0.46, 2.8, 0.18, 0.07, '#c08d56'); k.as();
+    k.planter(2.05, -0.1, 0.9, '#c98a62').plant('broad', -2.6, 0, -0.9, 0.62); return [];
+  },
+  lamp(k) { k.as('none').cyl(0, 0, 0, 0.36, 0.24, '#24362f', 0.3, 12).cyl(0, 0.24, 0, 0.22, 0.6, '#24362f', 0.1, 12).rod([0, 0.6, 0], [0, 4.3, 0], 0.075, '#24362f').rod([-0.66, 3.9, 0], [0.66, 3.9, 0], 0.05, '#24362f'); for (const [x, y] of [[-0.66, 3.98], [0.66, 3.98], [0, 4.35]]) k.cyl(x, y, 0, 0.12, 0.08, '#24362f', 0.17, 10).cyl(x, y + 0.08, 0, 0.17, 0.42, '#fff0bd', 0.24, 10).cyl(x, y + 0.5, 0, 0.3, 0.2, '#24362f', 0.04, 10); for (const e of [-1, 1]) k.ball(e * 0.5, 3.1, 0, 0.3, '#5fa748', 0.8, 9).ball(e * 0.5, 3.02, 0.16, 0.13, '#ff6f9a').ball(e * 0.62, 3.1, -0.12, 0.12, '#ffd23d'); k.as(); return []; },
+  flags(k, _lv, _w, _d, s) { for (const x of [-1.7, 0, 1.7]) k.cyl(x, 0, 0, 0.26, 0.2, '#d8cdb6', 0.2, 12).flag(x, 0, x ? 5.2 : 6.4, x ? s.trim : s.accent, x ? s.accent : s.trim); return []; },
+  fountain(k) {
+    k.as('cobble').cyl(0, 0, 0, 5.6, 0.1, '#dccfb0', 5.6, 48).as('stone').cyl(0, 0.05, 0, 3.75, 0.75, '#efe5d0', 3.65, 44).as('none').cyl(0, 0.78, 0, 3.85, 0.12, '#fbf5e6', 3.85, 44).cyl(0, 0.5, 0, 3.35, 0.42, '#54bcd6', 3.35, 44).cyl(0, 0.3, 0, 0.6, 1.9, '#efe5d0', 0.36, 16).cyl(0, 2, 0, 0.5, 0.35, '#f6eedb', 1.65, 32).cyl(0, 2.24, 0, 1.46, 0.14, '#7fd4e6', 1.46, 32).cyl(0, 2.2, 0, 0.24, 1, '#efe5d0', 0.14, 12).cyl(0, 3.1, 0, 0.2, 0.18, '#f6eedb', 0.7, 24).ball(0, 3.5, 0, 0.3, '#d8b24a');
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283, p = [0, 0.35, 0.7, 1].map((t) => new THREE.Vector3(Math.cos(a) * (1.4 + t * 1.2), 2.4 + Math.sin(t * 2.3) * 0.55 - t * 1.6, Math.sin(a) * (1.4 + t * 1.2))); for (let j = 0; j < 3; j++) k.rod(p[j].toArray(), p[j + 1].toArray(), 0.05, '#e6f8fc', 5); k.ball(p[3].x, 0.95, p[3].z, 0.2, '#ffffff', 0.4, 8); }
+    k.as(); for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + (i * Math.PI) / 2; k.cyl(Math.cos(a) * 4.8, 0.1, Math.sin(a) * 4.8, 0.45, 0.5, '#c98a62', 0.6, 14).plant('bloom', Math.cos(a) * 4.8, 0.55, Math.sin(a) * 4.8, 1.2, i); }
+    return [{ x: 4.5, z: 2, ry: 4, pose: 'idle' }];
+  },
+  pond(k, _lv, _w, _d, s) {
+    const r = rng(s.seed + 3); k.as('speck').add(new THREE.CylinderGeometry(5, 5.2, 0.1, 44).scale(1, 1, 0.8).translate(0, 0.03, 0), '#e0cd9c').as('none').add(new THREE.CylinderGeometry(4.45, 4.45, 0.1, 44).scale(1, 1, 0.78).translate(0, 0.06, 0), '#7fdcda').add(new THREE.CylinderGeometry(3.9, 3.9, 0.1, 44).scale(1, 1, 0.76).translate(0, 0.075, 0), '#46b4cc').add(new THREE.CylinderGeometry(2.8, 2.8, 0.1, 36).scale(1, 1, 0.72).translate(0.2, 0.09, 0), '#2f97b8').as();
+    for (let i = 0; i < 18; i++) { const a = r() * 6.283; k.plant('rock', Math.cos(a) * 4.85, 0, Math.sin(a) * 3.85, 0.35 + r() * 0.5, a); } for (const [x, z] of [[-3.7, 1.9], [-4.1, 0.9], [3.6, -2]]) k.plant('reed', x, 0, z, 0.75, x); k.plant('bush', 4.3, 0, 2.4, 0.9).plant('bloom', -4.6, 0, -2.2, 1.2).plant('bloom', 3.4, 0, 3.2, 1.1);
+    k.as('none'); for (let i = 0; i < 9; i++) { const x = 0.3 + r() * 2.7, z = -2 + r() * 1.7; k.cyl(x, 0.13, z, 0.36, 0.05, '#5fa94c', 0.36, 10); if (i % 3 === 0) k.ball(x, 0.24, z, 0.14, '#ff9ac0', 0.7, 7); }
+    for (const [x, z, a] of [[-0.6, 0.4, 0.4], [0.6, 1.1, 1.2]]) { const q = new Kit(); q.as('none').ball(0, 0.2, 0, 0.34, '#ffffff', 0.7, 10).ball(-0.26, 0.32, 0, 0.16, '#f1eee4', 0.8, 8).rod([0.24, 0.25, 0], [0.36, 0.66, 0], 0.07, '#ffffff').ball(0.38, 0.7, 0, 0.13, '#ffffff', 1, 8).box(0.54, 0.64, 0, 0.18, 0.06, 0.09, '#f09a2e'); for (const g of q.solid) { g.rotateY(a); g.translate(x, 0.1, z); } k.solid.push(...q.solid); }
+    k.as(); return [];
+  },
+  statue(k) { k.as('cobble').box(0, 0, 0, 5.2, 0.1, 5.2, '#dccfb0').as('stone').cyl(0, 0.1, 0, 1.9, 0.2, '#d8cbb0', 1.8, 28).box(0, 0.3, 0, 1.7, 0.25, 1.7, '#efe5d0').box(0, 0.55, 0, 1.35, 1.5, 1.35, '#f6eedb').as('none').box(0, 2.05, 0, 1.6, 0.18, 1.6, '#efe5d0').box(0, 0.9, 0.69, 0.9, 0.5, 0.04, '#b98a3a').as(); for (const a of [-1, 1]) for (const b of [-1, 1]) k.planter(a * 1.95, b * 1.95, 0.95, '#efe5d0', 0.1, 0.95, 0.4); return []; },
 };
 
+/** Buildings that stand on their own forecourt. */
+const COURT: BuildingId[] = ['dorm', 'hq', 'canteen', 'clinic', 'lab', 'scouts', 'press', 'museum', 'study', 'gym', 'combat', 'gymhall', 'boathouse'];
 export interface Built { group: THREE.Group; spots: Spot[] }
 export function makeBuilding(id: BuildingId, lv: number, wip: number, st: Style): Built {
   const d = BUILDINGS[id], W = d.w * TILE, D = d.d * TILE, k = new Kit();
   let spots: Spot[] = [];
-  if (lv > 0) spots = M[id](k, Math.min(5, lv), W, D, st);
+  if (lv > 0) { if (COURT.includes(id)) k.as(lv === 1 ? 'speck' : lv === 4 ? 'cobble' : 'pave').box(0, 0, 0, W - 0.9, 0.06, D - 0.9, ['', '#dcc79a', '#ddd0b4', '#cfccc0', '#c9c9c3', '#dedbd1'][Math.min(5, lv)]).as(); spots = M[id](k, Math.min(5, lv), W, D, st); }
   if (wip > 0) scaffold(k, W, D, lv === 0, st);
   const group = k.build();
   return { group, spots };
 }
+export function makeKit(id: BuildingId, st: Style): Kit { const d = BUILDINGS[id], k = new Kit(); M[id](k, 1, d.w * TILE, d.d * TILE, st); return k; }
 export const spotsOf = (id: BuildingId, lv: number, st: Style): Spot[] => { const d = BUILDINGS[id]; return M[id](new Kit(), Math.max(1, lv), d.w * TILE, d.d * TILE, st); };
 function scaffold(k: Kit, w: number, d: number, fresh: boolean, s: Style): void {
   if (fresh) {

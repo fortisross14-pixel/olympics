@@ -1,6 +1,7 @@
 import { BUILDINGS } from '../data/buildings';
 import { COUNTRIES } from '../data/countries';
 import { EVENTS, SPORTS } from '../data/sports';
+import { BLOCKS } from '../data/training';
 import { VERSION, migrate } from './game';
 import type { Game } from './types';
 
@@ -11,14 +12,14 @@ const EV = new Set(EVENTS.map((e) => e.id)), list = Array.isArray, obj = (x: unk
 /** What is wrong with this game, or null. Checked after it has been brought up to date. */
 export function faults(g: Game): string | null {
   if (!COUNTRIES.some((c) => c.code === g.nat && c.play)) return 'country';
-  for (const k of ['seed', 'tick', 't', 'money', 'trust', 'fame', 'land', 'next', 'rs', 'hard', 'from', 'admin', 'read'] as const) if (!num(g[k])) return k;
-  for (const k of ['buildings', 'athletes', 'coaches', 'pool', 'methods', 'study', 'ideas', 'wanted', 'monthly', 'history', 'legends', 'modals', 'toasts', 'seen', 'book', 'tips', 'deals', 'offers', 'circuit', 'years', 'recent'] as const) if (!list(g[k])) return k;
+  for (const k of ['seed', 'tick', 't', 'money', 'trust', 'fame', 'land', 'next', 'rs', 'hard', 'from', 'admin', 'read', 'wk'] as const) if (!num(g[k])) return k;
+  for (const k of ['buildings', 'athletes', 'coaches', 'pool', 'methods', 'study', 'ideas', 'wanted', 'monthly', 'history', 'legends', 'modals', 'toasts', 'seen', 'book', 'tips', 'deals', 'offers', 'circuit', 'years', 'recent', 'roads', 'jobs'] as const) if (!list(g[k])) return k;
   for (const k of ['gifts', 'auto', 'rivals', 'records', 'ours', 'trialLog', 'plans', 'habit', 'watch', 'clubs', 'progs', 'fund', 'staff', 'duty', 'nations', 'chase'] as const) if (!obj(g[k])) return k;
   for (const b of g.buildings) if (!BUILDINGS[b.b] || ![b.id, b.x, b.z, b.lv, b.wip].every(num)) return 'building';
   const ids = new Set<number>();
   for (const a of g.athletes) {
     if (!SPORTS[a.sport] || !EV.has(a.ev) || typeof a.name !== 'string' || ids.has(a.id)) return 'athlete'; ids.add(a.id);
-    if (![a.id, a.seed, a.born, a.skill, a.pot, a.form, a.fat, a.nerve, a.mor, a.inj, a.g, a.fog, ...a.ab, ...a.cap, ...a.plan].every(num) || !list(a.log) || !list(a.medals) || !obj(a.bests) || !obj(a.qs) || !obj(a.sb)) return 'athlete';
+    if (![a.id, a.seed, a.born, a.skill, a.pot, a.form, a.fat, a.nerve, a.mor, a.inj, a.g, a.fog, a.wide, a.bt, a.load, ...a.ab, ...a.cap].every(num) || !list(a.log) || !list(a.medals) || !obj(a.bests) || !obj(a.qs) || !obj(a.sb) || !obj(a.tix) || !obj(a.inq) || !list(a.ms) || !BLOCKS.some((b) => b.id === a.block)) return 'athlete';
   }
   for (const c of [...g.coaches, ...g.pool]) if (!num(c.id) || !num(c.q) || !list(c.sk) || c.sk.length !== 8) return 'coach';
   if (g.games && (!list(g.games.order) || !list(g.games.entries) || !obj(g.games.res))) return 'games';

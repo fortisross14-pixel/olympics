@@ -7,8 +7,9 @@ import { SPORTS } from './data/sports';
 import * as G from './sim/game';
 import type { Game, Toast } from './sim/types';
 import { MONTHS, monthOf, yearOf } from './sim/world';
-import { S, act, begin, bump, monthPart, readSave, running, saveClosing, saveNow, setSpeed, skipAhead, tick, ui, useStore, type Panel } from './store';
+import { S, act, begin, bump, monthPart, readSave, running, saveClosing, saveNow, setSpeed, skipAhead, tick, ui, useStore, type Brush, type Panel } from './store';
 import { Campus, type GhostInfo } from './three/campus';
+import { live } from './three/live';
 import { measure, quality, setQuality, type Quality } from './three/quality';
 import { todo } from './sim/story';
 import { VOLUMES, ambience, isMuted, setMuted, setVolume, sfx, volume } from './audio';
@@ -25,26 +26,29 @@ export function App() {
     let c: Campus; try { c = new Campus(cv.current!, {
       pick: (k, id) => { if (S.ui.screen !== 'play') return; if (k === 'none') return ui({ panel: null }); if (k === 'athlete' && id < 0) id = S.g!.athletes.find((a) => a.team)?.id ?? 0; sfx.click(); ui({ panel: { k, id } as Panel }); },
       ghost: (i: GhostInfo | null) => { const p = S.ui.placing; if (p && i) { Object.assign(p, i); bump(); } },
-      place: (x, z, r) => { const p = S.ui.placing; if (!p) return; const e = act((q) => (p.move ? G.moveBuilding(q, p.move, x, z, r) : G.build(q, p.b, x, z, r))); if (e) { sfx.bad(); return ui({ placing: { ...p, why: e, ok: false } }); } sfx.build(); ui({ placing: BUILDINGS[p.b].group === 'looks' && !p.move && !G.whyNot(S.g!, p.b) ? { ...p } : null }); },
-      cancel: () => ui({ placing: null }), hover: setHover,
+      lift: (id) => { const b = S.g?.buildings.find((q) => q.id === id); if (!b || S.ui.screen !== 'play' || S.ui.panel || S.g!.modals.length || BUILDINGS[b.b].brush || b.wip > 0) return false; sfx.click(); ui({ placing: { b: b.b, move: id, ok: true, why: null, helps: [] }, panel: null }); return true; },
+      paint: (l) => { const w = S.ui.brush; if (w === null) return; const n = act((q) => l.filter(([x, z]) => G.paint(q, w, x, z)).length); if (n) sfx.click(); },
+      place: (x, z, r) => { const p = S.ui.placing; if (!p) return; const e = act((q) => (p.move ? G.moveBuilding(q, p.move, x, z, r) : G.build(q, p.b, x, z, r))); if (e) { sfx.bad(); return ui({ placing: { ...p, why: e, ok: false } }); } sfx.build(); ui({ placing: null }); },
+      cancel: () => ui({ placing: null, brush: null }), hover: setHover,
     }); } catch (e) { console.warn('No 3D here:', e); setFlat(true); }
-    campus = c! ?? null; if (import.meta.env.DEV) Object.assign(window, { campus, S, begin }); let raf = 0, t0 = performance.now(), drift = 0;
-    const loop = (t: number) => { const real = (t - t0) / 1000, dt = Math.min(0.05, real), c = campus; t0 = t; tick(dt); ambience(dt, S.ui.screen === 'play' && !!S.g && !S.g.games && !S.g.modals.length && S.ui.speed < 3); if (c && S.g && !S.g.games) { measure(real); if (S.ui.screen === 'start') { drift += dt; c.view({ yaw: 0.35 + Math.sin(drift * 0.05) * 0.3, x: 22, z: 34, dist: 118, pitch: 0.55 }); } c.frame(dt, S.ui.screen === 'start' || running() || !S.ui.speed); } raf = requestAnimationFrame(loop); }; raf = requestAnimationFrame(loop);
+    campus = c! ?? null; live.campus = campus; if (import.meta.env.DEV) Object.assign(window, { campus, S, begin }); let raf = 0, t0 = performance.now(), drift = 0;
+    const loop = (t: number) => { const real = (t - t0) / 1000, dt = Math.min(0.05, real), c = campus; t0 = t; tick(dt); ambience(dt, S.ui.screen === 'play' && !!S.g && !S.g.games && !S.g.modals.length && S.ui.speed < 3); if (c && S.g && !S.g.games) { measure(real); if (S.ui.screen === 'start') { drift += dt; c.view({ yaw: 0.35 + Math.sin(drift * 0.05) * 0.3, x: 52, z: 54, dist: 118, pitch: 0.55 }); } c.frame(dt, S.ui.screen === 'start' || running() || !S.ui.speed); } raf = requestAnimationFrame(loop); }; raf = requestAnimationFrame(loop);
     const save = () => { if (document.visibilityState === 'hidden') saveClosing(); }; document.addEventListener('visibilitychange', save); window.addEventListener('pagehide', saveClosing);
     // fingers and mice can both be there: follow whichever was used last
     const way = (e: PointerEvent) => { const t = e.pointerType === 'touch'; if (t !== S.ui.touch) ui({ touch: t }); }; window.addEventListener('pointerdown', way, true);
-    return () => { cancelAnimationFrame(raf); campus?.dispose(); campus = null; window.removeEventListener('pointerdown', way, true); document.removeEventListener('visibilitychange', save); window.removeEventListener('pagehide', saveClosing); };
+    return () => { cancelAnimationFrame(raf); campus?.dispose(); campus = live.campus = null; window.removeEventListener('pointerdown', way, true); document.removeEventListener('visibilitychange', save); window.removeEventListener('pagehide', saveClosing); };
   }, []);
   useEffect(() => { if (g && campus && !g.games) campus.sync(g); });
   const pl = s.ui.placing, pk = pl ? `${pl.b}${pl.move ?? ''}` : ''; useEffect(() => { if (pl) campus?.startGhost(pl.b, pl.move, pl.move ? g?.buildings.find((b) => b.id === pl.move)?.r : 0); else campus?.stopGhost(); }, [pk]); // eslint-disable-line
   const p = s.ui.panel, sel = p?.k === 'building' || p?.k === 'athlete' ? `${p.k}${p.id}` : ''; useEffect(() => { campus?.select(p?.k === 'building' || p?.k === 'athlete' ? { kind: p.k, id: p.id } : null); }, [sel]); // eslint-disable-line
-  useEffect(() => { if (s.ui.screen === 'play') campus?.view({ x: 48, z: 36, dist: 100, yaw: 0.42, pitch: 0.72 }); }, [s.ui.screen]);
+  useEffect(() => { if (s.ui.screen === 'play') campus?.home(); }, [s.ui.screen, g?.seed]);
+  const br = s.ui.brush; useEffect(() => { campus?.setBrush(br !== null); }, [br !== null, g?.land]); // eslint-disable-line
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (S.ui.screen !== 'play' || !S.g || S.g.games || /INPUT|SELECT|TEXTAREA/.test((e.target as HTMLElement).tagName)) return;
-      if (e.key === 'Escape') { if (S.ui.placing) ui({ placing: null }); else if (S.ui.menu) ui({ menu: false }); else if (S.ui.panel) ui({ panel: null }); else if (!S.g.modals.length) ui({ menu: true }); return; }
+      if (e.key === 'Escape') { if (S.ui.placing || S.ui.brush !== null) ui({ placing: null, brush: null }); else if (S.ui.menu) ui({ menu: false }); else if (S.ui.panel) ui({ panel: null }); else if (!S.g.modals.length) ui({ menu: true }); return; }
       if (S.g.modals.length || S.ui.menu) return;
-      if (e.key === ' ') { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur(); setSpeed(S.ui.speed ? 0 : S.ui.last); } else if (['1', '2', '3'].includes(e.key)) setSpeed(+e.key as 1); else { const q = ({ b: 'build', o: 'office', t: 'trials', c: 'coaches' } as Record<string, string>)[e.key.toLowerCase()]; if (q) ui({ panel: S.ui.panel?.k === q ? null : ({ k: q } as Panel), placing: null }); else if (e.key.toLowerCase() === 'n') skipAhead(); }
+      if (e.key === ' ') { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur(); setSpeed(S.ui.speed ? 0 : S.ui.last); } else if (['1', '2', '3'].includes(e.key)) setSpeed(+e.key as 1); else { const q = ({ b: 'build', o: 'office', t: 'trials', c: 'coaches' } as Record<string, string>)[e.key.toLowerCase()]; if (q) ui({ panel: S.ui.panel?.k === q ? null : ({ k: q } as Panel), placing: null, brush: null }); else if (e.key.toLowerCase() === 'n') skipAhead(); }
     };
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
   }, []);
@@ -52,7 +56,7 @@ export function App() {
   return <div className={`app ${s.ui.touch ? 'touch' : ''}`}><canvas ref={cv} className={`campus ${play ? 'playing' : ''}`} aria-label="Your sports campus" style={{ visibility: play && g.games ? 'hidden' : 'visible' }} />
     {flat && <p className="noview">This browser cannot draw 3D. The game still works: use the buttons below.</p>}
     {!play && <Start />}
-    {play && !g.games && <><Top g={g} /><Goal g={g} /><Dock g={g} />{!pl && <PanelView g={g} />}{pl && <Placing g={g} flat={flat} />}{s.ui.unsaved && <button type="button" className="unsaved" role="alert" onClick={() => ui({ menu: true })}>The browser is not saving your game. Save a copy to a file.</button>}{hover && !pl && !g.modals.length && <div className="tip" style={{ left: hover.sx + 14, top: hover.sy + 12 }}>{hover.text}</div>}<Toasts g={g} /><ModalView g={g} />{s.ui.menu && <Menu g={g} />}</>}
+    {play && !g.games && <><Top g={g} /><Goal g={g} /><Dock g={g} />{!pl && br === null && <PanelView g={g} />}{pl && <Placing g={g} flat={flat} />}{br !== null && <Painting g={g} />}{!flat && !p && <Zoom />}{s.ui.unsaved && <button type="button" className="unsaved" role="alert" onClick={() => ui({ menu: true })}>The browser is not saving your game. Save a copy to a file.</button>}{hover && !pl && !g.modals.length && <div className="tip" style={{ left: hover.sx + 14, top: hover.sy + 12 }}>{hover.text}</div>}<Toasts g={g} /><ModalView g={g} />{s.ui.menu && <Menu g={g} />}</>}
     {play && g.games && <GamesView key={g.games.name} g={g} />}
     <div className="upright"><b>Turn the tablet sideways</b><span>World of Sport needs the width.</span></div></div>;
 }
@@ -72,39 +76,54 @@ function Top({ g }: { g: Game }) {
 }
 /** The one thing to aim for, and in the first years, what to do next. */
 function Goal({ g }: { g: Game }) {
-  const star = [...g.athletes].sort((a, b) => outlook(g, b).d - outlook(g, a).d)[0], first = g.next === 1896, has = (b: string) => g.buildings.some((q) => q.b === b), held = Object.keys(g.trialLog).length > 0, steps: Array<[string, boolean, Panel]> = [
+  const held = Object.keys(g.trialLog).length > 0, trial = g.jobs.some((j) => j.k === 'trial'), far = (k: string) => k.startsWith('country'), star = [...g.athletes].sort((a, b) => outlook(g, b).d - outlook(g, a).d)[0], first = g.next === 1896, has = (b: string) => g.buildings.some((q) => q.b === b), steps: Array<[string, boolean, Panel]> = [
     ['Build a running track', has('track'), { k: 'build', tab: 'venue' }],
+    ['Draw a road from the gate to the track', g.buildings.some((b) => b.b === 'track' && G.linked(g, b)), { k: 'building', id: g.buildings.find((b) => b.b === 'track')?.id ?? 0 }],
     ['Press play until the track opens', !!g.buildings.find((b) => b.b === 'track')?.lv, null],
-    ['Pick an event and hold local trials', !!g.trial || held, { k: 'trials' }],
-    ['Press play until people arrive', held, null],
-    [star ? `Set up ${star.name}’s training for the season` : 'Hold trials for another event', !!star && g.tips.includes('train'), star ? { k: 'athlete', id: star.id } : { k: 'trials' }],
+    ['Plan your first trials', trial || held, { k: 'trials' }],
+    ['Press play until the day of the trials', held, null],
+    [star ? `Choose a programme for ${star.name}` : 'Hold trials for another event', !!star && g.tips.includes('train'), star ? { k: 'athlete', id: star.id, tab: 'training' } : { k: 'trials' }],
     ['Build a residence for people from far away', has('dorm'), { k: 'build', tab: 'support' }],
-    ['Hold national trials: more people, better ones', Object.keys(g.trialLog).some((k) => k.startsWith('national')) || g.trial?.k === 'national', { k: 'trials' }],
-    ['Hire a coach who suits your athletes', g.coaches.length > 0, { k: 'coaches' }],
+    ['Invite the whole country to trials', Object.keys(g.trialLog).some(far) || g.jobs.some((j) => j.who === 'country'), { k: 'trials' }],
+    ['Hire a coach who suits your athletes', g.coaches.length > 0, { k: 'coaches', tab: 'hire' }],
     ['Give every athlete a coach', g.athletes.some((a) => a.coach !== undefined), { k: 'coaches' }],
+    ['Open a research office', G.canStudy(g) || has('study'), { k: 'build', tab: 'support' }],
     ['Choose something to research', g.study.length + g.methods.length > 0, { k: 'research' }],
   ], now = steps.find((x) => !x[1]);
   const next = first ? null : todo(g).find((x) => x.tone === 'bad' || x.tone === 'warn');
-  useEffect(() => { if (first && S.ui.panel?.k === 'athlete' && !g.tips.includes('train')) act((x) => { x.tips.push('train'); }); });
+  useEffect(() => { if (first && S.ui.panel?.k === 'athlete' && S.ui.panel.tab === 'training' && !g.tips.includes('train')) act((x) => { x.tips.push('train'); }); });
   if (g.modals.length) return null;
-  return <div className="goal"><small>Target for {g.next}</small><b>{g.goal?.text}</b>{first && now && <button type="button" onClick={() => { sfx.click(); if (now[2]) ui({ panel: now[2] }); else setSpeed(2); }}><span>{steps.indexOf(now) + 1}</span>{now[0]}</button>}{next && <button type="button" className="alert" onClick={() => { sfx.click(); ui({ panel: next.go as unknown as Panel }); }}><span>!</span>{next.t}</button>}</div>;
+  return <div className="goal"><small>{phase(g)}</small><b>{g.goal?.text}</b>{first && now && <button type="button" onClick={() => { sfx.click(); if (now[2]) ui({ panel: now[2] }); else setSpeed(2); }}><span>{steps.indexOf(now) + 1}</span>{now[0]}</button>}{next && <button type="button" className="alert" onClick={() => { sfx.click(); ui({ panel: next.go as unknown as Panel }); }}><span>!</span>{next.t}</button>}</div>;
+}
+/** Where we are in the four years. */
+function phase(g: Game): string {
+  const m = G.monthsToGames(g); return m <= 2 ? `${g.next}: the Games are here` : m <= 12 ? `${g.next}: the year of the Games` : m <= 24 ? `${g.next}: earn the places` : m <= 36 ? `${g.next}: compete and compare` : `${g.next}: build and recruit`;
 }
 function Dock({ g }: { g: Game }) {
   const p = S.ui.panel?.k, sp = S.ui.speed, tab = S.ui.touch || window.innerWidth < 1500, group: Record<string, string> = { athlete: 'squad', sport: 'sports' }, cur = p ? group[p] ?? p : '';
   const it: Array<['office' | 'build' | 'season' | 'trials' | 'squad' | 'coaches' | 'sports' | 'research' | 'world', string]> = [['office', 'Office'], ['build', 'Build'], ['season', 'Season'], ['trials', 'Trials'], ['squad', 'Athletes'], ['coaches', 'Coaches'], ['sports', 'Sports'], ['research', 'Research'], ['world', 'World']];
   // a dot means: something here is waiting for you
-  const jobs = todo(g), dot: Record<string, string | false> = { office: jobs.some((x) => x.tone === 'bad') && 'Something is wrong', coaches: g.athletes.length > 0 && g.athletes.some((a) => a.coach === undefined) && g.coaches.some((c) => G.usedBy(g, c) < G.roomOf(c)) && 'Someone has no coach', trials: g.wanted.some((w) => !G.signWhy(g, w.p)) ? 'Someone is ready to join' : !g.trial && g.t - Math.max(-6, ...Object.values(g.trialLog)) > 20 && 'No trials for a long time', research: Object.keys(g.trialLog).length > 0 && !g.study.length && G.projects(g).some((m) => !G.studyWhy(g, m)) && 'Nobody is researching' };
+  const jobs = todo(g), dot: Record<string, string | false> = { office: jobs.some((x) => x.tone === 'bad') && 'Something is wrong', coaches: g.athletes.length > 0 && g.athletes.some((a) => a.coach === undefined) && g.coaches.some((c) => G.usedBy(g, c) < G.roomOf(c)) && 'Someone has no coach', trials: g.wanted.some((w) => !G.signWhy(g, w.p)) ? 'Someone is ready to join' : !g.jobs.length && g.t - Math.max(-6, ...Object.values(g.trialLog)) > 20 && 'No trials for a long time', research: G.canStudy(g) && !g.study.length && G.projects(g).some((m) => !G.studyWhy(g, m)) && 'Nobody is researching' };
   const l = [...g.athletes].sort((a, b) => outlook(g, b).d - outlook(g, a).d), max = Math.max(0, Math.floor((window.innerWidth - (tab ? 1010 : 1070)) / 62));
-  return <nav className="dock"><div className="tabs">{it.map(([k, n]) => <button type="button" key={k} className={cur === k ? 'on' : ''} aria-pressed={cur === k} onClick={() => { sfx.click(); ui({ panel: cur === k ? null : ({ k } as Panel), placing: null }); }}><Icon n={k} s={26} />{n}{dot[k] && <i className="dot" title={dot[k] as string} />}</button>)}</div>
+  return <nav className="dock"><div className="tabs">{it.map(([k, n]) => <button type="button" key={k} className={cur === k ? 'on' : ''} aria-pressed={cur === k} onClick={() => { sfx.click(); ui({ panel: cur === k ? null : ({ k } as Panel), placing: null, brush: null }); }}><Icon n={k} s={26} />{n}{dot[k] && <i className="dot" title={dot[k] as string} />}</button>)}</div>
     <div className="squad">{l.slice(0, max).map((a) => { const bad = a.inj > 0 || !!(a.up && a.up > g.t), tir = a.fat > 60, o = outlook(g, a); return <button type="button" key={a.id} className={`${o.c} ${S.ui.panel?.k === 'athlete' && S.ui.panel.id === a.id ? 'on' : ''}`} title={`${a.name}, ${SPORTS[a.sport].name}. ${bad ? 'Out of action' : tir ? 'Exhausted' : o.t}`} onClick={() => { sfx.click(); ui({ panel: { k: 'athlete', id: a.id } }); }}><AFace g={g} a={a} s={54} />{bad ? <i className="bad"><Icon n="hurt" s={14} /></i> : tir ? <i className="warn">!</i> : null}</button>; })}{max > 0 && l.length > max && <button type="button" className="more" onClick={() => ui({ panel: { k: 'squad' } })}>+{l.length - max}</button>}</div>
-    <div className="time"><button type="button" className={`go ${sp ? 'run' : ''}`} onClick={() => { sfx.click(); setSpeed(sp ? 0 : S.ui.last); }} aria-label={sp ? 'Pause' : 'Play'}><Icon n={sp ? 'pause' : 'play'} s={30} /></button><div className="speeds" role="radiogroup" aria-label="Speed">{([1, 2, 3] as const).map((n) => <button type="button" key={n} role="radio" aria-checked={sp === n} className={sp === n ? 'on' : ''} onClick={() => { sfx.click(); setSpeed(n); }} aria-label={`Speed ${n}`}>{'›'.repeat(n)}</button>)}<button type="button" onClick={() => { sfx.click(); skipAhead(); }} aria-label="Straight to the next decision" title="Straight to the next decision (N)"><Icon n="next" s={24} /></button></div></div></nav>;
+    <div className="time"><button type="button" className={`go ${sp ? 'going' : ''}`} onClick={() => { sfx.click(); setSpeed(sp ? 0 : S.ui.last); }} aria-label={sp ? 'Pause' : 'Play'}><Icon n={sp ? 'pause' : 'play'} s={30} /></button><div className="speeds" role="radiogroup" aria-label="Speed">{([1, 2, 3] as const).map((n) => <button type="button" key={n} role="radio" aria-checked={sp === n} className={sp === n ? 'on' : ''} onClick={() => { sfx.click(); setSpeed(n); }} aria-label={`Speed ${n}`}>{'›'.repeat(n)}</button>)}<button type="button" onClick={() => { sfx.click(); skipAhead(); }} aria-label="Straight to the next decision" title="Straight to the next decision (N)"><Icon n="next" s={24} /></button></div></div></nav>;
 }
+/** The bar under the building that is being placed: big enough for thumbs, and it never moves. */
 function Placing({ g, flat }: { g: Game; flat: boolean }) {
-  const p = S.ui.placing!, d = BUILDINGS[p.b], up = p.sy > 170, touch = S.ui.touch, name = d.name.toLowerCase();
+  const p = S.ui.placing!, d = BUILDINGS[p.b], touch = S.ui.touch, name = d.name.toLowerCase(), tip = useRef<HTMLDivElement>(null), move = !!p.move;
+  useEffect(() => { let r = 0; const f = () => { const q = campus?.ghostAt(); if (tip.current && q) tip.current.style.transform = `translate(calc(${q.x}px - 50%), ${Math.max(84, q.y - 40)}px)`; r = requestAnimationFrame(f); }; r = requestAnimationFrame(f); return () => cancelAnimationFrame(r); }, []);
   const auto = () => { const q = G.autoSpot(g, p.b, p.move); if (!q) return sfx.bad(); const e = act((x) => (p.move ? G.moveBuilding(x, p.move, ...q) : G.build(x, p.b, ...q))); if (e) { sfx.bad(); return; } sfx.build(); ui({ placing: null }); };
-  return <><div className="placing"><b>{p.move ? 'Move the' : 'Place the'} {name}</b>{!flat && <span>{touch ? 'Tap a spot, then confirm' : `Click to ${p.move ? 'move' : 'build'}`}{d.lake ? ' on the lake shore' : ''}</span>}{touch && !flat && <Btn kind="main" sound={null} off={!p.ok} on={() => campus?.confirmGhost()}>{p.move ? 'Move here' : 'Build here'}</Btn>}{(touch || flat) && <Btn kind={flat ? 'main' : 'plain'} title={`Finds a good spot for the ${name}`} on={auto}>Choose for me</Btn>}{!d.lake && d.w !== d.d && <Btn on={() => campus?.turnGhost()}><Icon n="turn" s={18} /> Turn{touch ? '' : ' (R)'}</Btn>}<Btn on={() => ui({ placing: null })}>Cancel</Btn></div>
-    {(p.why || p.helps.length > 0) && <div className={`ghosttip ${p.ok ? 'good' : 'bad'}`} style={{ left: p.sx, top: up ? p.sy - 30 : p.sy + 90 }}>{p.why ?? `Works with the ${[...new Set(p.helps)].slice(0, 2).join(' and ').toLowerCase()}`}</div>}</>;
+  return <><div className="placing"><span className="who"><b>{move ? 'Move the' : 'Place the'} {name}</b>{!flat && <small>{d.lake ? 'It goes on the lake shore. ' : ''}{touch ? 'One finger moves it, two move the map' : 'Click where you want it'}</small>}</span>{!d.lake && d.w !== d.d && !flat && <Btn on={() => campus?.turnGhost()}><Icon n="turn" s={20} /> Turn</Btn>}{flat && <Btn kind="main" sound={null} on={auto}>Choose a spot</Btn>}{!flat && p.why === 'Something is already here' && <Btn cls="big" on={() => campus?.freeSpot()}>Nearest free spot</Btn>}{!flat && p.why !== 'Something is already here' && <Btn kind="main" cls="big" sound={null} off={!p.ok} on={() => campus?.confirmGhost()}><Icon n="check" s={22} /> {move ? 'Leave it here' : <>Build <Coin v={G.placeCost(g, p.b)} /></>}</Btn>}<Btn on={() => ui({ placing: null })}>Cancel</Btn></div>
+    {!flat && (p.why || p.helps.length > 0) && <div ref={tip} className={`ghosttip ${p.ok ? 'good' : 'bad'}`}>{p.why ?? `Works with the ${[...new Set(p.helps)].slice(0, 2).join(' and ').toLowerCase()}`}</div>}</>;
 }
+const BRUSHES: Array<[Brush, string, string]> = [[0, 'Gravel path', 'path'], [1, 'Paved road', 'road'], ['tree', 'Trees', 'tree'], ['hedge', 'Hedge', 'hedge'], ['flowers', 'Flowers', 'flower'], ['bench', 'Bench', 'bench'], ['lamp', 'Lamps', 'lamp'], ['flags', 'Flags', 'flag'], ['wipe', 'Eraser', 'wipe']];
+/** Roads, trees and the like: choose one and draw. */
+function Painting({ g }: { g: Game }) {
+  const b = S.ui.brush!, cost = (k: Brush) => (k === 'wipe' ? 0 : typeof k === 'number' ? G.roadCost(k) : G.placeCost(g, k));
+  return <div className="placing paint"><div className="brushes" role="radiogroup" aria-label="What to draw">{BRUSHES.map(([k, n, i]) => <button type="button" key={n} role="radio" aria-checked={b === k} className={b === k ? 'on' : ''} onClick={() => { sfx.click(); ui({ brush: k }); }}><Icon n={i} s={26} /><b>{n}</b><small>{k === 'wipe' ? 'Full refund' : <Coin v={cost(k)} />}</small></button>)}</div><Btn kind="main" cls="big" on={() => ui({ brush: null })}>Done</Btn></div>;
+}
+const Zoom = () => <div className="zoom">{([['plus', 'Closer', () => campus?.zoom(0.72)], ['minus', 'Further away', () => campus?.zoom(1.38)], ['turn', 'Turn the view', () => campus?.spin(Math.PI / 4)], ['home', 'Back to the middle', () => campus?.home()]] as Array<[string, string, () => void]>).map(([i, n, f]) => <button type="button" key={i} aria-label={n} title={n} onClick={f}><Icon n={i} s={24} /></button>)}</div>;
 function Toasts({ g }: { g: Game }) {
   const [now, setNow] = useState<Toast[]>([]), seen = useRef(g.toasts.at(-1)?.id ?? 0), who = useRef(g);
   if (who.current !== g) { who.current = g; seen.current = g.toasts.at(-1)?.id ?? 0; }
@@ -118,5 +137,5 @@ function Menu({ g }: { g: Game }) {
   return <div className="veil" onClick={(e) => { if (e.target === e.currentTarget) ui({ menu: false }); }}><div className="modal small" role="dialog" aria-modal="true" aria-label="Menu"><h2>Paused</h2><div className="mbody menu"><Btn kind="main" on={() => ui({ menu: false })}>Back to the campus</Btn><Btn on={() => { setMuted(!m); setM(!m); }}><Icon n={m ? 'mute' : 'sound'} s={20} /> Sound {m ? 'off' : 'on'}</Btn>
     {!m && <ul className="vols">{VOLUMES.map(([k, n]) => <li key={k}><label>{n}<input type="range" min={0} max={100} defaultValue={Math.round(volume(k) * 100)} onChange={(e) => setVolume(k, +e.target.value / 100)} onPointerUp={() => (k === 'crowd' ? sfx.crowd() : sfx.click())} /></label></li>)}</ul>}
     <div className="pic"><small>Picture</small><Seg label="Picture quality" v={q} set={(v) => { setQuality(v); setQ(v); }} opts={[{ v: 'auto' as Quality, l: 'Automatic' }, { v: 'high' as Quality, l: 'Sharp' }, { v: 'low' as Quality, l: 'Fast' }]} /></div><Btn on={out}>Save a copy to a file</Btn><Btn on={() => file.current?.click()}>Load a file here</Btn><input ref={file} type="file" accept=".json" hidden onChange={async (e) => { const t = await e.target.files?.[0]?.text(), r = t ? readSave(t) : null; if (r?.ok) begin(r.g, S.ui.slot); else setMsg(r?.why === 'newer' ? 'That file was made by a newer version of the game. Close the game, open it again and retry.' : 'That file is not a World of Sport save, or it is damaged.'); }} /><Btn on={() => { void saveNow().then((ok) => { if (ok) ui({ screen: 'start', menu: false, speed: 0, panel: null }); else setMsg('The browser refused to save. Save a copy to a file first.'); }); }}>Quit to the title</Btn>{msg && <p className="note bad" role="alert">{msg}</p>}</div>
-    <p className="hint">The game saves by itself, in slot {S.ui.slot}. {S.ui.touch ? 'Drag to move, pinch to zoom, twist two fingers to turn.' : 'Drag to move, right-drag to turn, scroll to zoom. Space pauses, 1 to 3 set the speed, N goes to the next decision, B builds.'}</p></div></div>;
+    <p className="hint">The game saves by itself, in slot {S.ui.slot}. {S.ui.touch ? 'Drag to move, pinch to zoom, twist two fingers to turn. Hold a building to pick it up.' : 'Drag to move, right-drag to turn, scroll to zoom. Hold a building to pick it up. Space pauses, 1 to 3 set the speed, N goes to the next decision, B builds.'}</p></div></div>;
 }

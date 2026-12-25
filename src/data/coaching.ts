@@ -50,6 +50,8 @@ export const craftOf = (e: EventDef): Craft => EVENT[e.id] ?? FAM[e.fam];
 export const asksFor = (e: EventDef): number[] => craftOf(e).map((v, i) => [v, i] as const).sort((a, b) => b[0] - a[0]).filter(([v], n) => n === 0 || (n === 1 && v >= 25)).map((x) => x[1]);
 /** How good this coach is for this event, in stars from 0 to 5. */
 export const fitOf = (sk: Craft, e: EventDef): number => craftOf(e).reduce((n, w, i) => n + (w / 100) * sk[i], 0);
+/** What a coach adds to every month of training, in percent, compared with having nobody. */
+export const teachesBy = (v: number) => Math.round(((v * 0.165) / 0.68) * 100);
 export const fitWord = (v: number) => (v >= 4 ? 'Perfect match' : v >= 3 ? 'Good match' : v >= 2 ? 'Fair match' : 'Poor match');
 export const bestCraft = (sk: Craft) => sk.indexOf(Math.max(...sk));
 export const coachTitle = (sk: Craft) => `${CRAFT[bestCraft(sk)]} coach`;

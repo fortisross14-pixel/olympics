@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { CRAFT, CRAFT_COLOR, asksFor, coachTitle } from '../data/coaching';
+import { CRAFT, CRAFT_COLOR, CRAFT_DOES, asksFor, coachTitle, fitOf } from '../data/coaching';
+import { DAYS, TALKS, TALK_PEOPLE, type Days, type Spec } from '../data/trials';
 import { STAFF } from '../data/institution';
 import { eventLabel, eventOf } from '../data/sports';
 import { coachFee, coachWage } from '../sim/athletes';
@@ -10,6 +11,7 @@ import { act } from '../store';
 import { sfx } from '../audio';
 import { AFace, Btn, Coin, Crafts, Face, Fit, Icon, Seg, Stars, Switch } from './bits';
 import { Side } from './side';
+import { Diary, Plan, When } from './trials';
 
 export const CFace = ({ g, c, s = 64 }: { g: Game; c: Coach; s?: number }) => <Face f={{ seed: c.seed, sex: c.sex, nat: g.nat, age: yearOf(g) - c.born, year: yearOf(g), outfit: 'coach' }} s={s} bg="#cfd9d2" />;
 /** What an event asks of a coach, as coloured words. */
@@ -18,7 +20,7 @@ export function CoachesPanel({ g, id, tab }: { g: Game; id?: number; tab?: strin
   const [t, setT] = useState<'ours' | 'hire' | 'staff'>(tab === 'hire' || !g.coaches.length ? 'hire' : 'ours'), [cur, setCur] = useState<number | null>(id ?? g.coaches[0]?.id ?? null), [err, setErr] = useState<string | null>(null), [bye, setBye] = useState(false), y = yearOf(g), c = g.coaches.find((x) => x.id === cur) ?? g.coaches[0], alone = g.athletes.filter((a) => a.coach === undefined);
   const people = c ? [...g.athletes].sort((a, b) => Number(b.coach === c.id) - Number(a.coach === c.id) || Number(b.coach === undefined) - Number(a.coach === undefined) || G.fit(c, b.ev) - G.fit(c, a.ev)) : [];
   return <Side wide title="Coaches" tools={<span className="tool">{alone.length ? `${alone.length} without a coach` : g.athletes.length ? 'Everyone has a coach' : ''}</span>}>
-    <Seg label="Coaches" v={t} set={(v) => { setT(v); setErr(null); }} opts={[{ v: 'ours', l: `Our coaches (${g.coaches.length})` }, { v: 'hire', l: 'Looking for work' }, { v: 'staff', l: 'Staff' }]} />
+    <Seg label="Coaches" v={t} set={(v) => { setT(v); setErr(null); }} opts={[{ v: 'ours', l: `Our coaches (${g.coaches.length})` }, { v: 'hire', l: 'Find a coach' }, { v: 'staff', l: 'Staff' }]} />
     {err && <p className="note bad" role="alert">{err}</p>}
     {t === 'ours' && (!c ? <p className="lead">You have no coaches yet.</p> : <div className="cols coachcols"><div>
       <ul className="clist">{g.coaches.map((q) => <li key={q.id}><button type="button" className={q.id === c.id ? 'on' : ''} aria-pressed={q.id === c.id} onClick={() => { sfx.click(); setCur(q.id); setErr(null); setBye(false); }}><CFace g={g} c={q} /><span className="who"><b>{q.name}</b><small>{coachTitle(q.sk)}</small><Crafts sk={q.sk} top={2} /></span><span className="room"><b>{G.usedBy(g, q)}/{G.roomOf(q)}</b><small>athletes</small></span></button></li>)}</ul>
@@ -30,9 +32,24 @@ export function CoachesPanel({ g, id, tab }: { g: Game; id?: number; tab?: strin
       <ul className="assign">{people.map((a) => { const mine = a.coach === c.id, o = G.coachOf(g, a); return <li key={a.id}><button type="button" aria-pressed={mine} className={mine ? 'on' : ''} onClick={() => { sfx.click(); setErr(act((x) => G.assign(x, x.athletes.find((q) => q.id === a.id)!, mine ? null : c.id))); }}><AFace g={g} a={a} s={42} /><span className="who"><b>{a.name}</b><small>{eventLabel(eventOf(a.ev), y)}: <Asks ev={a.ev} /></small></span>{!mine && <small className="cur">{o ? <>now <Fit v={G.fit(o, a.ev)} /></> : 'no coach'}</small>}<Fit v={G.fit(c, a.ev)} /><i className="box"><Icon n="check" s={14} /></i></button></li>; })}</ul>
       {!people.length && <p className="hint">Sign athletes first.</p>}
     </div></div>)}
-    {t === 'hire' && <><p className="hint">Every event asks for different strengths. New names every January.</p><ul className="market">{g.pool.map((p) => { const l = g.athletes.filter((a) => G.fit(p, a.ev) >= 1.9 && G.fit(p, a.ev) > (G.coachOf(g, a) ? G.fit(G.coachOf(g, a)!, a.ev) + 0.3 : 0)).sort((a, b) => G.fit(p, b.ev) - G.fit(p, a.ev)).slice(0, 3); return <li key={p.id}><div className="coach"><CFace g={g} c={p} s={72} /><span className="who"><b>{p.name}</b><small>{coachTitle(p.sk)}, {Math.floor(y - p.born)}</small><Stars n={p.q} /></span></div><Crafts sk={p.sk} />{l.length > 0 && <p className="helps"><small>Would help</small>{l.map((a) => <span key={a.id} title={a.name}><AFace g={g} a={a} s={34} /><Fit v={G.fit(p, a.ev)} /></span>)}</p>}<footer><small>Room for {G.roomOf(p)}, <Coin v={coachWage(g, p) * 2.5} /> a month</small><Btn kind="main" sound="coin" off={g.money < coachFee(g, p) || !!G.frozen(g)} on={() => { const e = act((x) => G.hire(x, p.id)); setErr(e); if (!e) { setCur(p.id); setT('ours'); } }}>Hire <Coin v={coachFee(g, p)} /></Btn></footer></li>; })}{!g.pool.length && <li>New candidates arrive in January.</li>}</ul></>}
+    {t === 'hire' && <><Diary g={g} k="coach" /><Search g={g} />{g.pool.length > 0 && <><h3>Looking for work now <small>nobody waits more than nine months</small></h3><ul className="market">{g.pool.map((p) => <Applicant key={p.id} g={g} c={p} done={(id, e) => { setErr(e); if (!e) { setCur(id); setT('ours'); } }} />)}</ul></>}</>}
     {t === 'staff' && <ul className="market staff">{(Object.keys(STAFF) as Role[]).map((k) => { const d = STAFF[k], p = g.staff[k], why = G.staffWhy(g, k); return <li key={k}><h3>{d.name}</h3><p className="hint">{d.does}</p>{p ? <><div className="coach"><CFace g={g} c={p} /><span className="who"><b>{p.name}</b><Stars n={p.q} /></span><Btn kind="quiet" on={() => act((x) => G.fireStaff(x, k))}>Dismiss</Btn></div><Switch on={!!g.duty[k]} set={() => act((x) => { x.duty[k] = !x.duty[k]; })} t="Decides alone" s={d.duty} /></> : <Btn kind="main" sound="coin" off={!!why || g.money < G.staffFee(g)} on={() => setErr(act((x) => G.hireStaff(x, k)))}>{why ?? <>Hire <Coin v={G.staffFee(g)} /></>}</Btn>}</li>; })}</ul>}
   </Side>;
+}
+/** Somebody looking for work: what we know, who they would help, and the price. */
+export function Applicant({ g, c, done }: { g: Game; c: Coach; done?: (id: number, e: string | null) => void }) {
+  const y = yearOf(g), sk = G.seenCraft(c), f = (a: { ev: string }) => fitOf(sk, eventOf(a.ev)), l = g.athletes.filter((a) => f(a) >= 1.9 && f(a) > (G.coachOf(g, a) ? G.fit(G.coachOf(g, a)!, a.ev) + 0.3 : 0)).sort((a, b) => f(b) - f(a)).slice(0, 3), all = !c.seen || c.seen.length >= CRAFT.length;
+  return <li><div className="coach"><CFace g={g} c={c} s={72} /><span className="who"><b>{c.name}</b><small>{all ? `${coachTitle(c.sk)}, ` : ''}{Math.floor(y - c.born)} years old</small><Stars n={c.q} /></span></div><Crafts sk={c.sk} seen={all ? undefined : c.seen} />{l.length > 0 && <p className="helps"><small>Would help</small>{l.map((a) => <span key={a.id} title={a.name}><AFace g={g} a={a} s={34} /><Fit v={f(a)} /></span>)}</p>}<footer><small>Room for {G.roomOf(c)}, <Coin v={coachWage(g, c) * 2.5} /> a month</small><Btn kind="main" sound="coin" off={g.money < coachFee(g, c) || !!G.frozen(g)} on={() => { const e = act((x) => G.hire(x, c.id)); done?.(c.id, e); }}>Hire <Coin v={coachFee(g, c)} /></Btn></footer></li>;
+}
+/** A search is a date in the diary, like the trials. */
+function Search({ g }: { g: Game }) {
+  const want = new Map<number, number>(); for (const a of g.athletes) if (a.coach === undefined || G.fit(G.coachOf(g, a)!, a.ev) < 2.4) for (const i of asksFor(eventOf(a.ev))) want.set(i, (want.get(i) ?? 0) + 1); const top = [...want].sort((a, b) => b[1] - a[1])[0]?.[0] ?? -1;
+  const [s, setS] = useState<Spec>({ k: 'coach', who: 'local', evs: [], days: 0, rep: 1, wait: 2, craft: top }), upd = (p: Partial<Spec>) => setS((o) => ({ ...o, ...p }));
+  return <div className="cols planner"><div>
+    <section><h3>What should they be good at?</h3><div className="evchips four4">{[-1, ...CRAFT.map((_, i) => i)].map((i) => <button type="button" key={i} aria-pressed={s.craft === i} className={s.craft === i ? 'on' : ''} onClick={() => { sfx.click(); upd({ craft: i }); }}><b>{i < 0 ? 'Anything' : CRAFT[i]}</b><small>{want.get(i) ? `${want.get(i)} need${want.get(i) === 1 ? 's' : ''} it` : i < 0 ? 'See who comes' : ' '}</small></button>)}</div>{s.craft !== undefined && s.craft >= 0 && <p className="hint">{CRAFT_DOES[s.craft]}</p>}</section>
+    <section><h3>How long?</h3><Seg label="How long" v={s.days} set={(v: Days) => upd({ days: v })} opts={DAYS.map((d, i) => ({ v: i as Days, l: d.name, h: `${TALK_PEOPLE[i]} people` }))} /></section>
+    <section><h3>How do you choose?</h3><Seg label="How" v={s.rep} set={(v: Days) => upd({ rep: v })} opts={TALKS.map((r, i) => ({ v: i as Days, l: r.name, h: r.does }))} /></section>
+    <When v={s.wait} set={(w) => upd({ wait: w })} /></div><Plan g={g} s={s} done="Send the notice" people={`${TALK_PEOPLE[s.days]} coaches`} /></div>;
 }
 /** The short version for an athlete's page: who coaches them, and who would be better. */
 export function CoachPick({ g, id }: { g: Game; id: number }) {

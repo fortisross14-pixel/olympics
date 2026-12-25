@@ -30,6 +30,8 @@ export function assignBest(g: Game, list: Athlete[]): number {
   }
   return n;
 }
+/** How much this coach would help the people we have, on average, as far as we know. */
+export const bestMatch = (g: Game, sk: Craft) => [...g.athletes].map((a) => ({ a, v: fitOf(sk, eventOf(a.ev)) })).sort((p, q) => q.v - p.v);
 /** Start over: everybody leaves their coach and the best matches are made first. */
 export function reassignAll(g: Game): void { for (const a of g.athletes) a.coach = undefined; assignBest(g, g.athletes); }
 /** One thing they are really good at, a second they know well, and little idea of the rest. */
@@ -40,7 +42,7 @@ export function craftFor(r: Rng, q: number, main = Math.floor(r() * CRAFT.length
 /** Someone who comes from a sport teaches what that sport needs. */
 export function craftFrom(r: Rng, q: number, ev: string): Craft { const o = craftOf(eventOf(ev)).map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]); return craftFor(r, q, o[0][1], o[1][1]); }
 /** What the coach adds to every month of training. */
-export const coachEffect = (g: Game, a: Athlete) => { const c = coachOf(g, a); return c ? 0.9 + fit(c, a.ev) * 0.092 : 0.85; };
+export const coachEffect = (g: Game, a: Athlete) => { const c = coachOf(g, a); return c ? 0.68 + fit(c, a.ev) * 0.165 : 0.68; };
 /** On the day: a good strategist in the corner, worth most where there is an opponent to read. */
 export const corner = (g: Game, a: Athlete, ev: string) => { const c = coachOf(g, a); return c ? Math.max(0, c.sk[TACTICS] - 1.5) * craftOf(eventOf(ev))[TACTICS] * 0.011 : 0; };
 /** How much faster nerve grows with someone who understands the head. */

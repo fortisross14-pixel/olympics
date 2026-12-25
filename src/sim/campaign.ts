@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { BUILDINGS } from '../data/buildings';
 import type { BuildingId } from '../data/sports';
 import { botPlay, type Policy } from './bot';
 import { newGame, people } from './game';
@@ -13,7 +14,7 @@ export function campaign(nat: string, venues: BuildingId[], policy: Policy = 'se
       const g = newGame(nat, 1000 + k * 77);
       botPlay(g, { venues, policy }, 2025, (q) => {
         const r = q.games!.res, m = r.table[nat] ?? [0, 0, 0], e = sum[ERAS.findIndex(([a, b]) => r.y >= a && r.y <= b)];
-        e.n++; e.lv += q.buildings.filter((b) => b.lv && b.b !== 'garden' && b.b !== 'statue').reduce((n, b, _i, l) => n + b.lv / l.length, 0); e.know += q.methods.length; e.g += m[0]; e.m += m[0] + m[1] + m[2]; e.ev += Object.keys(r.ev).length; e.money += q.money; e.ppl += people(q); e.ent += q.games!.entries.length; if (!(m[0] + m[1] + m[2])) e.zero++;
+        e.n++; e.lv += q.buildings.filter((b) => b.lv && BUILDINGS[b.b].group !== 'looks').reduce((n, b, _i, l) => n + b.lv / l.length, 0); e.know += q.methods.length; e.g += m[0]; e.m += m[0] + m[1] + m[2]; e.ev += Object.keys(r.ev).length; e.money += q.money; e.ppl += people(q); e.ent += q.games!.entries.length; if (!(m[0] + m[1] + m[2])) e.zero++;
       });
       expect(yearOf(g)).toBe(2025);
       // everything survives a save: no NaN, no infinity, nothing a text file cannot hold

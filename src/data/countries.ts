@@ -1,3 +1,4 @@
+import { moreNames } from './names2';
 import type { Ancestry } from '../three/look';
 import type { SportId } from './sports';
 
@@ -88,6 +89,7 @@ const NAMES_THEN: Record<string, Array<[number, string]>> = {
   RUS: [[1893, 'Russia'], [1922, 'Soviet Union'], [1992, 'Russia']], GER: [[1893, 'Germany'], [1949, 'West Germany'], [1990, 'Germany']], CZE: [[1893, 'Bohemia'], [1919, 'Czechoslovakia'], [1993, 'Czechia']],
   TUR: [[1893, 'Ottoman Empire'], [1923, 'Türkiye']], KEN: [[1893, 'East Africa'], [1920, 'Kenya']], KOR: [[1893, 'Korea'], [1948, 'South Korea']], ETH: [[1893, 'Abyssinia'], [1931, 'Ethiopia']], RSA: [[1893, 'Southern Africa'], [1910, 'South Africa']],
 };
+for (const b of Object.keys(NAMES) as NameBank[]) { const x = moreNames(b), n = NAMES[b], add = (a: string[], c: string[]) => [...new Set([...a, ...c])]; NAMES[b] = { m: add(n.m, x.m), f: add(n.f, x.f), s: add(n.s, x.s) }; }
 export function natName(code: string, year: number): string {
   let n = country(code).name; for (const [y, x] of NAMES_THEN[code] ?? []) if (year >= y) n = x; return n;
 }
