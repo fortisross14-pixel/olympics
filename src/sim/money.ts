@@ -20,7 +20,7 @@ export function ledger(g: Game, money = g.money, t = g.t): Ledger {
   const hq = g.buildings.find((b) => b.b === 'hq'), hqQ = hq ? quality(g, hq) : 0.6, war = isWar(y, monthOf(g)) ? 0.8 : 1;
   // everyone gives less to an institution sitting on a fortune
   const rich = clamp(1.2 - Math.max(0, money) / (700 * s * (1 + (y - 1893) / 80)), 0.12, 1);
-  const grant = [0, 18, 17, 16][play] * [1, 1.15, 1, 0.92][g.hard] * W.money * s * (0.78 + (g.trust / 100) * 0.44) * (0.72 + 0.28 * hqQ) * war * (1 + (y - 1893) / 42) * rich;
+  const grant = [0, 18, 17, 16][play] * [1, 1.15, 1, 0.92][g.hard] * W.money * s * (0.78 + (g.trust / 100) * 0.44) * (0.72 + 0.28 * hqQ) * war * (0.6 + g.pact.places * 0.055) * rich;
   const press = deskOf(g), gate = (0.8 + Math.sqrt(g.fame) * 0.85) * W.crowd * s * war * (1 + 0.3 * press) * (1 + (y - 1893) / 130) * rich;
   const spons = y >= 1972 ? press * Math.sqrt(g.fame) * 0.62 * s * clamp((y - 1970) / 14, 0.15, 1) * rich : 0;
   const mus = g.buildings.find((b) => b.b === 'museum' && b.lv), sumOf = (l: Array<{ medals: number[] }>) => l.reduce((n, x) => n + x.medals[0] * 2 + x.medals[1] + x.medals[2], 0);

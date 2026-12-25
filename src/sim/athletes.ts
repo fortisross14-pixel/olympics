@@ -12,7 +12,7 @@ import { sizeOf } from './ground';
 export { sizeOf };
 import { calm, coachEffect, coachOf, craftFor, teaching, teachingIn } from './coaching';
 import type { Ask, Athlete, Building, Coach, Game, Load, Prospect, TraitId } from './types';
-import { R, decYear, eventSex, foreName, lastName, makeName, monthOf, newId, yearOf } from './world';
+import { R, decYear, eventSex, foreName, lastName, makeName, monthOf, newId, yearOf, fmt, markValue } from './world';
 
 export const ageOf = (g: Game, a: { born: number }) => Math.floor(decYear(g) - a.born);
 export const mods = (g: Game): Method[] => g.methods.map(methodOf);
@@ -44,9 +44,10 @@ export function placesOf(g: Game, s: SportId): { of: number; used: number } {
   return { of: lv ? base + per * (lv - 1) + 2 * Math.max(0, ...g.buildings.filter((b) => b.b === id).map((b) => b.big ?? 0)) : 0, used: g.athletes.filter((a) => !a.team && SPORTS[a.sport].home === id).length };
 }
 export const homeOf = (g: Game, s: SportId): Building | undefined => g.buildings.filter((b) => b.b === SPORTS[s].home && b.lv > 0).sort((a, b) => b.lv - a.lv)[0];
+/** Sports we may work in: in the agreement, with a venue that stands. */
 export const openSports = (g: Game): SportId[] => {
   const y = nextGames(yearOf(g)), soon = new Set(eventsSoon(yearOf(g)).map((e) => e.sport));
-  return (Object.keys(SPORTS) as SportId[]).filter((s) => soon.has(s) && SPORTS[s].from <= y && homeOf(g, s));
+  return (Object.keys(SPORTS) as SportId[]).filter((s) => soon.has(s) && SPORTS[s].from <= y && g.pact.sports.includes(s) && homeOf(g, s));
 };
 export interface VenueFx { q: number; clinic: number; canteen: number; lab: number; garden: number }
 export function venueFx(g: Game, s: SportId): VenueFx {
@@ -104,7 +105,7 @@ export function makeAthlete(g: Game, r: Rng, e: EventDef, o: { age?: number; ski
   const trait = weighted(r, TR, (t) => t[1])[0];
   const w = mixOf(e), cap = around(r, pot, w, 5.5, 99), ab = around(r, skill, w, 4.5, 97).map((x, i) => Math.min(x, cap[i] - 1)) as Three;
   const a: Athlete = {
-    ab, cap, block: 'all', bt: 0, likes: Math.floor(r() * 5),
+    ab, cap, block: 'all', bt: 0, b0: skill, aim: 3, likes: Math.floor(r() * 5),
     id: newId(g), seed: Math.floor(r() * 1e9), name: newName(g, r, sex), sex, sport: e.sport, ev: e.id, born: Math.round((y - age) * 10) / 10, since: g.t,
     skill, pot, form: 50, fat: 12, nerve: 20 + r() * 25, mor: 65, inj: 0, load: 2, comp: 1, lever: d.levers[0]?.id ?? '', g: 40, trait,
     fog: 0, wide: 0, tix: {}, inq: {}, medals: [0, 0, 0], games: [], bests: {}, qs: {}, sb: {}, story: [], ms: [], vs: [], log: [],
@@ -296,16 +297,23 @@ export function ahead(g: Game, a: Athlete, n = AHEAD): { up: number; risk: numbe
   for (let m = 0; m < n; m++) { const M = forecast(g, x); x.fat += (M.fat - x.fat) * TIRE; x.mor += (M.mor - x.mor) * 0.12; x.ab = x.ab.map((v, i) => clamp(v + M.gain[i], 12, 99)) as Three; x.bt++; safe *= 1 - M.risk; x.skill = dot(mixOf(eventOf(x.ev)), x.ab); }
   return { up: x.skill - from, risk: 1 - safe, fat: x.fat, mor: x.mor };
 }
+/** After four months on one thing: what it brought, and whether to go on. */
+function report(g: Game, a: Athlete): void {
+  const e = eventOf(a.ev), up = a.skill - a.b0!, y = yearOf(g), word = (v: number) => (e.gold && e.unit !== 'pts' ? fmt(e, markValue(e, v, y)) : `${Math.round(v * 10) / 10}`), next = suggestBlock(a), n = (id: BlockId) => BLOCKS.find((b) => b.id === id)!.name.toLowerCase();
+  toast(g, `${a.name}, four months of ${n(a.block)}: ${word(a.b0!)} to ${word(a.skill)}. ${next === a.block ? 'Still worth it.' : `Time for ${next === 'all' ? 'all-round work' : n(next)}.`}`, up > 0.4 ? 'good' : 'info', a.id);
+}
 export function trainMonth(g: Game, a: Athlete): void {
   const r = R(g), v = venueFx(g, a.sport);
   if (a.up && g.t >= a.up) a.up = undefined;
   if (a.team) return teamMonth(g, a, r);
+  if (!a.led && !g.auto[a.sport]) sharpen(g, a); else a.hold = undefined;
   const M = forecast(g, a), { hurt, load } = M, comp = compOf(a);
   a.fat += (M.fat - a.fat) * TIRE; a.bt++;
   if (hurt) { a.inj = Math.max(0, a.inj - (v.clinic > 0.6 ? 1.35 : 1)); if (a.inj < 0.5) a.inj = 0; }
   else if (M.risk && r() < M.risk && g.t - a.since > 3) { a.inj = 1 + Math.floor(r() * 4 + a.fat / 45); a.form -= 14; a.mor -= 6; toast(g, `${a.name} is injured: out for ${a.inj} month${a.inj > 1 ? 's' : ''}.`, 'bad', a.id); }
   a.ab = a.ab.map((x, i) => clamp(x + M.gain[i], 12, 99)) as Three; resum(a);
   a.fog *= 0.97; a.wide *= 0.97;
+  if (a.bt === 4 && a.b0 !== undefined && !a.led && !g.auto[a.sport] && ['str', 'fit', 'tech'].includes(a.block)) report(g, a);
   a.form += (M.form - a.form) * 0.4;
   a.mor += (M.mor - a.mor) * 0.12;
   if (comp && !hurt) a.nerve = clamp(a.nerve + [0, 0.35, 0.8][comp] * calm(g, a) * (1 + sum(g, 'nerve')) * (1 - a.nerve / 110), 0, 100);
@@ -361,12 +369,33 @@ export function toast(g: Game, text: string, tone: 'good' | 'bad' | 'info' = 'in
 }
 
 /** Change the programme. The body starts fresh with a new one. */
-export function setBlock(a: Athlete, b: BlockId): void { if (a.block !== b) { a.block = b; a.bt = 0; } }
+export function setBlock(a: Athlete, b: BlockId): void { if (a.block !== b) { a.block = b; a.bt = 0; a.b0 = a.skill; } }
+/** The player's own choice of work or effort: it also ends any fine-tuning. */
+export function choose(a: Athlete, o: { block?: BlockId; load?: Load }): void { if (a.hold) { const h = a.hold; a.hold = undefined; if (!o.block) setBlock(a, h.block); if (!o.load) a.load = h.load; } a.led = undefined; if (o.block) setBlock(a, o.block); if (o.load) { a.load = o.load; if (a.block === 'rest') setBlock(a, suggestBlock(a)); } }
+/** The big days this athlete is preparing for, in months. */
+export function bigDays(g: Game, a: Athlete): number[] {
+  const o: number[] = [], G = gamesT(g.next); if (a.aim & 1) for (const n of g.nats) if (n.sport === a.sport && n.evs.includes(a.ev)) o.push(Math.floor(n.due / 4));
+  if (a.aim & 2) { o.push(G); if (g.next >= 1924 && a.tix[a.ev] === g.next && a.inq[a.ev] !== g.next) o.push(G - 2); } return o.filter((t) => t >= g.t).sort((p, q) => p - q);
+}
+/** Two months before a big day the work gets light and the races many; afterwards the old plan goes on. */
+function sharpen(g: Game, a: Athlete): void {
+  const d = (bigDays(g, a)[0] ?? 999) - g.t, on = d >= 1 && d <= 2 && a.inj <= 0;
+  if (on && !a.hold && a.block !== 'race' && a.block !== 'rest') { a.hold = { block: a.block, bt: a.bt, load: a.load }; setBlock(a, a.sport === 'boxing' ? 'all' : 'race'); a.load = a.sport === 'swimming' || a.sport === 'boxing' || a.fat > 50 ? 1 : 2; }
+  else if (!on && a.hold) { const h = a.hold; a.hold = undefined; setBlock(a, h.block); a.bt = Math.max(0, h.bt - 2); a.load = h.load; }
+}
 /** What suits this athlete now: the part with most to gain, or a rest. */
 export function suggestBlock(a: Athlete): BlockId {
   const w = mixOf(eventOf(a.ev)), room = w.map((x, i) => x * Math.max(0, seenCap(a, i) + 2 - a.ab[i])), all = room[0] + room[1] + room[2];
   let best: BlockId = 'all', top = all; (['str', 'fit', 'tech'] as const).forEach((id, on) => { const f = clamp(1.2 - Math.max(0, (a.block === id ? a.bt : 0) - 3) * 0.1, 0.66, 1.2), v = room.reduce((n, x, i) => n + x * (i === on ? 1 + 1.15 * (1 - w[i]) : 0.6) * f, 0); if (v > top * (a.block === id ? 1 : 1.02)) { top = v; best = id; } });
   return best;
+}
+/** The plan a sensible coach would write down, and the reason in a few words. */
+export function advise(g: Game, a: Athlete): { block: BlockId; load: Load; aim: 0 | 1 | 2 | 3; why: string } {
+  const h = a.hold ?? a, base = { ...a, block: h.block, bt: h.bt }, age = ageOf(g, a), aim = g.next < 1924 || a.sport !== 'tennis' ? 3 : 2, first = a.name.split(' ')[0];
+  if (a.inj > 0) return { block: h.block, load: 1, aim, why: `${first} is hurt. Nothing to change until that heals.` };
+  if (a.fat > 62 || (h.block === 'rest' && a.fat > 30)) return { block: 'rest', load: h.load, aim, why: `${first} is worn out. Rest until the tiredness is gone.` };
+  const block = suggestBlock(base), fit = age > 17 && age < SPORTS[a.sport].peak[1] && a.mor > 45 && !a.study, load = (fit && forecast(g, { ...base, block, load: 3 }).fat < 56 ? 3 : 2) as Load;
+  return { block, load, aim, why: h.bt >= 4 && h.block !== 'all' && block !== h.block ? `${BLOCKS.find((b) => b.id === h.block)!.name} work has worn off. Time for something else.` : block === 'all' ? 'No weak spot: work on everything.' : `${BLOCKS.find((b) => b.id === block)!.name} has the most to give in this event.` };
 }
 /** What a coach left in charge does each month. */
 export function delegate(g: Game, a: Athlete): void {

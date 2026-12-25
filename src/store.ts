@@ -7,7 +7,7 @@ import type { Game } from './sim/types';
 import type { BuildingId, SportId } from './data/sports';
 
 /** The game object is changed in place; `bump` tells the screen to look again. */
-export type Panel = null | { k: 'office' } | { k: 'build'; tab?: 'venue' | 'support' | 'looks' } | { k: 'season'; key?: string } | { k: 'squad'; sport?: SportId } | { k: 'athlete'; id: number; tab?: 'overview' | 'training' | 'marks' | 'career' } | { k: 'coaches'; id?: number; tab?: 'ours' | 'hire' | 'staff' } | { k: 'sports' } | { k: 'sport'; id: SportId } | { k: 'money'; tab?: 'budget' | 'backers' | 'programmes' } | { k: 'world'; tab?: 'rank' | 'nations' | 'games' | 'heroes' | 'marks'; ev?: string } | { k: 'building'; id: number } | { k: 'trials'; sport?: SportId } | { k: 'research'; id?: string };
+export type Panel = null | { k: 'office'; tab?: 'pact' } | { k: 'nationals'; sport?: SportId } | { k: 'build'; tab?: 'venue' | 'support' | 'looks' } | { k: 'season'; key?: string } | { k: 'squad'; sport?: SportId } | { k: 'athlete'; id: number; tab?: 'overview' | 'training' | 'marks' | 'career' } | { k: 'coaches'; id?: number; tab?: 'ours' | 'hire' | 'staff' } | { k: 'sports' } | { k: 'sport'; id: SportId } | { k: 'money'; tab?: 'budget' | 'backers' | 'programmes' } | { k: 'world'; tab?: 'rank' | 'nations' | 'games' | 'heroes' | 'marks'; ev?: string } | { k: 'building'; id: number } | { k: 'trials'; sport?: SportId } | { k: 'research'; id?: string };
 export interface Placing { b: BuildingId; move?: number; ok: boolean; why: string | null; helps: string[] }
 /** What the finger paints on the grounds. */
 export type Brush = 0 | 1 | 'wipe' | BuildingId;

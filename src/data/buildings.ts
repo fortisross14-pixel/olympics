@@ -5,13 +5,13 @@ export interface BuildingDef {
   w: number; d: number; cost: number; upkeep: number; from: number; max: number;
   does: string; sports?: SportId[]; lake?: boolean; many?: boolean;
   /** how much it does for the grounds */ charm?: number; /** painted with a finger, one tile at a time */ brush?: boolean;
-  /** research that opens it */ tech?: string; /** athletes it can train at level 1, and extra per level */ room?: [number, number];
+  /** research that opens it */ tech?: string; /** building that must stand first */ after?: BuildingId; /** athletes it can train at level 1, and extra per level */ room?: [number, number];
 }
 const b = (id: BuildingId, name: string, group: BuildingDef['group'], w: number, d: number, cost: number, upkeep: number, from: number, does: string, o: Partial<BuildingDef> = {}): BuildingDef => ({ id, name, group, w, d, cost, upkeep, from, max: group === 'looks' ? 1 : 5, does, ...o });
 
 export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   hq: b('hq', 'Headquarters', 'support', 3, 2, 140, 0, 1893, 'Raises the state grant. Better offices bring better coaches.'),
-  study: b('study', 'Research office', 'support', 2, 1, 55, 0.5, 1893, 'Two people, a desk and a stopwatch. Needed for any research; each level makes it faster.'),
+  study: b('study', 'Research office', 'support', 2, 1, 55, 0.5, 1908, 'Two people, a desk and a stopwatch. Needed for any research; each level makes it faster.'),
   track: b('track', 'Running track', 'venue', 6, 4, 150, 1.5, 1893, 'Trains athletics.', { sports: ['athletics'], room: [6, 2] }),
   gym: b('gym', 'Strength hall', 'venue', 2, 2, 90, 1, 1893, 'Trains weightlifting and wrestling. Every athlete’s gym sessions happen here.', { sports: ['weightlifting', 'wrestling'], room: [4, 2] }),
   pool: b('pool', 'Swimming pool', 'venue', 4, 2, 170, 2, 1893, 'Trains swimming, and later triathlon.', { sports: ['swimming', 'triathlon'], room: [5, 2] }),
@@ -25,7 +25,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   pitch: b('pitch', 'Football pitch', 'venue', 5, 3, 160, 1.5, 1904, 'Founds the national football team.', { sports: ['football'] }),
   wall: b('wall', 'Climbing wall', 'venue', 2, 2, 260, 3, 2016, 'Trains climbing.', { sports: ['climbing'], room: [4, 1] }),
   dorm: b('dorm', 'Residence', 'support', 2, 2, 80, 0.8, 1893, 'Four beds, and two more with each level. People from far away need one.', { many: true }),
-  canteen: b('canteen', 'Canteen', 'support', 2, 2, 90, 1, 1893, 'Less fatigue, better free time. Works best next to the venues.', { many: true }),
+  canteen: b('canteen', 'Canteen', 'support', 2, 2, 90, 1, 1893, 'Less fatigue, better free time. Works best next to the venues.', { many: true, after: 'dorm' }),
   clinic: b('clinic', 'Medical clinic', 'support', 2, 2, 130, 1.6, 1893, 'Fewer and shorter injuries. Works best next to the venues.', { many: true, tech: 'sportsmed' }),
   lab: b('lab', 'Sports science lab', 'support', 2, 2, 240, 3, 1893, 'Faster technique and faster research. Works best next to the venues.', { many: true, tech: 'science' }),
   scouts: b('scouts', 'Scouting office', 'support', 2, 1, 90, 1, 1893, 'Better candidates, judged more accurately. Opens scouting trips.', { tech: 'scouting' }),

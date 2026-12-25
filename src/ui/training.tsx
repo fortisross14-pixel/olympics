@@ -2,13 +2,13 @@ import { useState, type ReactNode } from 'react';
 import { ABILITY, ABILITY_COLOR, BLOCKS, LIKES, LOADS, blockOf, mixOf, type BlockId } from '../data/training';
 import { SPORTS, eventLabel, eventOf, eventsSoon, goldLevel, type EventDef, type SportId } from '../data/sports';
 import { hostOf } from '../data/methods';
-import { costScale, dayRating, eligible, forecast, seenCap, setEvent } from '../sim/athletes';
+import { advise, bigDays, choose, costScale, dayRating, eligible, forecast, seenCap, setEvent, suggestBlock } from '../sim/athletes';
 import * as G from '../sim/game';
 import type { Athlete, Comp, Game, Load } from '../sim/types';
 import { MONTHS, fmt, markValue, yearOf } from '../sim/world';
 import { act } from '../store';
 import { sfx } from '../audio';
-import { AFace, Btn, Coin, Icon, Meter, Seg, Switch } from './bits';
+import { AFace, Btn, Coin, Icon, Seg, Switch } from './bits';
 import { CoachPick } from './coaches';
 
 /** A level in the language of the event: a time, a distance, or a number out of a hundred. */
@@ -26,38 +26,51 @@ export const lovesText = (a: Athlete) => `Loves ${LIKES[a.likes]}`;
 const RISK = (r: number): [string, 'good' | 'warn' | 'bad'] => (r < 0.05 ? ['Low', 'good'] : r < 0.14 ? ['Some', 'warn'] : ['High', 'bad']);
 const LEVER: Partial<Record<SportId, string>> = { gymnastics: 'Routine', cycling: 'The bike', wrestling: 'Sparring', archery: 'Where to practise', football: 'Youth clubs', judo: 'Weight', triathlon: 'Focus', climbing: 'Style' };
 
-/** Everything that decides the next months of one athlete: coach, programme, difficulty, competitions. */
+/** Sports in which the number of tournaments is the main lever: it belongs among the decisions, not under More. */
+const TOURNEY: Partial<Record<SportId, string>> = { tennis: 'Tournaments keep the ranking up', fencing: 'Tournaments teach the rivals’ habits', shooting: 'Matches steady the hand', boxing: 'Every bout wears the body down' };
+/** One plan, three choices: what to work on, how hard, and which day to be at their best. */
 export function TrainingTab({ g, a }: { g: Game; a: Athlete }) {
   const [err, setErr] = useState<string | null>(null), y = yearOf(g), d = SPORTS[a.sport], e = eventOf(a.ev), auto = !!g.auto[a.sport] && !a.team, led = !!a.led && !a.team, off = auto || led, evs = eventsSoon(y).filter((x) => eligible(a, x)), two = G.secondOf(g, a);
-  const set = (f: (q: Athlete) => void) => act((x) => f(x.athletes.find((z) => z.id === a.id)!)), A = a.team ? null : G.ahead(g, a), [rk, rc] = RISK(A?.risk ?? 0), now = a.skill, gold = !!e.gold && e.unit !== 'pts';
+  const set = (f: (q: Athlete) => void) => act((x) => f(x.athletes.find((z) => z.id === a.id)!)), P = a.hold ?? a, base: Athlete = { ...a, block: P.block, bt: P.bt, load: P.load }, A = a.team ? null : G.ahead(g, base), [rk, rc] = RISK(A?.risk ?? 0), now = a.skill, gold = !!e.gold && e.unit !== 'pts';
   const mate = g.athletes.find((x) => x.id === a.partner), free = a.sport === 'rowing' ? g.athletes.filter((x) => x.id !== a.id && x.sport === 'rowing' && x.sex === a.sex && x.id !== a.partner) : [], mates = g.athletes.filter((q) => q.sport === a.sport && q.id !== a.id && !q.team);
-  const gain = (b: BlockId) => (b === 'race' ? 'Form, nerve' : b === 'rest' ? 'Fresh legs' : `${(() => { const v = G.ahead(g, { ...a, block: b, bt: a.block === b ? a.bt : 0 }).up; return `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}`; })()}`);
+  const T = a.team ? null : advise(g, a), same = T && T.block === P.block && (T.block === 'rest' || T.load === P.load) && T.aim === a.aim, c = G.coachOf(g, a), days = a.team ? [] : bigDays(g, a), day = days[0], rest = P.block === 'rest';
+  const gain = (b: BlockId) => { const v = G.ahead(g, { ...base, block: b, bt: P.block === b ? P.bt : 0 }).up; return gold ? inWords(g, e, now + v) : `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}`; };
+  const meets = <Seg label="Tournaments" v={a.comp} set={(v: Comp) => set((q) => { q.comp = v; })} opts={[{ v: 0, l: 'None', h: 'Free' }, { v: 1, l: 'Some', h: <><Coin v={0.5 * costScale(y) * (a.team ? 2 : 1)} /> a month</> }, { v: 2, l: 'Many', h: <><Coin v={1.25 * costScale(y) * (a.team ? 2 : 1)} />, tiring</> }]} />;
   return <>
-    <CoachPick g={g} id={a.id} />
     {auto ? <div className="note good">The coaches run {d.name.toLowerCase()}. <Btn kind="quiet" on={() => act((x) => { delete x.auto[a.sport]; })}>Take over</Btn></div>
-      : !a.team && <Switch on={led} set={() => (a.coach === undefined && !led ? setErr('Give them a coach first.') : (setErr(null), set((q) => { q.led = !q.led; if (q.led) G.delegate(g, q); })))} t="Let the coach plan it" s="Sensible, and checked every month. A good plan of your own is about a tenth better." />}
-    {err && <p className="note bad" role="alert">{err}</p>}
-    {!a.team && <fieldset disabled={off}>
-      <h3>Programme <small>gain in the next four months</small></h3>
-      <div className="blocks" role="radiogroup" aria-label="Programme">{BLOCKS.map((b) => { const on = a.block === b.id; return <button type="button" key={b.id} role="radio" aria-checked={on} className={on ? 'on' : ''} onClick={() => { sfx.click(); set((q) => G.setBlock(q, b.id)); }}><i style={{ background: b.color }} /><b>{b.name}</b><em>{gain(b.id)}</em></button>; })}</div>
-      <p className="hint">{blockOf(a.block).does}{a.bt > 0 && ['str', 'fit', 'tech'].includes(a.block) ? ` Month ${a.bt + 1} now${a.bt > 4 ? ': it is wearing off, so change to something else' : ''}.` : ''}</p>
-      {a.block !== 'rest' && <><h3>Difficulty</h3><Seg label="Difficulty" v={a.load} set={(v: Load) => set((q) => { q.load = v; })} opts={([1, 2, 3, 4] as Load[]).map((l) => { const p = G.ahead(g, { ...a, load: l }), [t, c] = RISK(p.risk); return { v: l, l: LOADS[l], h: <span className={`rk ${c}`}>{t === 'Low' ? 'Safe' : t === 'Some' ? 'Some risk' : 'Injuries'}</span> }; })} /></>}
-      {a.study && <p className={`note ${a.load >= 3 ? 'bad' : ''}`}>Studies too, and was promised that training never gets hard.</p>}
+      : led ? <div className="note good">{c?.name ?? 'The coach'} plans this. <Btn kind="quiet" on={() => set((q) => { q.led = undefined; })}>Plan it myself</Btn></div>
+      : T && <div className={`advice ${same ? 'ok' : ''}`}><Icon n={same ? 'check' : 'star'} s={22} /><span className="who"><b>{same ? 'This is a good plan' : T.why}</b><small>{same ? T.why : `${T.block === 'rest' ? 'Rest' : `${blockOf(T.block).name}, ${LOADS[T.load].toLowerCase()}`}${T.aim !== a.aim ? ', ready for every big day' : ''}`}</small></span>{!same && <Btn kind="main" on={() => set((q) => { choose(q, { block: T.block, load: T.block === 'rest' ? undefined : T.load }); q.aim = T.aim; })}>Do this</Btn>}</div>}
+    {!a.team && <fieldset disabled={off} className="plan3">
+      <h3><i>1</i> Work on <small>{gold ? `now ${inWords(g, e, now)}, in four months` : 'gain in four months'}</small></h3>
+      <div className="blocks four" role="radiogroup" aria-label="Work on">{BLOCKS.filter((b) => b.id !== 'race' && b.id !== 'rest').map((b) => { const on = P.block === b.id; return <button type="button" key={b.id} role="radio" aria-checked={on} className={on ? 'on' : ''} onClick={() => { sfx.click(); set((q) => choose(q, { block: b.id })); }}><i style={{ background: b.color }} /><b>{b.name}</b><em>{gain(b.id)}</em></button>; })}</div>
+      <h3><i>2</i> How hard</h3>
+      <Seg label="How hard" v={rest ? 0 : P.load} set={(v: number) => set((q) => choose(q, v ? { load: v as Load } : { block: 'rest' }))} opts={[{ v: 0, l: 'Rest', h: <span className="rk good">Recover</span> }, ...([1, 2, 3, 4] as Load[]).map((l) => { const [t, k] = RISK(G.ahead(g, { ...base, block: rest ? suggestBlock(a) : P.block, load: l }).risk); return { v: l as number, l: LOADS[l], h: <span className={`rk ${k}`}>{t === 'Low' ? 'Safe' : t === 'Some' ? 'Some risk' : 'Injuries'}</span> }; })]} />
+      <h3><i>3</i> Be at their best for</h3>
+      <div className="two aims">{([[1, 'Your nationals'], [2, `The Games${g.next >= 1924 && a.sport !== 'tennis' ? ' and the qualifier' : ''}`]] as const).map(([bit, t]) => { const on = !!(a.aim & bit); return <button type="button" key={bit} className={`opt ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => { sfx.click(); set((q) => { q.aim = (q.aim ^ bit) as Athlete['aim']; }); }}><i className="box"><Icon n="check" s={14} /></i><b>{t}</b></button>; })}</div>
+      <p className="hint">{a.hold ? `Getting sharp for ${when(day ?? g.t)}. Then back to ${blockOf(a.hold.block).name.toLowerCase()}.` : day !== undefined ? `Two months before, the work turns light and the races many. Next: ${when(day)}.` : a.aim === 1 ? 'No nationals in the diary yet for this event.' : 'No big day planned: they keep building.'}</p>
+      {a.study && <p className={`note ${P.load >= 3 ? 'bad' : ''}`}>Studies too, and was promised that training never gets hard.</p>}
     </fieldset>}
-    {A && <div className="fourm"><span><small>In four months</small><b>{gold ? <>{inWords(g, e, now)} <Icon n="to" s={15} /> {inWords(g, e, now + A.up)}</> : `${Math.round(now)} to ${(now + A.up).toFixed(1)}`}</b></span><span><small>Injury risk</small><b className={rc}>{rk}, {Math.round(A.risk * 100)}%</b></span></div>}
-    {!a.team && <div className="meters"><Meter l="Tired" v={a.fat} to={A!.fat} tone={a.fat > 62 ? 'bad' : a.fat > 45 ? 'warn' : 'good'} hint="High tiredness brings injuries and slows progress." /><Meter l="Morale" v={a.mor} to={A!.mor} tone={a.mor < 35 ? 'bad' : undefined} hint="Work they enjoy, gardens and a canteen raise it. Unhappy people train badly and may leave." /><p className="hint">The mark shows where this plan takes them.</p></div>}
+    {A && <div className="fourm"><span><small>In four months</small><b>{gold ? <>{inWords(g, e, now)} <Icon n="to" s={15} /> {inWords(g, e, now + A.up)}</> : `${Math.round(now)} to ${(now + A.up).toFixed(1)}`}</b></span><span><small>Tired</small><b className={A.fat > 62 ? 'bad' : A.fat > 45 ? 'warn' : 'good'}>{A.fat > 62 ? 'Exhausted' : A.fat > 45 ? 'Tired' : 'Fresh'}</b></span><span><small>Injury risk</small><b className={rc}>{rk}</b></span></div>}
+    <CoachPick g={g} id={a.id} />
+    {err && <p className="note bad" role="alert">{err}</p>}
     <fieldset disabled={off && !a.team}>
-      {a.block !== 'rest' && a.block !== 'race' && <><h3>Local meetings <small><Coin v={[0, 0.5, 1.25][a.comp] * costScale(y) * (a.team ? 2 : 1)} /> a month</small></h3><Seg label="Local meetings" v={a.comp} set={(v: Comp) => set((q) => { q.comp = v; })} opts={[{ v: 0, l: 'None' }, { v: 1, l: 'Some', h: 'Form up' }, { v: 2, l: 'Many', h: 'Form up, tiring' }]} /></>}
+      {TOURNEY[a.sport] && !rest && <><h3>Tournaments <small>{TOURNEY[a.sport]}</small></h3>{meets}</>}
       {d.levers.length > 0 && <><h3>{LEVER[a.sport]}</h3><Seg label="Focus" v={a.lever} set={(v) => set((q) => { q.lever = v; })} opts={d.levers.map((l) => ({ v: l.id, l: l.label, h: <>{l.hint}{l.cost ? <> <Coin v={l.cost * 0.55 * costScale(y)} /></> : null}</> }))} /></>}
       {a.sport === 'climbing' && <p className="hint">{y >= g.next - 1 ? `The ${g.next} routes will reward ${['power', 'balance', 'endurance'][g.route]}.` : 'The route style is announced the year before the Games.'}</p>}
       {a.sport === 'archery' && <p className="hint">{hostOf(g.next).city} is {hostOf(g.next).wind > 0.55 ? 'a windy place' : hostOf(g.next).wind > 0.35 ? 'breezy at times' : 'a calm place'}.</p>}
       {a.sport === 'rowing' && <><h3>In the boat with</h3>{mate && <p className="mate"><AFace g={g} a={mate} s={44} /> {mate.name}</p>}{free.length ? <div className="picks">{free.map((f) => <Btn key={f.id} on={() => act((x) => { for (const q of x.athletes) if (q.partner === a.id || q.partner === f.id) q.partner = undefined; G.pair(x.athletes.find((q) => q.id === a.id)!, x.athletes.find((q) => q.id === f.id)!); })}>{mate ? 'Switch to' : 'Pair with'} {f.name}</Btn>)}</div> : !mate && <p className="hint">Sign a second rower to make a pair.</p>}</>}
       {a.sport === 'equestrian' && <><h3>{a.horse ? 'Change horse' : 'Buy a horse'}</h3><div className="picks">{G.HORSES.map((q, i) => { const c = Math.round((q.cost * costScale(y)) / 5) * 5; return <Btn key={q.n} off={g.money < c} sound="coin" on={() => setErr(act((x) => G.buyHorse(x, x.athletes.find((z) => z.id === a.id)!, i)))}>{q.n} <Coin v={c} /></Btn>; })}</div></>}
       {a.squad && <><h3>Selection</h3><Seg label="Selection" v={a.squad.pol} set={(v) => set((q) => { q.squad!.pol = v; })} opts={[{ v: 'renew', l: 'Bring in youngsters', h: 'Younger, but strangers' }, { v: 'blend', l: 'Mix', h: 'A bit of both' }, { v: 'keep', l: 'Same eleven', h: 'Know each other, get older' }]} /><p className="hint">A team is best around 27 years old and when it has played together for long.</p></>}
-      {evs.length > 1 && <label className="field">Main event <select value={a.ev} onChange={(q) => set((z) => setEvent(z, q.target.value))}>{evs.map((x) => <option key={x.id} value={x.id}>{eventLabel(x, y)}</option>)}</select></label>}
-      {evs.length > 1 && !a.team && !['rowing', 'tennis', 'equestrian'].includes(a.sport) && <label className="field">Second event <select value={a.second === null ? 'none' : a.second ?? 'auto'} onChange={(q) => set((z) => { z.second = q.target.value === 'none' ? null : q.target.value === 'auto' ? undefined : q.target.value; })}><option value="auto">Coach decides{a.second === undefined ? ` (${two ? two.name : 'none'})` : ''}</option><option value="none">None</option>{evs.filter((x) => x.id !== a.ev).map((x) => <option key={x.id} value={x.id}>{eventLabel(x, y)}</option>)}</select></label>}
+      {a.team && <><h3>Friendly matches</h3>{meets}</>}
     </fieldset>
-    {mates.length > 0 && !off && !a.team && <Btn on={() => act((x) => { for (const q of x.athletes) if (q.sport === a.sport && !q.team && !q.led) { G.setBlock(q, a.block); q.load = a.load; q.comp = a.comp; } })}>Same programme for all {mates.length + 1} in {d.name.toLowerCase()}</Btn>}
+    {!a.team && <details className="more2"><summary>More</summary>
+      {!auto && <Switch on={led} set={() => (a.coach === undefined && !led ? setErr('Give them a coach first.') : (setErr(null), set((q) => { q.led = !q.led; if (q.led) G.delegate(g, q); })))} t="Let the coach plan it" s="Sensible, and checked every month. A good plan of your own is about a tenth better." />}
+      <fieldset disabled={off}>
+        {!TOURNEY[a.sport] && !rest && <><h3>Local meetings <small>raise form, cost energy</small></h3>{meets}</>}
+        {evs.length > 1 && <label className="field">Main event <select value={a.ev} onChange={(q) => set((z) => setEvent(z, q.target.value))}>{evs.map((x) => <option key={x.id} value={x.id}>{eventLabel(x, y)}</option>)}</select></label>}
+        {evs.length > 1 && !['rowing', 'tennis', 'equestrian'].includes(a.sport) && <label className="field">Second event <select value={a.second === null ? 'none' : a.second ?? 'auto'} onChange={(q) => set((z) => { z.second = q.target.value === 'none' ? null : q.target.value === 'auto' ? undefined : q.target.value; })}><option value="auto">Coach decides{a.second === undefined ? ` (${two ? two.name : 'none'})` : ''}</option><option value="none">None</option>{evs.filter((x) => x.id !== a.ev).map((x) => <option key={x.id} value={x.id}>{eventLabel(x, y)}</option>)}</select></label>}
+        {mates.length > 0 && !off && <Btn on={() => act((x) => { for (const q of x.athletes) if (q.sport === a.sport && q.id !== a.id && !q.team && !q.led) { choose(q, { block: P.block, load: rest ? undefined : P.load }); q.aim = a.aim; q.comp = a.comp; } })}>Same plan for all {mates.length + 1} in {d.name.toLowerCase()}</Btn>}
+      </fieldset></details>}
   </>;
 }
 

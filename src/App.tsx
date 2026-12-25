@@ -78,34 +78,35 @@ function Top({ g }: { g: Game }) {
 }
 /** The one thing to aim for, and in the first years, what to do next. */
 function Goal({ g }: { g: Game }) {
-  const held = Object.keys(g.trialLog).length > 0, trial = g.jobs.some((j) => j.k === 'trial'), far = (k: string) => k.startsWith('country'), star = [...g.athletes].sort((a, b) => outlook(g, b).d - outlook(g, a).d)[0], first = g.next === 1896, has = (b: string) => g.buildings.some((q) => q.b === b), steps: Array<[string, boolean, Panel]> = [
-    ['Build a running track', has('track'), { k: 'build', tab: 'venue' }],
-    ['Draw a road from the gate to the track', g.buildings.some((b) => b.b === 'track' && G.linked(g, b)), { k: 'building', id: g.buildings.find((b) => b.b === 'track')?.id ?? 0 }],
-    ['Press play until the track opens', !!g.buildings.find((b) => b.b === 'track')?.lv, null],
+  const held = Object.keys(g.trialLog).length > 0, trial = g.jobs.some((j) => j.k === 'trial'), star = [...g.athletes].sort((a, b) => outlook(g, b).d - outlook(g, a).d)[0], first = g.next === 1896, has = (b: string) => g.buildings.some((q) => q.b === b);
+  const sp = g.pact.sports.find((s) => has(SPORTS[s].home)) ?? g.pact.sports[0] ?? 'athletics', home = SPORTS[sp].home, venue = BUILDINGS[home].name.toLowerCase(), at = g.buildings.find((b) => b.b === home), n = G.peopleOf(g), nat = g.nats.length > 0 || g.natLog.length > 0, room = G.placesLeft(g) > 0;
+  const steps: Array<[string, boolean, Panel]> = [
+    [`Build a ${venue}`, !!at, { k: 'build', tab: 'venue' }],
+    [`Draw a road from the gate to the ${venue}`, !!at && (at.b === 'gym' || G.linked(g, at)), { k: 'building', id: at?.id ?? 0 }],
+    [`Press play until the ${venue} opens`, !!at?.lv, null],
     ['Plan your first trials', trial || held, { k: 'trials' }],
     ['Press play until the day of the trials', held, null],
-    [star ? `Choose a programme for ${star.name}` : 'Hold trials for another event', !!star && g.tips.includes('train'), star ? { k: 'athlete', id: star.id, tab: 'training' } : { k: 'trials' }],
-    ['Build a residence for people from far away', has('dorm'), { k: 'build', tab: 'support' }],
-    ['Invite the whole country to trials', Object.keys(g.trialLog).some(far) || g.jobs.some((j) => j.who === 'country'), { k: 'trials' }],
+    ['Sign somebody: hold more trials', n > 0, { k: 'trials' }],
+    [star ? `Choose a plan for ${star.name}` : 'Hold trials for another event', !!star && g.tips.includes('train'), star ? { k: 'athlete', id: star.id, tab: 'training' } : { k: 'trials' }],
     ['Hire a coach who suits your athletes', g.coaches.length > 0, { k: 'coaches', tab: 'hire' }],
     ['Give every athlete a coach', g.athletes.some((a) => a.coach !== undefined), { k: 'coaches' }],
-    ['Open a research office', G.canStudy(g) || has('study'), { k: 'build', tab: 'support' }],
-    ['Choose something to research', g.study.length + g.methods.length > 0, { k: 'research' }],
+    ['Organise your national championships', nat, { k: 'nationals', sport: star?.sport }],
+    ...(room ? [['Build a residence for people from far away', has('dorm'), { k: 'build', tab: 'support' }], ['Fill your last places: invite the whole country', !room, { k: 'trials' }]] as Array<[string, boolean, Panel]> : []),
   ], now = steps.find((x) => !x[1]);
   const next = first ? null : todo(g).find((x) => x.tone === 'bad' || x.tone === 'warn');
   useEffect(() => { if (first && S.ui.panel?.k === 'athlete' && S.ui.panel.tab === 'training' && !g.tips.includes('train')) act((x) => { x.tips.push('train'); }); });
   if (g.modals.length) return null;
-  return <div className="goal"><small>{phase(g)}</small><b>{g.goal?.text}</b>{first && now && <button type="button" onClick={() => { sfx.click(); if (now[2]) ui({ panel: now[2] }); else setSpeed(2); }}><span>{steps.indexOf(now) + 1}</span>{now[0]}</button>}{next && <button type="button" className="alert" onClick={() => { sfx.click(); ui({ panel: next.go as unknown as Panel }); }}><span>!</span>{next.t}</button>}</div>;
+  return <div className="goal"><small>{phase(g)}</small><b>{g.goal?.text}</b><button type="button" className="lim" onClick={() => { sfx.click(); ui({ panel: { k: 'office', tab: 'pact' } }); }}><Icon n="squad" s={18} /> {n} of {g.pact.places} athletes, {g.pact.sports.length} of {g.pact.max} sports</button>{first && now && <button type="button" onClick={() => { sfx.click(); if (now[2]) ui({ panel: now[2] }); else setSpeed(2); }}><span>{steps.indexOf(now) + 1}</span>{now[0]}</button>}{next && <button type="button" className="alert" onClick={() => { sfx.click(); ui({ panel: next.go as unknown as Panel }); }}><span>!</span>{next.t}</button>}</div>;
 }
 /** Where we are in the four years. */
 function phase(g: Game): string {
   const m = G.monthsToGames(g); return m <= 2 ? `${g.next}: the Games are here` : m <= 12 ? `${g.next}: the year of the Games` : m <= 24 ? `${g.next}: earn the places` : m <= 36 ? `${g.next}: compete and compare` : `${g.next}: build and recruit`;
 }
 function Dock({ g }: { g: Game }) {
-  const p = S.ui.panel?.k, sp = S.ui.speed, tab = S.ui.touch || window.innerWidth < 1500, group: Record<string, string> = { athlete: 'squad', sport: 'sports' }, cur = p ? group[p] ?? p : '';
+  const p = S.ui.panel?.k, sp = S.ui.speed, tab = S.ui.touch || window.innerWidth < 1500, group: Record<string, string> = { nationals: 'season', athlete: 'squad', sport: 'sports' }, cur = p ? group[p] ?? p : '';
   const it: Array<['office' | 'build' | 'season' | 'trials' | 'squad' | 'coaches' | 'sports' | 'research' | 'world', string]> = [['office', 'Office'], ['build', 'Build'], ['season', 'Season'], ['trials', 'Trials'], ['squad', 'Athletes'], ['coaches', 'Coaches'], ['sports', 'Sports'], ['research', 'Research'], ['world', 'World']];
   // a dot means: something here is waiting for you
-  const jobs = todo(g), dot: Record<string, string | false> = { office: jobs.some((x) => x.tone === 'bad') && 'Something is wrong', coaches: g.athletes.length > 0 && g.athletes.some((a) => a.coach === undefined) && g.coaches.some((c) => G.usedBy(g, c) < G.roomOf(c)) && 'Someone has no coach', trials: g.wanted.some((w) => !G.signWhy(g, w.p)) ? 'Someone is ready to join' : !g.jobs.length && g.t - Math.max(-6, ...Object.values(g.trialLog)) > 20 && 'No trials for a long time', research: G.canStudy(g) && !g.study.length && G.projects(g).some((m) => !G.studyWhy(g, m)) && 'Nobody is researching' };
+  const jobs = todo(g), dot: Record<string, string | false> = { office: jobs.some((x) => x.tone === 'bad') && 'Something is wrong', coaches: g.athletes.length > 0 && g.athletes.some((a) => a.coach === undefined) && g.coaches.some((c) => G.usedBy(g, c) < G.roomOf(c)) && 'Someone has no coach', trials: g.wanted.some((w) => !G.signWhy(g, w.p)) ? 'Someone is ready to join' : !g.jobs.length && G.placesLeft(g) > 0 && g.t - Math.max(-6, ...Object.values(g.trialLog)) > 20 && 'No trials for a long time', research: G.canStudy(g) && !g.study.length && G.projects(g).some((m) => !G.studyWhy(g, m)) && 'Nobody is researching' };
   const l = [...g.athletes].sort((a, b) => outlook(g, b).d - outlook(g, a).d), max = Math.max(0, Math.floor((window.innerWidth - (tab ? 1010 : 1070)) / 62));
   return <nav className="dock"><div className="tabs">{it.map(([k, n]) => <button type="button" key={k} className={cur === k ? 'on' : ''} aria-pressed={cur === k} onClick={() => { sfx.click(); ui({ panel: cur === k ? null : ({ k } as Panel), placing: null, brush: null }); }}><Icon n={k} s={26} />{n}{dot[k] && <i className="dot" title={dot[k] as string} />}</button>)}</div>
     <div className="squad">{l.slice(0, max).map((a) => { const bad = a.inj > 0 || !!(a.up && a.up > g.t), tir = a.fat > 60, o = outlook(g, a); return <button type="button" key={a.id} className={`${o.c} ${S.ui.panel?.k === 'athlete' && S.ui.panel.id === a.id ? 'on' : ''}`} title={`${a.name}, ${SPORTS[a.sport].name}. ${bad ? 'Out of action' : tir ? 'Exhausted' : o.t}`} onClick={() => { sfx.click(); ui({ panel: { k: 'athlete', id: a.id } }); }}><AFace g={g} a={a} s={54} />{bad ? <i className="bad"><Icon n="hurt" s={14} /></i> : tir ? <i className="warn">!</i> : null}</button>; })}{max > 0 && l.length > max && <button type="button" className="more" onClick={() => ui({ panel: { k: 'squad' } })}>+{l.length - max}</button>}</div>

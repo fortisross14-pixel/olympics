@@ -24,18 +24,23 @@ export function answer(g: Game, st: BotStyle, log?: (g: Game) => void): void {
         const v = p.a.pot + p.a.fog; if (v < G0 - (pol === 'novice' || G.people(g) < 3 ? 20 : 10)) continue;
         let why = G.signWhy(g, p);
         if (why?.k === 'money' || g.money < p.fee + (pol === 'reckless' ? 0 : 12)) continue;
-        if (why && (why.k === 'bed' || why.k === 'place') && pol !== 'novice') { const w = g.athletes.filter((a) => !a.team && !a.partner && (why!.k === 'bed' ? a.far : SPORTS[a.sport].home === SPORTS[p.a.sport].home)).sort((a, b) => val(g, a) - val(g, b))[0]; if (w && val(g, w) < v - 5) { G.leave(g, w); why = G.signWhy(g, p); } }
+        if (why && (why.k === 'bed' || why.k === 'place' || why.k === 'limit') && pol !== 'novice') { const w = g.athletes.filter((a) => !a.team && !a.partner && (why!.k === 'limit' ? true : why!.k === 'bed' ? a.far : SPORTS[a.sport].home === SPORTS[p.a.sport].home)).sort((a, b) => val(g, a) - val(g, b))[0]; if (w && val(g, w) < v - 5) { G.leave(g, w); why = G.signWhy(g, p); } }
         if (why) { if (v > G0 - 5) G.shortlist(g, p); } else G.sign(g, p);
       }
       g.modals.shift();
     } else if (m.k === 'select') { g.modals.shift(); const e = G.affordable(g, g.next, goldLevel(g.next) - (pol === 'novice' ? 30 : 13)), why = G.openGames(g, e); if (why) throw new Error(`team refused: ${why}`); }
     else if (m.k === 'card') { const c = CARDS.find((x) => x.id === m.id)!, r = R(g), gentle = (k: 'a' | 'b') => (c[k].fx.skip || c[k].fx.risk?.[1].ban ? -5 : 0) + (c[k].fx.money ?? 0) * 0.02 + (c[k].fx.morale ?? 0) * 0.05; g.modals.shift(); const k = pol === 'novice' || pol === 'reckless' ? (r() < 0.5 ? 'a' : 'b') : gentle('a') >= gentle('b') ? 'a' : 'b'; G.applyFx(g, c[k].fx, g.athletes.find((a) => a.id === m.ath)); }
-    else if (m.k === 'method') { g.ideas.push(m.ids[0]); g.modals.shift(); }
-    else if (m.k === 'cycle') { if (m.sides) g.side = { ...m.sides[0] }; g.modals.shift(); }
+    else if (m.k === 'method') { G.bringHome(g, m.ids[0]); g.modals.shift(); }
+    else if (m.k === 'cycle') sign(g, st, pol);
     else if (m.k === 'crisis') { g.modals.shift(); if (G.takeLoan(g)) G.administration(g); }
     else if (m.k === 'retire') { for (const id of m.ids) { const a = g.athletes.find((x) => x.id === id); if (a) G.retireAs(g, id, G.coachQ(g, a) > 2 && g.coaches.length < 12); } g.modals.shift(); }
     else g.modals.shift();
   }
+}
+/** Which agreement, and which sports: those with people first, then the venues this player likes. */
+function sign(g: Game, st: BotStyle, pol: Policy): void {
+  const m = g.modals.find((x) => x.k === 'cycle')!, k = pol === 'reckless' ? 2 : pol === 'novice' ? 0 : 1, o = m.offers![k], ok = G.pactSports(g), like = (s: SportId) => g.athletes.filter((a) => a.sport === s).length * 5 + (s === 'athletics' ? 40 : 0) + (st.venues.includes(SPORTS[s].home) ? 12 : 0) + (g.buildings.some((b) => b.b === SPORTS[s].home) ? 9 : 0);
+  const why = G.signPact(g, k, [...ok].sort((a, b) => like(b) - like(a)).slice(0, o.sports)); if (why) throw new Error(`agreement refused: ${why}`);
 }
 export function botPlay(g: Game, st: BotStyle, until: number, log?: (g: Game) => void, each?: (g: Game) => void): void {
   let guard = 0;
@@ -53,12 +58,13 @@ function manage(g: Game, st: BotStyle): void {
   const venues = pol === 'broad' ? [...new Set([...st.venues, ...EVERY])] : pol === 'specialist' ? st.venues.slice(0, 1) : st.venues;
   if (!g.buildings.some((b) => b.b === 'track')) { const p = G.autoSpot(g, 'track'); if (p) G.build(g, 'track', ...p); }
   if (pol !== 'novice') { const b = g.buildings.find((q) => BUILDINGS[q.b].group !== 'looks' && !G.linked(g, q)); if (b && g.money > 40) G.connect(g, b.id); if (g.t % 12 === 6 && g.money > save + 60) green(g); }
+  if (g.pact.sports.length < g.pact.max) { const s = G.pactSports(g).find((x) => !g.pact.sports.includes(x)); if (s) G.addSport(g, s); }
   if (pol === 'novice') { for (const a of g.athletes) if (!a.team) { a.led = undefined; a.block = 'all'; a.load = 2; } } else if (pol === 'handson') hands(g); else if (G.people(g) > 16) { for (const s of openSports(g)) g.auto[s] = true; } else for (const a of g.athletes) a.led = true;
   if (g.coaches.length) G.assignBest(g, g.athletes.filter((a) => a.coach === undefined));
   if (pol === 'novice' && g.t % 6) return;
   for (const w of [...g.wanted]) if (!G.signWhy(g, w.p) && g.money > w.p.fee + 15) G.sign(g, w.p);
   if (g.offers.length && g.deals.length < G.dealSlots(g)) { const o = g.offers.filter((d) => d.need.k !== 'host' && (d.need.k !== 'abroad' || y > 1905)).sort((a, b) => b.monthly - a.monthly)[0]; if (o) G.takeOffer(g, o.id); }
-  g.host = g.t > 30 && G.hostPay(g) > G.hostCost(g);
+  if (!g.jobs.some((j) => j.k === 'trial') && G.monthsToGames(g) < 15 && G.monthsToGames(g) > 3 && g.t % 3 === 0) { G.coachesHold(g, true); for (const n of g.nats) n.watch = false; }
   g.habit.spring = g.deals.some((d) => d.need.k === 'abroad') || net > 10 * (y > 1950 ? 3 : 1) ? 'best' : 'none';
   if (pol === 'commercial') g.habit.tour = 'all';
   const progs: string[] = net < (pol === 'academy' ? 5 : 9) * (y > 1950 ? 2.5 : 1) ? [] : pol === 'academy' ? ['schools', 'clubs', 'grants'] : pol === 'commercial' ? ['open'] : pol === 'science' ? ['coaching'] : ['clubs', 'schools'];
@@ -66,7 +72,7 @@ function manage(g: Game, st: BotStyle): void {
   if (net < -4 && careful) for (const p of Object.values(g.progs)) p.on = false;
   // living beyond our means: part with whoever has least ahead of them, and with idle coaches
   if (careful && pol !== 'novice' && net < -5 && g.money < -net * 26 + save) { const w = g.athletes.filter((a) => !a.team && !a.partner && !a.medals[0]).sort((a, b) => val(g, a) - val(g, b)); for (const a of w.slice(0, Math.max(1, Math.round(w.length * 0.06)))) if (G.people(g) > 5) G.leave(g, a); const c = g.coaches.find((x) => !G.usedBy(g, x)); if (c) G.fireCoach(g, c.id); }
-  const room = openSports(g).some((s) => s !== 'football' && G.placesOf(g, s).used < G.placesOf(g, s).of), thin = G.people(g) < 4 + (y - 1893) / 8, left = G.monthsToGames(g);
+  const room = (G.placesLeft(g) > 0 || g.t % 12 === 0) && openSports(g).some((s) => s !== 'football' && G.placesOf(g, s).used < G.placesOf(g, s).of), thin = G.people(g) < 4 + (y - 1893) / 8, left = G.monthsToGames(g);
   if (!g.jobs.some((j) => j.k === 'trial') && room && left > 6 && (thin ? g.t % 5 === 0 : g.t % 14 === 0)) {
     const evs = [...G.trialEvents(g)].filter((e) => G.placesOf(g, e.sport).used < G.placesOf(g, e.sport).of).map((e) => ({ e, v: Math.max(-40, ...g.athletes.filter((a) => a.ev === e.id).map((a) => val(g, a) - goldLevel(y))) - (e.sport === 'athletics' ? 3 : 0) })).sort((a, b) => a.v - b.v).slice(0, 2).map((x) => x.e.id);
     for (const who of (pol === 'academy' ? ['school', 'country', 'local'] : ['scouts', 'country', 'school', 'local']) as G.Reach[]) for (const days of [1, 0] as const) { const s: G.Spec = { k: 'trial', who, evs: days ? evs : evs.slice(0, 1), days, rep: pol === 'novice' ? 0 : 1, wait: 4 }; if (evs.length && !g.jobs.length && !G.jobWhy(g, s) && g.money > G.jobCost(g, s) * 1.4 + (thin ? 0 : 30) && drained(g, G.trialKey(who, evs[0])) < 0.6) G.plan(g, s); }

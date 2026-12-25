@@ -3,6 +3,7 @@ import type { BlockId, Three } from '../data/training';
 import type { Gifts } from '../data/gifts';
 import type { Craft } from '../data/coaching';
 import type { Job } from '../data/trials';
+import type { Nat } from '../data/nationals';
 import type { Contest } from './contest';
 
 export type Load = 1 | 2 | 3 | 4;
@@ -20,6 +21,9 @@ export interface Athlete {
   ab: Three; cap: Three;
   /** the monthly programme, how many months it has run, and whether the coach decides it */
   block: BlockId; bt: number; led?: boolean;
+  /** what to be at their best for: 0 nothing, 1 the nationals, 2 the Games, 3 both */ aim: 0 | 1 | 2 | 3;
+  /** the plan to go back to after a big day */ hold?: { block: BlockId; bt: number; load: Load };
+  /** level when this programme began */ b0?: number;
   /** what they enjoy: gym, venue, technique, free time, competing */
   likes: number;
   /** far from home: needs a bed */ far?: boolean; /** studies: was promised that training never gets hard */ study?: boolean;
@@ -84,9 +88,16 @@ export interface Legend { id: number; seed: number; name: string; sex: 'M' | 'W'
 
 export interface CardChoice { label: string; result: string; fx: Fx }
 export interface Fx { money?: number; trust?: number; morale?: number; skill?: number; injury?: number; nerve?: number; fat?: number; prospect?: number; ban?: number; leave?: boolean; monthly?: number; form?: number; fame?: number; risk?: [number, Fx, string]; skip?: boolean; pot?: number }
+/** The agreement with the committee for one cycle. */
+export interface Pact { k: 0 | 1 | 2; places: number; /** how many sports it covers */ max: number; sports: SportId[]; coaches: number; /** favours already asked for */ asked: Array<'place' | 'sport'>; /** was the target met? */ met?: boolean }
+/** One of the three agreements on the table. */
+export interface Offer { k: 0 | 1 | 2; places: number; sports: number; goal: Goal; cash: number; /** paid if the target is met */ prize: number }
+/** One event of a national championship, for the report. */
+export interface NatRow { ev: string; pod: Podium[]; mine: Array<{ id: number; place: number; mark?: string; pb?: boolean }> }
 export type Modal =
   | { k: 'welcome' }
-  | { k: 'cycle'; goal: Goal; year: number; sides?: Side[] }
+  | { k: 'cycle'; goal: Goal; year: number; sides?: Side[]; offers?: Offer[]; lines?: Array<[string, number]> }
+  | { k: 'nat'; name: string; y: number; rows: NatRow[]; gate: number; cost: number; sport: SportId }
   | { k: 'crisis' }
   | { k: 'news'; title: string; text: string; tone?: 'war' | 'good' }
   | { k: 'scout'; list: Prospect[]; title: string; from?: string; /** the trial day itself, still to be watched */ show?: { evs: string[]; date: string; who: string } }
@@ -121,11 +132,11 @@ export interface Game {
   pool: Coach[];
   /** what the nation is naturally good at */ gifts: Gifts;
   /** research done */ methods: string[]; study: Study[]; /** ideas brought home from the Games: half price */ ideas: string[];
-  /** dates in the diary: trials and interviews */ jobs: Job[]; trialLog: Record<string, number>; wanted: Wanted[];
+  /** dates in the diary: trials and interviews */ jobs: Job[]; /** national championships in the diary, and the weeks of those already held */ nats: Nat[]; natLog: number[]; pact: Pact; /** paid by the committee if the target is met */ purse: number; trialLog: Record<string, number>; wanted: Wanted[];
   /** state of the random numbers, saved so that a reload never changes what happens next */ rs: number;
   /** 1 relaxed, 2 normal, 3 demanding */ hard: 1 | 2 | 3; /** first year of this game */ from: number;
   /** the season: who goes where, by meeting; standing orders by kind; which ones to attend in person; hosting the nationals */
-  plans: Record<string, MeetPlan>; habit: Partial<Record<MeetKind, MeetPlan>>; watch: Partial<Record<MeetKind, boolean>>; host: boolean;
+  plans: Record<string, MeetPlan>; habit: Partial<Record<MeetKind, MeetPlan>>; watch: Partial<Record<MeetKind, boolean>>;
   /** good people at clubs around the country, by event */ clubs: Record<string, Rival[]>; circuit: Winners[];
   deals: Deal[]; offers: Deal[]; loan: Loan | null; loans: number; /** month until which the state runs the books */ admin: number;
   /** long-term programmes: running or not, and how far they have come (0..1) */ progs: Record<string, { on: boolean; v: number }>;
@@ -144,5 +155,5 @@ export interface Game {
 }
 export interface Entry { ev: string; ids: number[] }
 /** The Games, or a smaller meeting run by the same rules (`meet` is set). */
-export interface GamesState { y: number; name: string; city: string; host: string; meet?: { kind: MeetKind; key: string; weaker: number }; entries: Entry[]; order: string[]; i: number; res: GamesResult; phase: 'open' | 'run' | 'close'; best: number;
+export interface GamesState { y: number; name: string; city: string; host: string; meet?: { kind: MeetKind; key: string; weaker: number; /** our own championships: tickets, bill, place */ gate?: number; cost?: number; at?: 0 | 1; sport?: SportId; auto?: boolean }; entries: Entry[]; order: string[]; i: number; res: GamesResult; phase: 'open' | 'run' | 'close'; best: number;
   /** the event being played, so that closing the page never replays or repeats a round */ live?: Contest; prize?: number; pbs?: string[] }

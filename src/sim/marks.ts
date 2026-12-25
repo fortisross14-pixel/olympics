@@ -39,21 +39,23 @@ export function secondOf(g: Game, a: Athlete): EventDef | undefined {
   if (a.second) return l.find((e) => e.id === a.second);
   const f = eventOf(a.ev).fam; return l.filter((e) => e.fam === f && eventOffset(a, e) > -6).sort((p, q) => eventOffset(a, q) - eventOffset(a, p))[0];
 }
-/** From 1924 there are two doors: top three at the national championships, then top four or the standard at the Olympic qualifier.
+/** Nobody goes to the Games without a top three at a national championship. From 1924 there is a second door: top four or the standard at the Olympic qualifier.
  *  A top-four place at the autumn championships the year before opens both at once. Tennis goes by the world ranking. */
 export const hasTicket = (g: Game, a: Athlete, ev = a.ev) => !!a.team || a.tix[ev] === g.next;
 export function qualified(g: Game, a: Athlete, year: number, ev = a.ev): boolean {
-  if (year < 1924 || (a.team && year < 1960)) return true;
+  if (a.team && (year < 1960 || year < 1924)) return true;
+  if (year < 1924) return a.tix[ev] === year;
   if (a.sport === 'tennis') return worldRank(a) <= 16;
   return a.inq[ev] === year;
 }
 /** How far along the road to the Games: nothing yet, a start at the qualifier, or in. */
 export const stage = (g: Game, a: Athlete, ev = a.ev): 0 | 1 | 2 => (qualified(g, a, g.next, ev) ? 2 : hasTicket(g, a, ev) ? 1 : 0);
 export function qualWhy(g: Game, a: Athlete, y: number, ev = a.ev): string {
+  if (y < 1924) return hasTicket(g, a, ev) ? 'Has a place at the Games' : 'Needs a top three at your national championships';
   if (a.sport === 'tennis') return `World ranking ${worldRank(a)}, needs 16`;
   if (a.inq[ev] === y) return 'Has a place at the Games';
   const e = eventOf(ev), s = standardOf(y), mark = e.gold && e.unit !== 'pts' ? fmt(e, markValue(e, s, y)) : '';
-  return hasTicket(g, a, ev) ? `At the qualifier: top four${mark ? `, or ${mark}` : ''}` : 'Needs a top three at the national championships';
+  return hasTicket(g, a, ev) ? `At the qualifier: top four${mark ? `, or ${mark}` : ''}` : 'Needs a top three at your national championships';
 }
 /** Why this athlete may not start in this event; null when they may. The one rule book for screens, coaches and saves. */
 export function entryWhy(g: Game, a: Athlete, e: EventDef, year: number): string | null {

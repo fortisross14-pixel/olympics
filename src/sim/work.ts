@@ -3,6 +3,7 @@ import { SPORTS, SPORT_LIST, eventLabel, eventOf, goldLevel, type SportId } from
 import { DAYS, NOTICE, REACH, REPORTS, TALKS, TALK_PEOPLE, type Days, type Job, type Reach, type Spec } from '../data/trials';
 import { ageOf, costScale, drained, levelOf, makeCoach, placesOf, recruits, toast, trialEvents, trialKey, turnout } from './athletes';
 import { bestMatch } from './coaching';
+import { peopleOf } from './pact';
 import { frozen } from './money';
 import { clamp } from './rng';
 import { sign, signWhy } from './game';
@@ -29,6 +30,7 @@ export function reachWhy(g: Game, r: Reach): string | null { const n = REACH[r].
 export function jobWhy(g: Game, s: Spec): string | null {
   if (frozen(g)) return frozen(g);
   if (g.jobs.length >= JOBS_MAX) return 'Two dates in the diary already';
+  if (s.k === 'coach' && g.coaches.length >= g.pact.coaches) return `The agreement pays for ${g.pact.coaches} coaches`;
   if (s.k === 'trial') {
     const why = reachWhy(g, s.who); if (why) return why;
     if (!s.evs.length) return 'Choose an event';
@@ -39,7 +41,7 @@ export function jobWhy(g: Game, s: Spec): string | null {
 }
 export function plan(g: Game, s: Spec): string | null {
   const why = jobWhy(g, s); if (why) return why;
-  g.money -= jobCost(g, s); let due = weekNow(g) + Math.max(1, s.wait); while (g.jobs.some((j) => j.due === due)) due++;
+  g.money -= jobCost(g, s); let due = weekNow(g) + Math.max(1, s.wait); while (g.jobs.some((j) => j.due === due) || g.nats.some((n) => n.due === due)) due++;
   g.jobs.push({ ...s, evs: [...s.evs], id: newId(g), from: weekNow(g), due }); g.jobs.sort((a, b) => a.due - b.due); return null;
 }
 /** Called off: half the money comes back. */
@@ -72,7 +74,7 @@ export { bestMatch };
 // ---------- people who act for you ----------
 /** A chief scout on duty plans a trial each spring for the event that needs it most. */
 export function scoutPlans(g: Game): void {
-  if (!g.duty.scout || !g.staff.scout || g.jobs.some((j) => j.k === 'trial')) return;
+  if (peopleOf(g) >= g.pact.places || !g.duty.scout || !g.staff.scout || g.jobs.some((j) => j.k === 'trial')) return;
   const ev = weakest(g); if (!ev) return; const s: Spec = { k: 'trial', who: levelOf(g, 'dorm') ? 'country' : 'local', evs: [ev], days: 0, rep: 1, wait: 4 };
   if (g.money < jobCost(g, s) * 3 || plan(g, s)) return;
   toast(g, `${g.staff.scout.name} is planning trials for ${eventLabel(eventOf(ev), yearOf(g)).toLowerCase()}.`, 'info');
@@ -87,7 +89,7 @@ export function coachesRecruit(g: Game): void {
     const s: SportId = d.id; if (!g.auto[s] || s === 'football' || !g.coaches.length) continue;
     const mine = g.athletes.filter((a) => a.sport === s), evs = trialEvents(g, s), q = placesOf(g, s), fee = Math.round(8 * costScale(yearOf(g)));
     const missing = evs.filter((e) => { const l = mine.filter((a) => a.ev === e.id && ageOf(g, a) < d.peak[1]); return s === 'rowing' ? l.length < 2 : !l.length; }).map((e) => e.id);
-    if (!missing.length || q.used >= q.of || g.money < fee * 4) continue;
+    if (peopleOf(g) >= g.pact.places || !missing.length || q.used >= q.of || g.money < fee * 4) continue;
     g.money -= fee;
     for (const p of recruits(g, missing.slice(0, 3), { who: 'local', days: 1, rep: 1, n: 5, lift: 1.8 }).sort((a, b) => b.a.pot + b.a.fog - a.a.pot - a.a.fog)) {
       const k = missing.indexOf(p.a.ev); if (k < 0 || signWhy(g, p) || g.money < p.fee * 2.5) continue;

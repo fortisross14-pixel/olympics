@@ -8,6 +8,7 @@ import { MONTHS } from '../sim/world';
 import { ui, type Panel } from '../store';
 import { AFace, Coin, Icon, Line } from './bits';
 import { Side } from './side';
+import { PactBox } from './pact';
 
 export const goTo = (go: Go) => ui({ panel: go as unknown as Panel });
 export const chance = (p: number) => (p > 0.8 ? 'Almost certain' : p > 0.55 ? 'Likely' : p > 0.3 ? 'Even chance' : p > 0.12 ? 'Outside chance' : 'Unlikely');
@@ -29,6 +30,7 @@ export function OfficePanel({ g }: { g: Game }) {
       <p className="targets"><small>Target</small><b>{g.goal?.text}</b>{g.side && <><small>Second target</small><b className={g.side.lost ? 'no' : ''}>{g.side.text}{g.side.k === 'solvent' ? (g.side.lost ? ' (missed)' : '') : ` (${g.side.done}/${g.side.n})`}</b></>}</p>
     </div>
     <div>
+      <PactBox g={g} />
       <h3>Next dates</h3>
       <ul className="dates">{ms.map((m) => { const n = G.goers(g, m).length; return <li key={m.key}><button type="button" onClick={() => ui({ panel: { k: 'season', key: m.key } })}><time>{MONTHS[m.t % 12].slice(0, 3)}<small>{m.y}</small></time><span className="who"><b>{m.name}</b><small>{m.city || natName(g.nat, m.y)}</small></span><em className={n ? 'good' : 'low'}>{n ? `${n} going` : 'Nobody'}</em></button></li>; })}{!ms.length && <li className="hint">No meetings while the war lasts.</li>}</ul>
       <h3>Money, next two years <small>{low < 0 ? 'runs out' : 'if nothing changes'}</small></h3>

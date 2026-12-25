@@ -1,6 +1,8 @@
 import { country, natName } from '../data/countries';
-import { CANCELLED, gamesT, hostOf, windowT } from '../data/methods';
+import { CANCELLED, gamesT, hostOf, isWar, windowT } from '../data/methods';
 import { GROUPS, MEETS, meetsOf, type Meet } from '../data/season';
+import { PLACE, type Nat } from '../data/nationals';
+import { natCost, natDone, natGate, natName2, natShare } from './nationals';
 import { SPORTS, eventLabel, eventOf, eventsIn, eventsSoon, goldLevel, nextGames, type EventDef, type SportId } from '../data/sports';
 import { giftLift, giftOf } from '../data/gifts';
 import { ageOf, around, costScale, dayRating, eventOffset, guess, makeAthlete, modSum, openSports, progress, placesOf, quality, signFee, sizeOf, standardOf, toast } from './athletes';
@@ -9,15 +11,14 @@ import { mixOf } from '../data/training';
 import { addMark, canEnter, entryWhy, hasTicket, party, perEvent, qualified, seats, secondOf, stage, teamFrom, tell } from './marks';
 import { count } from './money';
 import { clamp, gauss, hash } from './rng';
-import type { Athlete, Entry, Game, GamesState, MeetKind, MeetPlan, Modal, Podium, Prospect, Rival } from './types';
+import type { Athlete, Entry, Game, GamesState, MeetKind, MeetPlan, Modal, NatRow, Podium, Prospect, Rival } from './types';
 import { R, decYear, eventSex, lastName, makeName, newId, rivalNow, tryRecord, yearOf } from './world';
 
 // ---------- the calendar ----------
 const labelOf = (y: number) => (y === 2021 ? 2020 : nextGames(y));
-export const seasonOf = (g: Game, y: number): Meet[] => { const open = openSports(g); return meetsOf(y, labelOf(y), g.nat, !!CANCELLED[labelOf(y)]).filter((m) => !m.grp || GROUPS.find((q) => q.id === m.grp)!.sports.some((s) => open.includes(s) && s !== 'football')); };
-const inGroup = (m: Meet, s: SportId) => !m.grp || GROUPS.find((q) => q.id === m.grp)!.sports.includes(s);
-/** National championships that open the door to the next Games: this year's and last year's. */
-export const counts = (g: Game, y: number) => y >= g.next - 1 && y <= g.next;
+const natMeet = (g: Game, n: Nat): Meet => { const w = n.due, t = Math.floor(w / 4); return { key: `nat-${n.id}`, kind: 'nat', name: natName2(n.sport), t, w: w % 4, y: 1893 + Math.floor(t / 12), city: n.at ? 'The capital' : 'Your campus', nat: g.nat, own: n }; };
+export const seasonOf = (g: Game, y: number): Meet[] => { const open = openSports(g); return [...meetsOf(y, labelOf(y), !!CANCELLED[labelOf(y)]).filter((m) => !m.grp || GROUPS.find((q) => q.id === m.grp)!.sports.some((s) => open.includes(s) && s !== 'football')), ...g.nats.map((n) => natMeet(g, n)).filter((m) => m.y === y)].sort((a, b) => a.t - b.t || a.w - b.w); };
+const inGroup = (m: Meet, s: SportId) => (m.own ? m.own.sport === s : !m.grp || GROUPS.find((q) => q.id === m.grp)!.sports.includes(s));
 /** The next meetings, soonest first. */
 export function upcoming(g: Game, n: number): Meet[] { const y = yearOf(g), out: Meet[] = []; for (let q = y; q < y + 4 && out.length < n; q++) out.push(...seasonOf(g, q).filter((m) => m.t * 4 + m.w > g.t * 4 + g.wk)); return out.slice(0, n); }
 const HABIT: Record<MeetKind, MeetPlan> = { spring: 'none', nat: 'all', qual: 'need', major: 'best', tour: 'none' };
@@ -26,7 +27,7 @@ export const planOf = (g: Game, m: Meet): MeetPlan => g.plans[m.key] ?? g.habit[
 export function setPlan(g: Game, m: Meet, p: MeetPlan): void { if (Array.isArray(p)) g.plans[m.key] = p; else { delete g.plans[m.key]; g.habit[m.kind] = p; } }
 export const watching = (g: Game, k: MeetKind) => k !== 'tour' && (g.watch[k] ?? k === 'major');
 const fit = (g: Game, a: Athlete) => a.inj <= 0 && !(a.up && a.up > g.t) && (a.sport !== 'rowing' || g.athletes.some((q) => q.id === a.partner && !q.inj && !(q.up && q.up > g.t))) && (a.sport !== 'equestrian' || !!a.horse);
-export const canGo = (g: Game, a: Athlete, m: Meet) => fit(g, a) && eventsSoon(m.y).some((e) => e.id === a.ev) && !(a.team && (m.kind === 'nat' || m.kind === 'tour')) && inGroup(m, a.sport) && !(m.kind === 'qual' && (a.sport === 'tennis' || !evsOf(g, a).some((e) => hasTicket(g, a, e))));
+export const canGo = (g: Game, a: Athlete, m: Meet) => fit(g, a) && eventsSoon(m.y).some((e) => e.id === a.ev) && !(a.team && (m.kind === 'nat' || m.kind === 'tour')) && inGroup(m, a.sport) && !(m.own && !evsOf(g, a).some((e) => m.own!.evs.includes(e))) && !(m.kind === 'qual' && (a.sport === 'tennis' || !evsOf(g, a).some((e) => hasTicket(g, a, e))));
 const evsOf = (g: Game, a: Athlete) => [a.ev, ...(secondOf(g, a) ? [secondOf(g, a)!.id] : [])];
 /** Who goes to a meeting under the current orders. */
 export function goers(g: Game, m: Meet, plan = planOf(g, m)): Athlete[] {
@@ -40,12 +41,6 @@ export const headCost = (g: Game, k: MeetKind) => Math.max(k === 'tour' ? 0 : 1,
 export const meetCost = (g: Game, m: Meet, ids: number[]) => seats(g, ids) * headCost(g, m.kind);
 /** What the exhibition tour pays: the best eight draw the crowds. */
 export const tourPay = (g: Game, n: number) => Math.round(Math.min(8, n) * (1.6 + Math.sqrt(g.fame) * 0.5) * costScale(yearOf(g)));
-/** The championships of a year share the bill and the gate when we host them. */
-const natShare = (g: Game) => 1 / Math.max(1, seasonOf(g, yearOf(g)).filter((m) => m.kind === 'nat').length);
-export const hostCost = (g: Game) => Math.round(16 * costScale(yearOf(g)));
-export function hostPay(g: Game): number { const v = g.buildings.filter((b) => b.lv && b.b !== 'gym' && sizeOf(b).w * sizeOf(b).d >= 6 && SPORTS_AT.has(b.b)).reduce((n, b) => n + quality(g, b), 0); return Math.round((4 + Math.sqrt(g.fame) * 2.1 + Math.min(5, v) * 3.2) * costScale(yearOf(g))); }
-const SPORTS_AT = new Set<string>(Object.values(SPORTS).map((s) => s.home));
-
 // ---------- clubs at home ----------
 /** Five good club athletes per event we have a venue for. They grow, age and can be signed after the nationals. */
 export function fillClubs(g: Game): void {
@@ -73,73 +68,88 @@ const ORDER: SportId[] = ['swimming', 'shooting', 'fencing', 'archery', 'judo', 
 const inOrder = (l: EventDef[]) => l.slice().sort((a, b) => ORDER.indexOf(a.sport) - ORDER.indexOf(b.sport) || a.from - b.from).map((e) => e.id);
 /** Who starts in what: main events first, then second events where there is room. */
 export function entriesFor(g: Game, m: Meet, who: Athlete[]): Entry[] {
-  const out: Record<string, number[]> = {}, max = m.kind === 'nat' ? 5 : m.kind === 'qual' ? 3 : 2, may = (a: Athlete, ev: string) => m.kind !== 'qual' || (hasTicket(g, a, ev) && !qualified(g, a, g.next, ev)), sorted = [...who].sort((a, b) => dayRating(g, b) - dayRating(g, a)), done = new Set<number>();
+  const out: Record<string, number[]> = {}, max = m.kind === 'nat' ? 5 : m.kind === 'qual' ? 3 : 2, may = (a: Athlete, ev: string) => (m.own ? m.own.evs.includes(ev) : m.kind !== 'qual') || (hasTicket(g, a, ev) && !qualified(g, a, g.next, ev)), sorted = [...who].sort((a, b) => dayRating(g, b) - dayRating(g, a)), done = new Set<number>();
   for (const a of sorted) { if (done.has(a.id) || !may(a, a.ev)) continue; const l = (out[a.ev] ??= []); if (l.length < max) { l.push(a.id); if (a.partner && a.sport === 'rowing') done.add(a.partner); } }
   for (const a of sorted) { const e = secondOf(g, a); if (!e || !may(a, e.id)) continue; const l = (out[e.id] ??= []); if (l.length < max && !l.includes(a.id)) l.push(a.id); }
   return Object.entries(out).filter(([, l]) => l.length).map(([ev, ids]) => ({ ev, ids }));
 }
 const blank = (g: Game, y: number, name: string, city: string, host: string, entries: Entry[], order: string[]): GamesState => ({ y, name, city, host, entries, order, i: 0, res: { y, city, table: {}, ev: {}, mine: [] }, phase: 'open', best: 9 });
 /** The month of a meeting has come. */
-export function holdMeets(g: Game): void { for (const m of seasonOf(g, yearOf(g))) if (m.t === g.t && m.w === g.wk) holdMeet(g, m); }
+export function holdMeets(g: Game): void {
+  for (const m of seasonOf(g, yearOf(g))) if (!m.own && m.t === g.t && m.w === g.wk) holdMeet(g, m);
+  const n = g.games ? undefined : [...g.nats].sort((p, q) => p.due - q.due).find((x) => x.due <= g.t * 4 + g.wk); if (n) holdNat(g, n);
+}
+/** The day of one of our own championships. Club athletes fill the field, whether or not we enter anybody. */
+function holdNat(g: Game, n: Nat): void {
+  const m = natMeet(g, n), cost = natCost(g, n), can = openSports(g).includes(n.sport) && !isWar(yearOf(g), g.t % 12) && !(g.admin > g.t), evs = n.evs.filter((e) => eventsSoon(m.y).some((q) => q.id === e));
+  if (!can || !evs.length || (!n.paid && g.money < cost)) { g.nats = g.nats.filter((x) => x !== n); toast(g, `The ${m.name} are called off${can ? ': there is no money' : ''}.`, 'bad'); return; }
+  if (!n.paid) g.money -= cost; fillClubs(g);
+  const who = goers(g, m), entries = entriesFor(g, m, who); delete g.plans[m.key];
+  const S = blank(g, m.y, m.name, m.city, g.nat, entries, inOrder(evs.map(eventOf))); S.meet = { kind: 'nat', key: m.key, weaker: 0, gate: natGate(g, n, n.due), cost, at: n.at, sport: n.sport, auto: n.auto }; S.prize = 0; S.pbs = []; g.games = S; natDone(g, n);
+  for (const a of who) { a.fat = clamp(a.fat + MEETS.nat.tired, 0, 100); a.nerve = clamp(a.nerve + MEETS.nat.nerve, 0, 100); if (a.sport === 'fencing') a.g = clamp(a.g + 3, 0, 100); if (a.sport === 'shooting') a.g = clamp(a.g + 1.5, 0, 100); }
+  if (!n.watch || !entries.length) { playOut(g); closeMeet(g); }
+}
 export function holdMeet(g: Game, m: Meet): void {
-  const D = MEETS[m.kind], hosting = m.kind === 'nat' && g.host && g.athletes.length > 0 && g.admin <= g.t && g.money >= hostCost(g) * natShare(g); let who = goers(g, m);
+  const D = MEETS[m.kind]; let who = goers(g, m);
   delete g.plans[m.key];
-  if (m.kind === 'nat') fillClubs(g);
   if (g.admin > g.t && D.abroad) return;
   // never spend what is not there: the best go first
-  who.sort((a, b) => dayRating(g, b) - dayRating(g, a)); const all = who.length; while (who.length && meetCost(g, m, who.map((a) => a.id)) > Math.max(0, g.money - (hosting ? hostCost(g) * natShare(g) : 0))) who = who.slice(0, -1);
+  who.sort((a, b) => dayRating(g, b) - dayRating(g, a)); const all = who.length; while (who.length && meetCost(g, m, who.map((a) => a.id)) > Math.max(0, g.money)) who = who.slice(0, -1);
   if (who.length < all) toast(g, `There was money for only ${who.length} of ${all} at the ${m.name}.`, 'bad');
   if (!who.length) return;
   if (m.kind === 'tour') { const pay = tourPay(g, who.length); g.money += pay; g.fame += 1; for (const a of who) { a.fat = clamp(a.fat + D.tired, 0, 100); a.nerve = clamp(a.nerve + D.nerve, 0, 100); } count(g, 'abroad'); toast(g, `The tour earned ${pay} coins. ${who.length} tired athletes are back.`, 'good'); return; }
   const cost = meetCost(g, m, who.map((a) => a.id)); g.money -= cost;
-  if (hosting) { g.money -= Math.round(hostCost(g) * natShare(g)); if (seasonOf(g, m.y).find((q) => q.kind === 'nat')!.key === m.key) count(g, 'host'); }
   if (D.abroad) count(g, 'abroad');
   const entries = entriesFor(g, m, who), S = blank(g, m.y, m.name, m.city || natName(g.nat, m.y), m.nat, entries, inOrder(entries.map((e) => eventOf(e.ev))));
-  S.meet = { kind: m.kind, key: m.key, weaker: D.weaker }; S.prize = 0; S.pbs = []; if (hosting) S.host = g.nat; g.games = S;
+  S.meet = { kind: m.kind, key: m.key, weaker: D.weaker }; S.prize = 0; S.pbs = []; g.games = S;
   for (const a of who) { a.fat = clamp(a.fat + D.tired, 0, 100); a.nerve = clamp(a.nerve + D.nerve, 0, 100); if (a.sport === 'fencing') a.g = clamp(a.g + (D.abroad ? 9 : 3), 0, 100); if (a.sport === 'shooting') a.g = clamp(a.g + 1.5, 0, 100); }
   if (!watching(g, m.kind) || !entries.length) { playOut(g); closeMeet(g); }
 }
 /** Run everything that is left without the player. */
 export function playOut(g: Game): void { for (let id = skipToMine(g); id; id = skipToMine(g)) finishEvent(g, runAll(g, startEvent(g, id))); }
 export function closeMeet(g: Game): void {
-  const S = g.games!, M = S.meet!, y = S.y, lines: Extract<Modal, { k: 'meet' }>['lines'] = [];
-  for (const o of S.res.mine ?? []) { const w = S.res.ev[o.ev][0], a = g.athletes.find((x) => x.id === o.ids[0]); lines.push({ got: a && y >= 1923 && !a.team && (M.kind !== 'nat' || counts(g, y)) && a.sport !== 'tennis' ? (a.inq[o.ev] === g.next && M.kind !== 'nat' ? 'in' : a.tix[o.ev] === g.next && M.kind === 'nat' ? 'tix' : undefined) : undefined, id: o.ids[0], ev: o.ev, place: o.place, mark: o.mark, pb: S.pbs!.includes(`${o.ids[0]}|${o.ev}`), win: w?.n ?? '', nat: w?.c ?? g.nat }); }
-  const prize = Math.round(S.prize ?? 0), hosted = M.kind === 'nat' && S.host === g.nat && g.host ? Math.round(hostPay(g) * natShare(g)) : 0;
-  g.money += prize + hosted; if (hosted) { const k = natShare(g); g.trust = clamp(g.trust + 2 * k, 0, 100); g.fame += 0.8 * k; for (const a of g.athletes) a.fat = clamp(a.fat + 4 * k, 0, 100); }
-  // the campus with the most titles takes the shield home
-  const evs = Object.values(S.res.ev), won = evs.filter((p) => p[0]?.me).length, shield = M.kind === 'nat' && evs.length > 1 && won * 2 > evs.length; if (shield) { g.trust += 2; g.fame += 1; }
+  const S = g.games!, M = S.meet!, y = S.y; if (M.kind === 'nat') return closeNat(g);
+  const lines: Extract<Modal, { k: 'meet' }>['lines'] = [];
+  for (const o of S.res.mine ?? []) { const w = S.res.ev[o.ev][0], a = g.athletes.find((x) => x.id === o.ids[0]); lines.push({ got: a && y >= 1923 && !a.team && a.sport !== 'tennis' && a.inq[o.ev] === g.next ? 'in' : undefined, id: o.ids[0], ev: o.ev, place: o.place, mark: o.mark, pb: S.pbs!.includes(`${o.ids[0]}|${o.ev}`), win: w?.n ?? '', nat: w?.c ?? g.nat }); }
+  const prize = Math.round(S.prize ?? 0); g.money += prize;
   g.trust = clamp(g.trust, 0, 100); g.games = null;
   g.circuit.push({ key: M.key, name: S.name, y, city: S.city, pod: S.res.ev }); if (g.circuit.length > 36) g.circuit.shift();
   // a sport the coaches run by themselves reports in one line
   const hands = lines.some((x) => { const a = g.athletes.find((q) => q.id === x.id); return a && !g.auto[a.sport]; }), top = lines.filter((x) => x.place <= 3).length;
   if (lines.length && !hands) toast(g, `${S.name}: ${lines.filter((x) => x.place === 1).length} titles, ${top} in the top three.`, top ? 'good' : 'info');
-  if (lines.length && hands) g.modals.push({ k: 'meet', name: `${S.name} ${y}`, lines: lines.sort((a, b) => a.place - b.place), money: prize, host: hosted || undefined, kind: M.kind, cup: shield || undefined });
-  if (M.kind === 'nat') clubTalk(g, S);
+  if (lines.length && hands) g.modals.push({ k: 'meet', name: `${S.name} ${y}`, lines: lines.sort((a, b) => a.place - b.place), money: prize, kind: M.kind });
+}
+/** After our own championships: the gate, the fame, who may go to the Games, and who caught the eye. */
+function closeNat(g: Game): void {
+  const S = g.games!, M = S.meet!, y = S.y, gate = M.gate ?? 0, k = natShare(g, g.t * 4 + g.wk), s = M.sport ?? eventOf(S.order[0]).sport;
+  g.money += gate + Math.round(S.prize ?? 0); g.trust = clamp(g.trust + 1.5 * k, 0, 100); g.fame += PLACE[M.at ?? 0].fame * k; if (!M.at) { count(g, 'host'); for (const a of g.athletes) a.fat = clamp(a.fat + 2, 0, 100); } g.games = null;
+  g.circuit.push({ key: M.key, name: S.name, y, city: S.city, pod: S.res.ev }); if (g.circuit.length > 36) g.circuit.shift();
+  const rows: NatRow[] = S.order.filter((e) => S.res.ev[e]).map((ev) => ({ ev, pod: S.res.ev[ev], mine: (S.res.mine ?? []).filter((o) => o.ev === ev).map((o) => ({ id: o.ids[0], place: o.place, mark: o.mark, pb: S.pbs!.includes(`${o.ids[0]}|${ev}`) || undefined })) }));
+  if (M.auto || g.auto[s]) { const won = rows.filter((r) => r.pod[0]?.me).length; toast(g, `${S.name}: ${won === 1 ? 'one title' : `${won} titles`} for your people.`, won ? 'good' : 'info'); return; }
+  g.modals.push({ k: 'nat', name: S.name, y, rows, gate, cost: M.cost ?? 0, sport: s }); clubTalk(g, S);
 }
 /** After the nationals: club athletes who looked like something. */
 function clubTalk(g: Game, S: GamesState): void {
   const l: Prospect[] = [], y = yearOf(g);
   for (const [ev, qs] of Object.entries(g.clubs)) {
     if (!S.res.ev[ev] || g.auto[eventOf(ev).sport] || placesOf(g, eventOf(ev).sport).used >= placesOf(g, eventOf(ev).sport).of) continue;
-    for (const q of qs) { const pl = S.res.ev[ev].findIndex((p) => p.s === q.seed), age = y - q.born; if (pl < 0 || age > SPORTS[eventOf(ev).sport].peak[1] - 3 || q.peak < goldLevel(y + 4) - 8 || g.athletes.some((a) => lastName(a.name, g.nat) === lastName(q.name, g.nat)) || g.athletes.some((a) => a.id === q.id) || g.wanted.some((w) => w.p.a.id === q.id)) continue; l.push({ ...fromClub(g, q, ev, rivalNow(q, eventOf(ev).sport, decYear(g))), rank: pl + 1 }); }
+    for (const q of qs) { const pl = S.res.ev[ev].findIndex((p) => p.s === q.seed), age = y - q.born; if (pl < 0 || age > SPORTS[eventOf(ev).sport].peak[1] - 3 || q.peak < goldLevel(y + 4) - 8 || g.athletes.some((a) => lastName(a.name, g.nat) === lastName(q.name, g.nat)) || g.athletes.some((a) => a.id === q.id) || g.wanted.some((w) => w.p.a.id === q.id)) continue; const p = { ...fromClub(g, q, ev, rivalNow(q, eventOf(ev).sport, decYear(g))), rank: pl + 1 }; p.a.tix[ev] = g.next; l.push(p); }
   }
-  if (l.length) g.modals.push({ k: 'scout', title: `Seen at the championships, ${y}`, list: l.sort((a, b) => b.a.pot + b.a.fog - a.a.pot - a.a.fog).slice(0, 3), from: 'nat' });
+  if (l.length) g.modals.push({ k: 'scout', title: `Club athletes who caught the eye, ${y}`, list: l.sort((a, b) => b.a.pot + b.a.fog - a.a.pot - a.a.fog).slice(0, 3), from: 'nat' });
 }
 
 // ---------- the Games ----------
-export const travelCost = (g: Game, y: number) => Math.round((hostOf(y).nat === g.nat ? 4 : 15) * (y === 1896 ? 2.6 : y === 1904 || y === 1932 || y === 1956 ? 1.7 : 1) * costScale(y) * (1 + modSum(g, 'travel')));
+export const travelCost = (g: Game, y: number) => Math.round((hostOf(y).nat === g.nat ? 4 : 15) * (y === 1896 ? 1.7 : y === 1904 || y === 1932 || y === 1956 ? 1.7 : 1) * costScale(y) * (1 + modSum(g, 'travel')));
 /** The best team. Until the qualifiers are over nobody is ruled out yet, so forecasts may count on everyone. */
-export const undecided = (g: Game, y: number) => y >= 1924 && g.t < gamesT(y) - 1;
+export const undecided = (g: Game, y: number) => g.t < gamesT(y) - (y >= 1924 ? 1 : 0);
 export function suggest(g: Game, y: number): Entry[] {
-  const l = teamFrom(g, y, eventsIn(y), undecided(g, y)); if (y < 1924 || undecided(g, y)) return l;
+  const l = teamFrom(g, y, eventsIn(y), undecided(g, y)); if (undecided(g, y)) return l;
   // one wild card: the committee may name somebody who missed out
   const rest = teamFrom(g, y, eventsIn(y), true).flatMap((e) => e.ids.map((id) => ({ ev: e.ev, id }))).filter(({ ev, id }) => { const a = g.athletes.find((q) => q.id === id)!; return !a.team && a.ev === ev && !a.partner && !qualified(g, a, y, ev) && !l.some((e) => e.ids.includes(id)); }).map((x) => ({ ...x, v: dayRating(g, g.athletes.find((q) => q.id === x.id)!, y) })).sort((a, b) => b.v - a.v)[0];
   if (rest && rest.v > goldLevel(y) - 12) { const e = l.find((q) => q.ev === rest.ev); if (!e) l.push({ ev: rest.ev, ids: [rest.id] }); else if (e.ids.length < perEvent(eventOf(rest.ev))) e.ids.push(rest.id); }
   return l;
 }
-/** Before there were qualifiers, the railways carried national medallists at half price. */
-export const teamCost = (g: Game, entries: Entry[], y = g.next) => { const l = party(g, entries), c = travelCost(g, y); return y >= 1924 ? seats(g, l) * c : l.reduce((n, id) => n + Math.round(c * seats(g, [id]) * (halfFare(g, id) ? 0.5 : 1)), 0); };
-export const halfFare = (g: Game, id: number) => g.next < 1924 && Object.values(g.athletes.find((a) => a.id === id)?.tix ?? {}).includes(g.next);
+export const teamCost = (g: Game, entries: Entry[], y = g.next) => seats(g, party(g, entries)) * travelCost(g, y);
 /** The best team the travel money allows. */
 export function affordable(g: Game, y: number, floor = -99): Entry[] {
   const all = suggest(g, y), rate = (id: number) => dayRating(g, g.athletes.find((a) => a.id === id)!, y); let ids = [...new Set(all.flatMap((e) => e.ids))].sort((a, b) => rate(b) - rate(a)).filter((id) => rate(id) > floor);
@@ -198,7 +208,7 @@ export function finishEvent(g: Game, c: Contest): Podium[] {
     (S.res.mine ??= []).push({ ev: e.id, ids: crew.map((q) => q.id), n: x.name, place: x.place, mark });
     const before = g.records[e.id]?.v; if (addMark(g, a, e.id, perfRating(c, i), what, false)) S.pbs?.push(`${a.id}|${e.id}`); if (g.records[e.id]?.v !== before) c.rec = 'World record';
     const title = eventLabel(e, y), low = title.charAt(0).toLowerCase() + title.slice(1);
-    if (M && M.kind === 'nat' && x.place <= 3 && counts(g, y)) for (const q of crew) q.tix[e.id] = g.next;
+    if (M && M.kind === 'nat' && x.place <= 3) for (const q of crew) q.tix[e.id] = g.next;
     if (M && ((M.kind === 'qual' && (x.place <= 4 || perfRating(c, i) >= standardOf(g.next))) || (M.kind === 'major' && y === g.next - 1 && x.place <= 4))) for (const q of crew) { q.tix[e.id] = g.next; q.inq[e.id] = g.next; }
     for (const q of crew) {
       q.log.push({ y, what, ev: e.id, place: x.place, mark, k }); if (q.log.length > 70) { const n = q.log.findIndex((l) => l.k !== 'games'); if (n >= 0) q.log.splice(n, 1); }
@@ -229,7 +239,7 @@ export function skipToMine(g: Game): string | null {
   while (S.i < S.order.length) {
     const id = S.order[S.i]; if (S.res.ev[id]) { S.i++; continue; }
     if (S.entries.some((x) => x.ev === id)) return id;
-    finishEvent(g, runAll(g, makeContest(g, eventOf(id), [], { big: 2, venue: S.y })));
+    finishEvent(g, runAll(g, makeContest(g, eventOf(id), [], S.meet ? { big: 1, weaker: S.meet.weaker, clubs: S.meet.kind === 'nat' } : { big: 2, venue: S.y })));
   }
   return null;
 }

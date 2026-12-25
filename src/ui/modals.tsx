@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { BUILDINGS } from '../data/buildings';
 import { CARDS } from '../data/cards';
 import { country, natName } from '../data/countries';
 import { coachTitle } from '../data/coaching';
@@ -7,10 +8,10 @@ import { SPORTS, eventLabel, eventOf, eventsIn } from '../data/sports';
 import { ageOf } from '../sim/athletes';
 import * as G from '../sim/game';
 import { chapters } from '../sim/story';
-import type { Fx, Game, Modal, Side as Aim } from '../sim/types';
+import type { Fx, Game, Modal } from '../sim/types';
 import { rng } from '../sim/rng';
 import { yearOf } from '../sim/world';
-import { act, setSpeed, ui } from '../store';
+import { act, ui } from '../store';
 import { sfx } from '../audio';
 import { AFace, Btn, Coin, Crafts, Face, Flag, Icon, tint, Medals, Place, outlook } from './bits';
 import { Card } from './card';
@@ -19,6 +20,8 @@ import { Table, ord } from './table';
 import { timing } from './research';
 import { Scout } from './trials';
 import { Applicant } from './coaches';
+import { Agreement } from './pact';
+import { NatResult } from './nationals';
 import { inWords } from './training';
 
 const shift = () => act((g) => { g.modals.shift(); });
@@ -28,14 +31,15 @@ export function ModalView({ g }: { g: Game }) {
   if (!m) return null;
   switch (m.k) {
     case 'welcome': return <Welcome g={g} />;
-    case 'cycle': return <Cycle key={m.year} g={g} m={m} />;
+    case 'cycle': return <Agreement key={m.year} g={g} m={m} />;
     case 'crisis': return <Crisis g={g} />;
     case 'news': return <Card title={m.title} tone={m.tone} foot={<Btn kind="main" on={shift}>Continue</Btn>}><p className="lead">{m.text}</p></Card>;
     case 'scout': return <Scout g={g} list={m.list} title={m.title} show={m.show} />;
     case 'talks': return <Talks g={g} ids={m.ids} date={m.date} />;
     case 'year': return <Year g={g} m={m} />;
     case 'card': return <Choice key={m.id + g.t} g={g} m={m} />;
-    case 'meet': return <Card wide title={m.name} foot={<><span className="grow">{m.money > 0 && <>Prize money <Coin v={m.money} plus /></>}{m.host ? <> Tickets <Coin v={m.host} plus /></> : null}</span><Btn kind="main" on={shift}>Continue</Btn></>}>{m.cup && <p className="note good">You win the shield for the best club: more fame and trust.</p>}<ul className="meet">{m.lines.map((l) => { const a = g.athletes.find((x) => x.id === l.id); return <li key={`${l.id}${l.ev}`} className={l.place <= 3 ? 'hot' : ''}><Place n={l.place} />{a && <AFace g={g} a={a} s={46} />}<span className="who"><b>{a?.name}</b><small>{eventLabel(eventOf(l.ev), yearOf(g))}</small></span><span className="r">{l.mark && <b>{l.mark}</b>}{l.pb && <em className="tag good">Personal best</em>}{l.got && <em className="tag gold">{l.got === 'in' ? `In for ${g.next}` : g.next < 1924 ? 'Half fare to the Games' : 'To the qualifier'}</em>}</span><small className="win">{l.place === 1 ? (m.host || m.name.includes('National') ? 'Champion' : 'Winner') : <><Flag c={l.nat} w={18} /> {l.win} won</>}</small></li>; })}</ul></Card>;
+    case 'meet': return <Card wide title={m.name} foot={<><span className="grow">{m.money > 0 && <>Prize money <Coin v={m.money} plus /></>}</span><Btn kind="main" on={shift}>Continue</Btn></>}><ul className="meet">{m.lines.map((l) => { const a = g.athletes.find((x) => x.id === l.id); return <li key={`${l.id}${l.ev}`} className={l.place <= 3 ? 'hot' : ''}><Place n={l.place} />{a && <AFace g={g} a={a} s={46} />}<span className="who"><b>{a?.name}</b><small>{eventLabel(eventOf(l.ev), yearOf(g))}</small></span><span className="r">{l.mark && <b>{l.mark}</b>}{l.pb && <em className="tag good">Personal best</em>}{l.got && <em className="tag gold">{l.got === 'in' ? `In for ${g.next}` : 'To the qualifier'}</em>}</span><small className="win">{l.place === 1 ? 'Winner' : <><Flag c={l.nat} w={18} /> {l.win} won</>}</small></li>; })}</ul></Card>;
+    case 'nat': return <NatResult g={g} m={m} />;
     case 'qualify': return <Qualify g={g} m={m} />;
     case 'select': return <Select g={g} />;
     case 'retire': return <Retire g={g} ids={m.ids} />;
@@ -47,12 +51,6 @@ export function ModalView({ g }: { g: Game }) {
 function Welcome({ g }: { g: Game }) {
   if (g.from !== 1893) return <Card title={g.from} foot={<Btn kind="main" on={shift}>Take the keys</Btn>}><p className="lead">{natName(g.nat, g.from)} hands you a worn campus, {g.athletes.filter((a) => !a.team).length} athletes and a budget. {hostOf(g.next).city} is {Math.round(G.monthsToGames(g) / 12)} years away.</p><p className="lead">Start in the office. It shows what needs you.</p></Card>;
   return <Card title="1893" foot={<Btn kind="main" on={shift}>Take the keys</Btn>}><p className="lead">A French baron wants to bring back the Olympic Games. {country(g.nat).name} has given you an empty field, a small gym, some money and three years.</p><p className="lead">No track. No athletes. Start with the track.</p></Card>;
-}
-function Cycle({ g, m }: { g: Game; m: Extract<Modal, { k: 'cycle' }> }) {
-  const h = hostOf(m.year), n = eventsIn(m.year).length, [pick, setPick] = useState<Aim | null>(null), sides = m.sides ?? [];
-  return <Card title={<><Flag c={h.nat} w={44} /> {h.city} {m.year}</>} foot={<Btn kind="main" off={sides.length > 0 && !pick} on={() => { act((x) => { if (pick) x.side = { ...pick, done: 0 }; }); shift(); }}>{sides.length > 0 && !pick ? 'Choose a second target' : m.year === 1896 ? 'Start building' : 'Begin'}</Btn>}><p className="lead">{h.note}</p><div className="target"><small>The committee expects</small><b>{m.goal.text}</b></div>
-    {sides.length > 0 && <><h3>And a target of your own <small>earns money and trust</small></h3><div className="three">{sides.map((q) => <button type="button" key={q.k} className={`opt ${pick === q ? 'on' : ''}`} aria-pressed={pick === q} onClick={() => { sfx.click(); setPick(q); }}><b>{q.text}</b></button>)}</div></>}
-    <p className="hint">{n} events on the programme. Meet the target and the grant grows; miss it and it shrinks.</p></Card>;
 }
 function Crisis({ g }: { g: Game }) {
   const can = G.canLoan(g), T = G.loanTerms(g);
@@ -78,7 +76,7 @@ function Talks({ g, ids, date }: { g: Game; ids: number[]; date: string }) {
 /** One page every January: what changed, and one thing to look at. */
 function Year({ g, m }: { g: Game; m: Extract<Modal, { k: 'year' }> }) {
   const b = m.best && g.athletes.find((a) => a.id === m.best!.id), f = m.flat !== undefined ? g.athletes.find((a) => a.id === m.flat) : undefined, w = (a: NonNullable<typeof b>, v: number) => inWords(g, eventOf(a.ev), v);
-  return <Card title={`${m.y - 1} in review`} foot={<>{f && <Btn on={() => { shift(); setSpeed(0); ui({ panel: { k: 'athlete', id: f.id, tab: 'training' } }); }}>Change {f.name.split(' ').at(-1)}’s programme</Btn>}<Btn kind="main" on={shift}>On to {m.y}</Btn></>}>
+  return <Card title={`${m.y - 1} in review`} foot={<>{f && <Btn on={() => { shift(); ui({ panel: { k: 'athlete', id: f.id, tab: 'training' } }); }}>Change {f.name.split(' ').at(-1)}’s programme</Btn>}<Btn kind="main" on={shift}>On to {m.y}</Btn></>}>
     <div className="fore"><span><b><Coin v={m.net} plus /></b><small>over the year</small></span><span><b>{m.people}</b><small>athletes</small></span><span><b>{Math.ceil(G.monthsToGames(g) / 12)}</b><small>year{G.monthsToGames(g) > 12 ? 's' : ''} to {hostOf(g.next).city}</small></span></div>
     {b && m.best && <div className="cardrow"><AFace g={g} a={b} s={88} /><div><p className="lead"><b>{b.name}</b> moved most</p><p className="num">{w(b, m.best.from)} <Icon n="to" s={22} /> {w(b, m.best.to)}</p></div></div>}
     {f && <div className="cardrow"><AFace g={g} a={f} s={60} /><p><b>{f.name}</b> has stood still for a year. A new programme or another coach may help.</p></div>}</Card>;
@@ -90,13 +88,13 @@ function Qualify({ g, m }: { g: Game; m: Extract<Modal, { k: 'qualify' }> }) {
 function Select({ g }: { g: Game }) {
   const y = g.next, evs = eventsIn(y), [en, setEn] = useState<Record<string, number[]>>(() => Object.fromEntries(G.affordable(g, y).map((e) => [e.ev, e.ids]))), h = hostOf(y), [err, setErr] = useState<string | null>(null);
   const list = Object.entries(en).filter(([, ids]) => ids.length).map(([ev, ids]) => ({ ev, ids })), cost = G.teamCost(g, list, y), people = G.party(g, list).length, P = G.project(g, list), why = G.teamWhy(g, list, y);
-  const wild = (a: (typeof g.athletes)[0], ev: string) => y >= 1924 && a.sport !== 'tennis' && G.entryWhy(g, a, eventOf(ev), y) === 'Not qualified';
+  const wild = (a: (typeof g.athletes)[0], ev: string) => a.sport !== 'tennis' && G.entryWhy(g, a, eventOf(ev), y) === 'Not qualified';
   const can = evs.map((e) => ({ e, l: g.athletes.filter((a) => (G.canEnter(g, a, e, y) || en[e.id]?.includes(a.id) || (wild(a, e.id) && a.ev === e.id)) && (a.ev === e.id || en[e.id]?.includes(a.id) || G.secondOf(g, a)?.id === e.id || (outlook(g, a).d > -12 && a.sport !== 'rowing' && eventOf(a.ev).fam === e.fam))) })).filter((x) => x.l.length);
   const wilds = list.flatMap((x) => x.ids.filter((id) => { const a = g.athletes.find((q) => q.id === id); return a && G.entryWhy(g, a, eventOf(x.ev), y) === 'Not qualified'; }));
   const out = g.athletes.map((a) => ({ a, w: evs.some((e) => e.id === a.ev) ? G.entryWhy(g, a, eventOf(a.ev), y) : 'not on the programme' })).filter((x) => x.w && !wild(x.a, x.a.ev));
   const toggle = (e: string, id: number, max: number) => { setErr(null); setEn((x) => { const l = x[e] ?? [], a = g.athletes.find((q) => q.id === id)!; if (l.includes(id)) return { ...x, [e]: l.filter((i) => i !== id) }; const n = l.filter((i) => i !== a.partner); return { ...x, [e]: [...(n.length >= max ? n.slice(1) : n), id] }; }); };
-  return <Card wide title={<><Flag c={h.nat} w={40} /> Pick the team for {h.city}</>} foot={<><span className="grow tfoot"><span><b>{people}</b><small>{people === 1 ? 'athlete' : 'athletes'}</small></span><span><b><Coin v={cost} /></b><small>of <Coin v={Math.max(0, g.money)} /></small></span><span><b>{P.lo === P.hi ? P.lo : `${P.lo} to ${P.hi}`}</b><small>medals likely</small></span>{(err ?? why) && <em className="no">{err ?? why}</em>}</span><Btn kind="main" off={!!why} sound="open" on={() => { const e = act((x) => { const r = G.openGames(x, list); if (!r) x.modals.shift(); return r; }); if (e) { setErr(e); return; } ui({ panel: null }); setSpeed(0); }}>{people ? 'Travel to the Games' : 'Send nobody'}</Btn></>}>
-    <p className="sub">Target: {g.goal?.text.toLowerCase()}.{y >= 1924 && can.some((c) => c.l.some((a) => wild(a, c.e.id))) ? ` One wild card for somebody who missed the qualifier${wilds.length ? ': used' : ''}.` : ''}{y < 1924 && g.athletes.some((a) => G.halfFare(g, a.id)) ? ' National medallists travel for half price.' : ''}</p>
+  return <Card wide title={<><Flag c={h.nat} w={40} /> Pick the team for {h.city}</>} foot={<><span className="grow tfoot"><span><b>{people}</b><small>{people === 1 ? 'athlete' : 'athletes'}</small></span><span><b><Coin v={cost} /></b><small>of <Coin v={Math.max(0, g.money)} /></small></span><span><b>{P.lo === P.hi ? P.lo : `${P.lo} to ${P.hi}`}</b><small>medals likely</small></span>{(err ?? why) && <em className="no">{err ?? why}</em>}</span><Btn kind="main" off={!!why} sound="open" on={() => { const e = act((x) => { const r = G.openGames(x, list); if (!r) x.modals.shift(); return r; }); if (e) { setErr(e); return; } ui({ panel: null }); }}>{people ? 'Travel to the Games' : 'Send nobody'}</Btn></>}>
+    <p className="sub">Target: {g.goal?.text.toLowerCase()}.{can.some((c) => c.l.some((a) => wild(a, c.e.id))) ? ` One wild card for somebody who missed the ${y < 1924 ? 'nationals' : 'qualifier'}${wilds.length ? ': used' : ''}.` : ''}</p>
     {!can.length && <p className="lead">Nobody is fit and qualified this time. The Games go on without you.</p>}
     <ul className="team">{can.map(({ e, l }) => { const p = P.per[e.id]; return <li key={e.id}><span className="who"><b>{eventLabel(e, y)}</b><small>{p ? `Medal: ${chance(p.medal).toLowerCase()}` : G.perEvent(e) > 1 ? 'Up to two' : 'One entry'}</small></span><div>{l.sort((a, b) => outlook(g, b).d - outlook(g, a).d).map((a) => { const on = !!en[e.id]?.includes(a.id), o = outlook(g, a), mate = a.sport === 'rowing' ? g.athletes.find((q) => q.id === a.partner) : undefined, n = Object.values(en).filter((q) => q.includes(a.id)).length; if (mate && a.id > mate.id && l.includes(mate)) return null; const both = on || !!(mate && en[e.id]?.includes(mate.id)); return <button type="button" key={a.id} aria-pressed={both} className={`pick ${both ? 'on' : ''}`} onClick={() => { sfx.click(); if (mate && en[e.id]?.includes(mate.id)) toggle(e.id, mate.id, 1); else toggle(e.id, a.id, G.perEvent(e)); }}><AFace g={g} a={a} s={46} /><span><b>{a.name}{mate ? ` and ${mate.name}` : ''}</b><small className={o.c}>{wild(a, e.id) ? 'Wild card' : a.ev === e.id ? o.t : 'Second event'}{n > 1 && on ? ', two events tire' : ''}</small></span><i><Icon n="check" s={16} /></i></button>; })}</div></li>; })}</ul>
     {out.length > 0 && <p className="hint">Staying home: {out.map(({ a, w }) => `${a.name} (${w!.toLowerCase()})`).join(', ')}.</p>}
@@ -107,10 +105,10 @@ function Retire({ g, ids }: { g: Game; ids: number[] }) {
   useEffect(() => { if (!a) shift(); }, [a]); if (!a) return null;
   const q = G.coachQ(g, a), best = a.log.filter((x) => x.k === 'games').sort((x, y) => x.place - y.place)[0], sk = G.craftFrom(rng(a.seed), q, a.ev);
   const go = (coach: boolean) => setErr(act((x) => G.retireAs(x, a.id, coach)));
-  return <Card title={`${a.name} retires`} foot={<><Btn on={() => go(false)}>Say goodbye</Btn><Btn kind="main" on={() => go(true)}>Keep as a coach</Btn></>}><div className="cardrow"><AFace g={g} a={a} s={132} /><div><p className="lead">{ageOf(g, a)} years old. {best ? `Best at the Games: ${ord(best.place)} in ${best.y}.` : a.games.length ? `Games: ${a.games.join(', ')}.` : 'Never made it to the Games.'}</p><Medals m={a.medals} />{err && <p className="note bad" role="alert">{err}</p>}</div></div><h3>As a coach <small>{coachTitle(sk)}, {q} out of 5</small></h3><Crafts sk={sk} /><p className="hint">You have {g.coaches.length} coach{g.coaches.length === 1 ? '' : 'es'} today.</p></Card>;
+  return <Card title={`${a.name} retires`} foot={<><Btn on={() => go(false)}>Say goodbye</Btn><Btn kind="main" off={g.coaches.length >= g.pact.coaches} on={() => go(true)}>{g.coaches.length >= g.pact.coaches ? 'No room for another coach' : 'Keep as a coach'}</Btn></>}><div className="cardrow"><AFace g={g} a={a} s={132} /><div><p className="lead">{ageOf(g, a)} years old. {best ? `Best at the Games: ${ord(best.place)} in ${best.y}.` : a.games.length ? `Games: ${a.games.join(', ')}.` : 'Never made it to the Games.'}</p><Medals m={a.medals} />{err && <p className="note bad" role="alert">{err}</p>}</div></div><h3>As a coach <small>{coachTitle(sk)}, {q} out of 5</small></h3><Crafts sk={sk} /><p className="hint">You have {g.coaches.length} of {g.pact.coaches} coaches.</p></Card>;
 }
 function Method({ g, ids }: { g: Game; ids: string[] }) {
-  return <Card wide title="What did we see out there?" foot={<span className="hint">Pick one idea to bring home. Researching it will cost half and take half the time.</span>}><div className="three">{ids.map((i) => { const m = methodOf(i); return <button type="button" key={i} className="opt" onClick={() => { sfx.good(); act((x) => { x.ideas.push(i); x.modals.shift(); }); }}><b>{m.name}</b><p>{m.does}</p><span><em className="tag">{timing(g, m).t}</em></span></button>; })}</div></Card>;
+  return <Card wide title="What did we see out there?" foot={<span className="hint">{G.canStudy(g) || yearOf(g) >= BUILDINGS.study.from ? 'Pick one idea to bring home. Researching it will cost half and take half the time.' : 'Pick one idea. Your people copy it for free in six months.'}</span>}><div className="three">{ids.map((i) => { const m = methodOf(i); return <button type="button" key={i} className="opt" onClick={() => { sfx.good(); act((x) => { G.bringHome(x, i); x.modals.shift(); }); }}><b>{m.name}</b><p>{m.does}</p><span><em className="tag">{timing(g, m).t}</em></span></button>; })}</div></Card>;
 }
 export function Review({ g, y }: { g: Game; y: number }) {
   const h = g.history.find((x) => x.y === y)!, m = h.table[g.nat] ?? [0, 0, 0], n = m[0] + m[1] + m[2], pos = G.tableOf(h.table).findIndex((x) => x[0] === g.nat) + 1, first = !g.history.some((x) => x.y < y && x.table[g.nat]);

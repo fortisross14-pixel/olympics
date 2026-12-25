@@ -16,6 +16,7 @@ import { buildingPic } from '../three/portrait';
 import { AFace, Btn, Coin, Fit, Flag, GoldBar, Icon, Medals, Meter, Place, Seg, StarRange, Switch, outlook, tired } from './bits';
 import { Asks, CFace, CoachesPanel } from './coaches';
 import { MoneyPanel } from './money';
+import { NationalsPanel } from './nationals';
 import { OfficePanel } from './office';
 import { SeasonPanel } from './season';
 import { SquadPanel } from './squad';
@@ -28,7 +29,7 @@ import { TrialsPanel } from './trials';
 // ---------- build ----------
 export function BuildPanel({ g, tab }: { g: Game; tab?: 'venue' | 'support' | 'looks' }) {
   const y = yearOf(g), [t, setT] = useState<'venue' | 'support' | 'looks'>(tab ?? 'venue'), list = BUILDING_LIST.filter((b) => b.group === t && b.id !== 'hq' && !b.brush && b.from <= y + 12);
-  const rank = (b: (typeof list)[0]) => { const w = G.whyNot(g, b.id); return !w ? (b.id === 'track' && !g.buildings.some((q) => q.b === 'track') ? -1 : 0) : w === 'Not enough money' ? 1 : w.startsWith('The sport') ? 3 : w.startsWith('Research') ? 2 : 2.5; }, n = LAND[g.land + 1];
+  const rank = (b: (typeof list)[0]) => { const w = G.whyNot(g, b.id); return !w ? (b.id === 'track' && !g.buildings.some((q) => q.b === 'track') ? -1 : 0) : w === 'Not enough money' ? 1 : w.startsWith('The sport') || w.startsWith('Opens') ? 3 : w.startsWith('Not in') ? 2.8 : w.startsWith('Research') ? 2 : 2.5; }, n = LAND[g.land + 1];
   return <Side title="Build">
     <Seg label="Kind of building" v={t} set={setT} opts={[{ v: 'venue', l: 'Venues' }, { v: 'support', l: 'Support' }, { v: 'looks', l: 'Grounds' }]} />
     {t === 'looks' && <><button type="button" className="drawit" onClick={() => { sfx.click(); ui({ brush: 0, panel: null }); }}><span className="four2"><Icon n="path" s={26} /><Icon n="tree" s={26} /><Icon n="flower" s={26} /><Icon n="bench" s={26} /></span><span className="who"><b>Draw roads and greenery</b><small>Paths, trees, hedges, flowers, benches, lamps and flags, painted with your finger</small></span></button><p className="hint">A road from the gate makes a building work 5% better. Green surroundings lift morale and draw people.</p></>}
@@ -71,7 +72,7 @@ const flags = (g: Game, a: Athlete): Array<[string, 'bad' | 'warn' | 'good']> =>
   const o: Array<[string, 'bad' | 'warn' | 'good']> = [];
   if (a.inj > 0) o.push([`Injured, ${Math.ceil(a.inj)} mo`, 'bad']); if (a.up && a.up > g.t) o.push(['Unavailable', 'bad']); const t = tired(a); if (t && !a.inj) o.push([t, 'warn']);
   if (a.sport === 'rowing' && !a.partner) o.push(['Needs a partner', 'warn']); if (a.sport === 'equestrian' && !a.horse) o.push(['Needs a horse', 'warn']);
-  if (yearOf(g) >= g.next - 1 && g.next >= 1924 && !a.team && a.inj === 0) o.push(([['Needs the nationals', 'warn'], ['Goes to the qualifier', 'warn'], ['Going to the Games', 'good']] as const)[G.stage(g, a)] as [string, 'warn' | 'good']);
+  if (yearOf(g) >= g.next - 1 && !a.team && a.inj === 0) o.push(([['Needs your nationals', 'warn'], ['Goes to the qualifier', 'warn'], ['Going to the Games', 'good']] as const)[G.stage(g, a)] as [string, 'warn' | 'good']);
   return o;
 };
 /** The number people talk about in this sport. */
@@ -86,8 +87,8 @@ export function headline(g: Game, a: Athlete): { big: string; l: string; goal?: 
 }
 /** The road to the Games in three steps. */
 export function Path({ g, a }: { g: Game; a: Athlete }) {
-  if (g.next < 1924 || a.team) return null; const s = G.stage(g, a), tennis = a.sport === 'tennis';
-  return <div className="path"><ol>{(tennis ? ['World top 16', 'The Games'] : ['Nationals, top 3', 'Qualifier, top 4', `${g.next}`]).map((t, i) => { const on = tennis ? s === 2 : s > i || s === 2; return <li key={t} className={on ? 'on' : i === s ? 'here' : ''}><i>{on ? <Icon n="check" s={14} /> : i + 1}</i><small>{t}</small></li>; })}</ol>{s < 2 && <small>{G.qualWhy(g, a, g.next)}.</small>}</div>;
+  if (a.team) return null; const old = g.next < 1924, s = old ? (G.stage(g, a) === 2 ? 2 : 0) : G.stage(g, a), tennis = !old && a.sport === 'tennis';
+  return <div className="path"><ol>{(tennis ? ['World top 16', 'The Games'] : old ? ['Your nationals, top 3', `${g.next}`] : ['Your nationals, top 3', 'Qualifier, top 4', `${g.next}`]).map((t, i) => { const on = tennis || old ? s === 2 : s > i || s === 2; return <li key={t} className={on ? 'on' : i === s ? 'here' : ''}><i>{on ? <Icon n="check" s={14} /> : i + 1}</i><small>{t}</small></li>; })}</ol>{s < 2 && <small>{G.qualWhy(g, a, g.next)}.</small>}{s === 0 && !tennis && !G.natOf(g, a.sport) && <Btn on={() => ui({ panel: { k: 'nationals', sport: a.sport } })}>Organise the nationals</Btn>}</div>;
 }
 type ATab = 'overview' | 'training' | 'marks' | 'career';
 export function AthletePanel({ g, id, at }: { g: Game; id: number; at?: ATab }) {
@@ -107,7 +108,7 @@ function Overview({ g, a }: { g: Game; a: Athlete }) {
     <GoldBar g={g} a={a} big />
     <Path g={g} a={a} />
     {!a.team && <Abilities g={g} a={a} />}
-    <button type="button" className="planline" onClick={() => { sfx.click(); ui({ panel: { k: 'athlete', id: a.id, tab: 'training' } }); }}>{!a.team && <i style={{ background: blockOf(a.block).color }} />}<span className="who"><b>{a.team ? 'Team programme' : `${blockOf(a.block).name}${a.block === 'rest' ? '' : `, ${LOADS[a.load].toLowerCase()}`}`}</b><small>{c ? c.name : 'No coach'}{auto || a.led ? ', planned by the coach' : ''}</small></span>{c && <Fit v={G.fit(c, a.ev)} />}<span className="rgt"><Icon n="up" s={18} /></span></button>
+    <button type="button" className="planline" onClick={() => { sfx.click(); ui({ panel: { k: 'athlete', id: a.id, tab: 'training' } }); }}>{!a.team && <i style={{ background: blockOf(a.block).color }} />}<span className="who"><b>{a.team ? 'Team programme' : a.hold ? 'Getting sharp for the big day' : `${blockOf(a.block).name}${a.block === 'rest' ? '' : `, ${LOADS[a.load].toLowerCase()}`}`}</b><small>{c ? c.name : 'No coach'}{auto || a.led ? ', planned by the coach' : ''}</small></span>{c && <Fit v={G.fit(c, a.ev)} />}<span className="rgt"><Icon n="up" s={18} /></span></button>
     <h3>Condition</h3>
     <div className="meters">{!a.team && <><Meter l="Form" v={a.form} to={forecast(g, a).form} hint="Current sharpness. Competitions raise it, tiredness lowers it." /><Meter l="Tired" v={a.fat} tone={a.fat > 62 ? 'bad' : a.fat > 45 ? 'warn' : 'good'} /><Meter l="Morale" v={a.mor} tone={a.mor < 35 ? 'bad' : undefined} /><Meter l="Nerve" v={a.nerve} hint="Grows by competing. Below 62 it costs them at the Games." /></>}{a.sport !== 'football' && <Meter l={d.gauge} v={a.g} hint={d.gaugeHint} tone={a.g > 60 ? 'good' : a.g < 35 ? 'warn' : undefined} />}</div>
     <p className="keyline" style={{ borderColor: d.color }}><b>{d.key}.</b> {d.gaugeHint}</p>
@@ -123,9 +124,9 @@ function Career({ g, a }: { g: Game; a: Athlete }) {
 
 // ---------- sports ----------
 export function SportsPanel({ g }: { g: Game }) {
-  const y = yearOf(g), open = openSports(g), soon = new Set(eventsSoon(y).map((e) => e.sport)), l = SPORT_LIST.filter((s) => soon.has(s.id)).sort((a, b) => Number(open.includes(b.id)) - Number(open.includes(a.id)) || g.athletes.filter((q) => q.sport === b.id).length - g.athletes.filter((q) => q.sport === a.id).length);
+  const y = yearOf(g), open = openSports(g), soon = new Set(eventsSoon(y).map((e) => e.sport)), l = SPORT_LIST.filter((s) => soon.has(s.id)).sort((a, b) => Number(open.includes(b.id)) - Number(open.includes(a.id)) || Number(G.agreed(g, b.id)) - Number(G.agreed(g, a.id)) || g.athletes.filter((q) => q.sport === b.id).length - g.athletes.filter((q) => q.sport === a.id).length);
   return <Side title="Sports" tools={<span className="tool">{eventsIn(g.next).length} events in {g.next}</span>}>
-    <ul className="sports">{l.map((s) => { const on = open.includes(s.id), who = g.athletes.filter((a) => a.sport === s.id), c = who.filter((a) => a.coach !== undefined).length; return <li key={s.id} className={on ? '' : 'shut'}><button type="button" onClick={() => ui({ panel: { k: 'sport', id: s.id } })}><i style={{ background: s.color }} /><span className="who"><b>{s.name}</b><small>{s.key}</small></span>{on ? <span className="faces">{who.slice(0, 3).map((a) => <AFace key={a.id} g={g} a={a} s={34} />)}{who.length > 3 && <em>+{who.length - 3}</em>}{!who.length && <small>No athletes</small>}{g.auto[s.id] ? <em className="tag good">Coaches run it</em> : who.length && c < who.length ? <em className="tag warn">{who.length - c} without coach</em> : null}</span> : <span className="faces"><Icon n="lock" s={16} /><small>{BUILDINGS[s.home].name}</small></span>}</button></li>; })}</ul>
+    <ul className="sports">{l.map((s) => { const on = open.includes(s.id), who = g.athletes.filter((a) => a.sport === s.id), c = who.filter((a) => a.coach !== undefined).length; return <li key={s.id} className={on ? '' : 'shut'}><button type="button" onClick={() => ui({ panel: { k: 'sport', id: s.id } })}><i style={{ background: s.color }} /><span className="who"><b>{s.name}</b><small>{s.key}</small></span>{on ? <span className="faces">{who.slice(0, 3).map((a) => <AFace key={a.id} g={g} a={a} s={34} />)}{who.length > 3 && <em>+{who.length - 3}</em>}{!who.length && <small>No athletes</small>}{g.auto[s.id] ? <em className="tag good">Coaches run it</em> : who.length && c < who.length ? <em className="tag warn">{who.length - c} without coach</em> : null}</span> : <span className="faces"><Icon n="lock" s={16} /><small>{G.agreed(g, s.id) ? `Needs a ${BUILDINGS[s.home].name.toLowerCase()}` : 'Not in your agreement'}</small></span>}</button></li>; })}</ul>
   <p className="hint">A selection of the real programme.{g.next < 1924 ? ' Women first competed in 1900; their events join here from 1924.' : ''}</p>
   </Side>;
 }
@@ -133,8 +134,8 @@ export function SportPanel({ g, id }: { g: Game; id: SportId }) {
   const s = SPORTS[id], y = yearOf(g), home = homeOf(g, id), evs = eventsSoon(y).filter((e) => e.sport === id), [err, setErr] = useState<string | null>(null), cs = g.coaches.map((q) => { const l = g.athletes.filter((a) => a.sport === id && a.coach === q.id); return { q, n: l.length, v: l.reduce((n, a) => n + G.fit(q, a.ev), 0) / Math.max(1, l.length) }; }).filter((x) => x.n);
   return <Side title={s.name} back={{ k: 'sports' }}>
     <p className="keyline" style={{ borderColor: s.color }}><b>{s.key}.</b> {s.how}</p>
-    {!home && <div className="note bad">Needs a {BUILDINGS[s.home].name.toLowerCase()}. {BUILDINGS[s.home].from <= y ? <Btn kind="quiet" on={() => ui({ panel: { k: 'build' } })}>Open the build menu</Btn> : `The sport arrives in ${BUILDINGS[s.home].from}.`}</div>}
-    {home && id !== 'football' && <div className="draws"><span><b>{appeal(g, id).total}</b><small>appeal to talent</small></span><span><b>{placesOf(g, id).used}/{placesOf(g, id).of}</b><small>training places</small></span><Btn on={() => ui({ panel: { k: 'trials', sport: id } })}>Hold trials</Btn></div>}
+    {!G.agreed(g, id) ? <div className="note bad">Not in your agreement for {g.next}. {g.pact.sports.length < g.pact.max && G.pactSports(g).includes(id) ? <Btn kind="quiet" on={() => setErr(act((x) => G.addSport(x, id)))}>Add it, there is room</Btn> : 'The next one comes after the Games.'}</div> : !home && <div className="note bad">Needs a {BUILDINGS[s.home].name.toLowerCase()}. {BUILDINGS[s.home].from <= y ? <Btn kind="quiet" on={() => ui({ panel: { k: 'build' } })}>Open the build menu</Btn> : `The sport arrives in ${BUILDINGS[s.home].from}.`}</div>}
+    {home && id !== 'football' && <div className="draws"><span><b>{appeal(g, id).total}</b><small>appeal to talent</small></span><span><b>{placesOf(g, id).used}/{placesOf(g, id).of}</b><small>training places</small></span><Btn on={() => ui({ panel: { k: 'nationals', sport: id } })}>Nationals</Btn><Btn on={() => ui({ panel: { k: 'trials', sport: id } })}>Hold trials</Btn></div>}
     {home && <><h3>Coaching</h3><ul className="teach">{cs.map(({ q, n, v }) => <li key={q.id}><button type="button" onClick={() => ui({ panel: { k: 'coaches', id: q.id } })}><CFace g={g} c={q} s={44} /><span className="who"><b>{q.name}</b><small>{coachTitle(q.sk)}, {n} here</small></span><Fit v={v} /></button></li>)}{!cs.length && <li className="hint">Nobody coaches this sport. Progress is slow.</li>}</ul><Btn on={() => ui({ panel: { k: 'coaches' } })}>Assign coaches</Btn>
       {id !== 'football' && <Switch on={!!g.auto[id]} set={() => (g.coaches.length ? act((x) => { if (x.auto[id]) delete x.auto[id]; else x.auto[id] = true; }) : setErr('Hire a coach first.'))} t="Let the coaches run it" s="They recruit each March, assign, plan and compete. A little less effective than you." />}</>}
     {err && <p className="note bad" role="alert">{err}</p>}
@@ -145,5 +146,5 @@ export function SportPanel({ g, id }: { g: Game; id: SportId }) {
 
 export function PanelView({ g }: { g: Game }) {
   const p = S.ui.panel; if (!p) return null;
-  switch (p.k) { case 'build': return <BuildPanel key={p.tab ?? ''} g={g} tab={p.tab} />; case 'office': return <OfficePanel g={g} />; case 'season': return <SeasonPanel key={p.key ?? ''} g={g} at={p.key} />; case 'coaches': return <CoachesPanel key={`${p.id ?? ''}${(p as { tab?: string }).tab ?? ''}`} g={g} id={p.id} tab={(p as { tab?: string }).tab} />; case 'squad': return <SquadPanel key={p.sport ?? ''} g={g} sport={p.sport} />; case 'athlete': return <AthletePanel key={p.id} g={g} id={p.id} at={p.tab} />; case 'sports': return <SportsPanel g={g} />; case 'sport': return <SportPanel key={p.id} g={g} id={p.id} />; case 'money': return <MoneyPanel key={p.tab ?? ''} g={g} tab={p.tab} />; case 'trials': return <TrialsPanel key={p.sport ?? ''} g={g} sport={p.sport} />; case 'research': return <ResearchPanel key={p.id ?? ''} g={g} id={p.id} />; case 'world': return <WorldPanel key={`${p.tab ?? ''}${p.ev ?? ''}`} g={g} tab={p.tab} ev={p.ev} />; case 'building': return <BuildingPanel key={p.id} g={g} id={p.id} />; }
+  switch (p.k) { case 'build': return <BuildPanel key={p.tab ?? ''} g={g} tab={p.tab} />; case 'office': return <OfficePanel g={g} />; case 'nationals': return <NationalsPanel key={p.sport ?? ''} g={g} sport={p.sport} />; case 'season': return <SeasonPanel key={p.key ?? ''} g={g} at={p.key} />; case 'coaches': return <CoachesPanel key={`${p.id ?? ''}${(p as { tab?: string }).tab ?? ''}`} g={g} id={p.id} tab={(p as { tab?: string }).tab} />; case 'squad': return <SquadPanel key={p.sport ?? ''} g={g} sport={p.sport} />; case 'athlete': return <AthletePanel key={p.id} g={g} id={p.id} at={p.tab} />; case 'sports': return <SportsPanel g={g} />; case 'sport': return <SportPanel key={p.id} g={g} id={p.id} />; case 'money': return <MoneyPanel key={p.tab ?? ''} g={g} tab={p.tab} />; case 'trials': return <TrialsPanel key={p.sport ?? ''} g={g} sport={p.sport} />; case 'research': return <ResearchPanel key={p.id ?? ''} g={g} id={p.id} />; case 'world': return <WorldPanel key={`${p.tab ?? ''}${p.ev ?? ''}`} g={g} tab={p.tab} ev={p.ev} />; case 'building': return <BuildingPanel key={p.id} g={g} id={p.id} />; }
 }
