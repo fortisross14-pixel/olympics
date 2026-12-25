@@ -6,6 +6,8 @@ Play it: https://fortisross14-pixel.github.io/olympics/ (made for a laptop or a 
 
 It can be installed as an app from its first screen and then opens without internet. In Chrome and Edge the app and the browser share the same saves; on an iPad, or in Safari on a Mac, save a game to a file and load it in the app.
 
+**Saving:** the game saves after every change, in two separate places on the device, and says so if it cannot. *Save now* in the menu writes the game, reads it back and compares. The menu also shows the version and can look for a newer one.
+
 - **24 countries**, each with its own strengths and starting difficulty.
 - **12 events in 1896, 55 by 2024.** Women's events arrive mostly from the 1920s on.
 - **You shape the nation.** Every country has its own specialization; add your own talent points to track, field, swimming, combat and more before you start.
@@ -24,4 +26,4 @@ It can be installed as an app from its first screen and then opens without inter
 
 ## Running it
 
-`npm install`, then `npm run dev`. `npm test` plays whole campaigns with an automatic manager; `npm run build` makes the published version. The `dev/` folder has pages and scripts for looking at the 3D models and playing through the screens.
+`npm install`, then `npm run dev`. `npm test` plays whole campaigns with an automatic manager; `npm run build` makes the published version. `dev/lost.mjs` tries the ways a tablet can lose a game and `dev/update.mjs` the update button. The `dev/` folder also has pages and scripts for looking at the 3D models and playing through the screens.

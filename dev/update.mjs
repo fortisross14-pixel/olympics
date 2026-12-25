@@ -1,0 +1,14 @@
+// The update button: node dev/update.mjs <served folder> <folder with the newer build> [outdir]. The site must send max-age like GitHub Pages does.
+import { createRequire } from 'node:module'; import { cpSync, rmSync } from 'node:fs';
+const { chromium } = createRequire('/')('playwright'), URL = process.env.URL ?? 'http://localhost:5203/olympics/', [site, next, out] = process.argv.slice(2), b = await chromium.launch(), c = await b.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true }); const p = await c.newPage(); p.setDefaultTimeout(20000); p.on('pageerror', (e) => console.log('PAGEERROR', e.message));
+await c.addInitScript(() => { const o = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (t, ...a) { return /webgl/.test(t) ? null : o.call(this, t, ...a); }; });
+const stamp = () => p.locator('.version small').innerText(), script = () => p.evaluate(() => document.querySelector('script[src]').src.split('/').pop());
+await p.goto(URL); await p.evaluate(() => navigator.serviceWorker.ready); await p.locator('.version').waitFor(); const was = [await stamp(), await script()];
+await p.getByRole('button', { name: 'Look for a new version' }).tap(); await p.getByText('You have the newest version.').waitFor(); console.log('same version: says newest');
+await p.getByRole('button', { name: /^Lead/ }).tap(); await p.getByRole('button', { name: /^Start/ }).tap(); await p.getByRole('button', { name: 'Take the keys' }).tap(); await p.getByRole('button', { name: 'Start building' }).tap();
+await p.locator('.tabs button', { hasText: 'Coaches' }).tap(); await p.getByText('Find a coach', { exact: true }).first().tap(); await p.getByRole('button', { name: 'Send the notice' }).tap(); await p.waitForTimeout(300); const coins = await p.locator('.fund b').innerText();
+rmSync(site, { recursive: true }); cpSync(next, site, { recursive: true });
+await p.getByRole('button', { name: 'Menu' }).tap(); await p.getByRole('button', { name: 'Look for a new version' }).tap(); await p.getByRole('button', { name: /^Update to/ }).waitFor(); if (out) await p.screenshot({ path: `${out}/upd1.png` });
+await Promise.all([p.waitForEvent('load'), p.getByRole('button', { name: /^Update to/ }).tap()]); await p.locator('.shelf .resume').first().waitFor(); await p.locator('.version').waitFor(); if (out) await p.screenshot({ path: `${out}/upd2.png` });
+console.log('before', was, 'after', [await stamp(), await script()]); await p.locator('.shelf .resume').first().tap(); await p.locator('.fund').waitFor(); console.log('coins', coins, '->', await p.locator('.fund b').innerText());
+await c.setOffline(true); await p.reload(); await p.locator('.version').waitFor(); await p.getByRole('button', { name: 'Look for a new version' }).tap(); console.log('offline says:', await p.locator('.version p').innerText(), await p.waitForTimeout(500) ?? '', await p.locator('.version p').innerText()); await b.close();
