@@ -89,8 +89,8 @@ export function groundMat(): THREE.MeshLambertMaterial {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOwn;\nvarying vec3 vOwnN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOwn = position; vOwnN = normal;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${LAYER}\nvarying vec3 vOwn;\nvarying vec3 vOwnN;\nuniform sampler2D tNoise; uniform sampler2D tMap; uniform vec2 uSize; uniform vec3 uTint; uniform float uDry;`).replace('#include <color_fragment>', `#include <color_fragment>
       { vec2 w = vOwn.xz; float big = texture2D(tNoise, w * 0.0068).r, mid = texture2D(tNoise, w * 0.031 + 0.37).r, small = texture2D(tNoise, w * 0.09).g;
-        vec3 grass = mix(rgb(150.0, 200.0, 92.0), rgb(92.0, 160.0, 72.0), smoothstep(0.3, 0.7, big * 0.55 + mid * 0.45));
-        grass = mix(grass, rgb(186.0, 204.0, 108.0), smoothstep(0.62, 0.8, mid) * 0.35);
+        vec3 grass = mix(rgb(140.0, 208.0, 88.0), rgb(84.0, 170.0, 74.0), smoothstep(0.3, 0.7, big * 0.55 + mid * 0.45));
+        grass = mix(grass, rgb(176.0, 216.0, 100.0), smoothstep(0.62, 0.8, mid) * 0.3);
         grass = mix(grass, rgb(196.0, 184.0, 124.0), uDry);
         vec3 c = grass * (1.0 + pat(10, w) * 1.25 + (small - 0.5) * 0.16);
         vec2 dx = dFdx(w), dy = dFdy(w);

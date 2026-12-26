@@ -44,6 +44,9 @@ export function placesOf(g: Game, s: SportId): { of: number; used: number } {
   return { of: lv ? base + per * (lv - 1) + 2 * Math.max(0, ...g.buildings.filter((b) => b.b === id).map((b) => b.big ?? 0)) : 0, used: g.athletes.filter((a) => !a.team && SPORTS[a.sport].home === id).length };
 }
 export const homeOf = (g: Game, s: SportId): Building | undefined => g.buildings.filter((b) => b.b === SPORTS[s].home && b.lv > 0).sort((a, b) => b.lv - a.lv)[0];
+/** Sports whose stamina comes from the sport itself. Everybody else runs on the track. */
+export const ENDURE: SportId[] = ['athletics', 'swimming', 'rowing', 'cycling', 'triathlon', 'football'];
+export const trackOf = (g: Game): Building | undefined => g.buildings.find((b) => b.b === 'track' && b.lv > 0);
 /** Sports we may work in: in the agreement, with a venue that stands. */
 export const openSports = (g: Game): SportId[] => {
   const y = nextGames(yearOf(g)), soon = new Set(eventsSoon(yearOf(g)).map((e) => e.sport));
@@ -280,7 +283,7 @@ export function forecast(g: Game, a: Athlete): Month {
   for (const m of mods(g)) if (m.growth && (!m.sports || m.sports.includes(a.sport))) boost += m.growth;
   const sharp = a.sport === 'wrestling' ? 0.72 + a.g * 0.0055 : a.sport === 'archery' ? (a.lever === 'calm' ? 1.1 : 0.85) : 1;
   const eff = [0, 0.6, 1, 1.5, 1.9][load] * coachEffect(g, a) * ageF * boost * sharp * (a.trait === 'worker' ? 1.15 : a.trait === 'lazy' ? 0.88 : 1) * (g.auto[a.sport] ? 0.88 : a.led ? 0.91 : 1) * fundOf(g, a.sport).gain * (0.7 + a.mor / 200) * clamp(1 - (a.fat - 48) * 0.013, 0.45, 1);
-  const hall = g.buildings.filter((b) => b.b === 'gym' && b.lv > 0).sort((p, q) => q.lv - p.lv)[0], place = [hall ? quality(g, hall) : 0.45, v.q, v.q ** 0.6 * (1 + 0.16 * v.lab)];
+  const hall = g.buildings.filter((b) => b.b === 'gym' && b.lv > 0).sort((p, q) => q.lv - p.lv)[0], run = trackOf(g), place = [hall ? quality(g, hall) : 0.45, ENDURE.includes(a.sport) || !run ? v.q * (ENDURE.includes(a.sport) ? 1 : 0.9) : quality(g, run), v.q ** 0.6 * (1 + 0.16 * v.lab)];
   const over = age - d.peak[1] - late - sum(g, 'career') * 0.5, gain: Three = [0, 0, 0];
   for (let i = 0; i < 3; i++) {
     gain[i] = s[i] ? 0.0205 * eff * place[i] * s[i] * Math.max(0, a.cap[i] + 2 - a.ab[i]) : a.ab[i] > a.cap[i] * 0.55 ? -0.09 : 0;

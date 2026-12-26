@@ -5,6 +5,8 @@ import { EVENTS, eventOf } from '../data/sports';
 import { answer, botPlay } from './bot';
 import { runAll, stepContest, autoTactic, revive } from './contest';
 import * as G from './game';
+import { homeOf, openSports } from './athletes';
+import { drop, whereOf } from './place';
 import type { Game } from './types';
 
 const copy = (g: Game): Game => G.migrate(JSON.parse(JSON.stringify(g)));
@@ -44,11 +46,25 @@ test('qualification takes two steps, event by event', () => {
   G.addMark(g, a, a.ev, 99, 'test', false); expect(G.pbOf(a, other)).toBeUndefined(); expect(G.qualified(g, a, 1928)).toBe(false); // a mark alone opens no door
   a.tix[a.ev] = 1928; expect(G.stage(g, a)).toBe(1); a.inq[a.ev] = 1928; expect(G.stage(g, a)).toBe(2); expect(G.qualified(g, a, 1928, other)).toBe(false); expect(G.qualified(g, a, 1932)).toBe(false);
 });
-test('national championships and qualifiers are held sport by sport, and open the door', () => {
-  const g = play('USA', 1927, 8), y = 1928, l = G.seasonOf(g, y); expect(l.filter((m) => m.kind === 'nat').some((m) => m.grp === 'ath')).toBe(true); expect(new Set(l.map((m) => `${m.t}.${m.w}`)).size).toBe(l.length);
-  while (g.t < gamesT(1928) - 1) { answer(g, { venues: [] }); G.month(g); }
-  const seen = new Set<string>(); for (const a of g.athletes) for (const [ev, v] of Object.entries(a.inq)) if (v === 1928) { seen.add(ev); expect(a.tix[ev]).toBe(1928); }
-  expect(g.athletes.some((a) => Object.values(a.tix).includes(1928))).toBe(true); expect(seen.size).toBeGreaterThan(0);
+test('you hold your own championships, and the top three may go on', () => {
+  const g = play('USA', 1925, 8); g.modals = []; g.nats = []; g.auto = {}; g.money = 9000; const s = openSports(g).find((x) => x === 'athletics')!, spec = G.natDefault(g, s); expect(spec.evs.length).toBeGreaterThan(0); expect(G.natWhy(g, { ...spec, evs: [] })).not.toBeNull();
+  for (const a of g.athletes) { a.tix = {}; a.inq = {}; } const m = g.money, c = G.natCost(g, spec); expect(G.planNat(g, spec)).toBeNull(); expect(g.money).toBe(m - c); const n = G.natOf(g, s)!; expect(n.evs).toEqual(spec.evs);
+  let shown = false; for (let i = 0; i < 30 && G.natOf(g, s); i++) { G.month(g); while ((g.modals.length || g.games) && !shown) { if (g.games?.meet) { G.playOut(g); G.closeGames(g); } shown ||= g.modals.some((x) => x.k === 'nat'); if (!shown) answer(g, { venues: [] }); } } expect(shown).toBe(true);
+  const won = g.athletes.filter((a) => a.sport === s && Object.values(a.tix).includes(1928)); expect(won.length).toBeGreaterThan(0);
+  // nobody else holds them for you
+  const h = play('ITA', 1925, 3); h.modals = []; h.nats = []; h.auto = {}; for (const a of h.athletes) a.tix = {}; while (h.t < gamesT(1928) - 6) { h.modals = []; h.nats = []; if (h.games) { G.playOut(h); G.closeGames(h); continue; } G.month(h); } expect(h.circuit.some((c) => c.key.startsWith('nat-') && c.y > 1925)).toBe(false);
+});
+test('the agreement limits how many people and which sports, and a venue comes first', () => {
+  const g = G.newGame('ITA', 4); const o = g.modals.find((m) => m.k === 'cycle')!; expect(o).toBeTruthy(); expect(g.pact.places).toBeLessThanOrEqual(3);
+  g.modals = []; g.pact = { ...g.pact, places: 2, max: 1, sports: ['athletics'] }; g.money = 5000; g.jobs = [];
+  expect(openSports(g)).toEqual([]); expect(G.whyNot(g, 'pool')).toBe('Not in your agreement'); expect(G.whyNot(g, 'study')).toMatch(/1908/); expect(G.build(g, 'track', ...G.autoSpot(g, 'track')!)).toBeNull(); expect(openSports(g)).toEqual([]);
+  for (const b of g.buildings) { b.lv = Math.max(1, b.lv); b.wip = 0; } expect(openSports(g)).toEqual(['athletics']); const l = G.recruits(g, ['100m'], { who: 'local', days: 2, rep: 2, n: 8 }).filter((p) => !p.a.far); let n = 0;
+  for (const p of l) if (!G.signWhy(g, p)) { G.sign(g, p); n++; } expect(n).toBe(2); expect(G.placesLeft(g)).toBe(0);
+});
+test('athletes are put to work by the place they stand on', () => {
+  const g = play('USA', 1910); const a = g.athletes.find((x) => x.sport === 'fencing' || x.sport === 'boxing' || x.sport === 'swimming')!, at = (id: string) => g.buildings.find((b) => b.b === id && b.lv > 0)!; delete g.auto[a.sport]; a.hold = undefined;
+  expect(drop(g, a, at('gym'))).toBeNull(); expect(a.block).toBe('str'); expect(whereOf(g, a)!.b).toBe('gym'); expect(drop(g, a, at('dorm') ?? at('hq'))).toBeNull(); expect(a.block).toBe('rest');
+  const own = homeOf(g, a.sport)!; expect(drop(g, a, own)).toBeNull(); expect(['tech', 'all', 'fit']).toContain(a.block); expect(whereOf(g, a)!.id).toBe(own.id); const run = g.athletes.find((x) => x.sport === 'athletics')!; expect(drop(g, run, own)).toMatch(/Only for/);
 });
 test('only the events you announce bring people, and more money tells you more', () => {
   const g = play('GBR', 1897); g.modals = []; g.money = 5000; const evs = G.trialEvents(g).filter((e) => e.sport === 'athletics').map((e) => e.id).slice(0, 2);
@@ -62,15 +78,20 @@ test('no two people on campus share a surname', () => {
   const g = play('ARG', 1912), l = g.athletes.filter((a) => !a.team).map((a) => a.name.split(' ').slice(1).join(' ')); expect(new Set(l).size).toBe(l.length);
 });
 test('roads can be painted, wiped and drawn to a building', () => {
-  const g = G.newGame('USA', 4); g.modals = []; g.money = 5000; const [x, z, r] = G.autoSpot(g, 'pool')!; expect(G.build(g, 'pool', x, z, r)).toBeNull(); const b = g.buildings.at(-1)!; expect(G.linked(g, b)).toBe(false);
+  const g = G.newGame('USA', 4); g.modals = []; g.pact.sports = ['swimming']; g.money = 5000; const [x, z, r] = G.autoSpot(g, 'pool')!; expect(G.build(g, 'pool', x, z, r)).toBeNull(); const b = g.buildings.at(-1)!; expect(G.linked(g, b)).toBe(false);
   const m = g.money; expect(G.connect(g, b.id)).toBeNull(); expect(G.linked(g, b)).toBe(true); expect(g.money).toBeLessThan(m);
   expect(G.paint(g, 0, 0, 0)).toBe(true); expect(G.paint(g, 0, 0, 0)).toBe(false); expect(G.paint(g, 1, 0, 0)).toBe(true); const before = g.money; expect(G.paint(g, 'wipe', 0, 0)).toBe(true); expect(g.money).toBe(before + 3);
   expect(G.paint(g, 'tree', 1, 1)).toBe(true); expect(G.paint(g, 0, 1, 1)).toBe(false); expect(G.paint(g, 0, b.x, b.z)).toBe(false);
   // more land keeps everything connected
   expect(G.buyLand(g)).toBeNull(); expect(G.linked(g, g.buildings.find((q) => q.id === b.id)!)).toBe(true); expect(G.moveBuilding(g, b.id, 2, 3, 0)).toBeNull();
 });
+test('building on a road sends the road around', () => {
+  const g = G.newGame('USA', 4); g.modals = []; g.money = 5000; g.pact.sports = ['athletics', 'swimming', 'tennis', 'fencing'];
+  for (const id of ['dorm', 'pool', 'tennis', 'canteen', 'combat'] as const) { const [x, z, r] = G.autoSpot(g, id)!; expect(G.build(g, id, x, z, r)).toBeNull(); G.connect(g, g.buildings[g.buildings.length - 1].id); for (const b of g.buildings) { b.lv = Math.max(1, b.lv); b.wip = 0; } }
+  let cut = 0; for (const t of [...g.roads]) { const x = t & 63, z = (t & 4095) >> 6; if (z >= 14 || G.build(g, 'garden', x, z, 0)) continue; cut++; for (const b of g.buildings) if (b.b !== 'garden') expect(G.linked(g, b), b.b).toBe(true); if (cut > 2) break; } expect(cut).toBeGreaterThan(0);
+});
 test('research needs an office and stays within twenty years', () => {
-  const g = G.newGame('USA', 4); g.modals = []; g.money = 5000; const m = G.projects(g)[0]; expect(G.projects(g).every((x) => Math.abs(x.from - 1893) <= 20)).toBe(true); expect(G.startStudy(g, m.id)).toMatch(/research office/);
+  const g = G.newGame('USA', 4); g.modals = []; g.money = 5000; const m = G.projects(g)[0]; expect(G.projects(g).every((x) => Math.abs(x.from - 1893) <= 20)).toBe(true); expect(G.startStudy(g, m.id)).toMatch(/research office/); g.t = 190;
   G.build(g, 'study', ...G.autoSpot(g, 'study')!); for (const b of g.buildings) { b.lv = 1; b.wip = 0; } expect(G.startStudy(g, m.id)).toBeNull();
 });
 test('a rowing pair is one entry, one medal and one step to the target', () => {

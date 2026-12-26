@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { BuildingId } from '../data/sports';
+import { TONE } from '../data/tones';
 import { BUILDINGS } from '../data/buildings';
 import { rng } from '../sim/rng';
 import type { Pose } from './anim';
@@ -8,7 +9,7 @@ import { Kit, TILE, hall, shade } from './kit';
 
 /** Where people can train at a building: local metres, facing angle, and what they do there. */
 export interface Spot { x: number; z: number; ry: number; pose: Pose; y?: number; path?: 'oval' | 'lane' | 'bank' | 'boat' | 'paddock'; pair?: boolean; sport?: string }
-export interface Style { accent: string; trim: string; seed: number }
+export interface Style { accent: string; trim: string; seed: number; /** the colour of this kind of building */ tone?: string }
 const col = (c: string) => new THREE.Color(c);
 
 /** A flat ring in the shape of a running track. */
@@ -30,7 +31,7 @@ function stand(k: Kit, x: number, z: number, w: number, rows: number, lv: number
   const q = new Kit();
   for (let i = 0; i < rows; i++) { q.box(0, 0, -i * 0.8, w, 0.45 + i * 0.42, 0.8, i % 2 ? '#cfc6b4' : '#dcd4c3'); if (lv >= 3) for (let s = 0; s < w / 0.62 - 1; s++) q.box(-w / 2 + 0.6 + s * 0.62, 0.45 + i * 0.42, -i * 0.8 - 0.1, 0.42, 0.34, 0.4, (s + i) % 9 === 0 ? st.trim : st.accent); else q.box(0, 0.45 + i * 0.42, -i * 0.8 - 0.05, w - 0.3, 0.1, 0.45, '#a9784d'); }
   const back = -rows * 0.8 + 0.3, H = rows * 0.42 + 2.7;
-  if (lv === 1) { for (let i = 0; i <= 4; i++) q.rod([-w / 2 + 0.2 + ((w - 0.4) * i) / 4, 0, 0.3], [-w / 2 + 0.2 + ((w - 0.4) * i) / 4, H - 0.5, 0.3], 0.07, '#f3ecdd'); q.box(0, 0, back, w, H, 0.2, '#cfa377').gable(0, H - 0.6, back / 2, w, 1, rows * 0.8 + 0.6, '#a9523a', '#974532', 0.3).flag(-w / 2 + 0.4, back / 2, 1.8, st.accent, st.trim, H + 0.3).flag(w / 2 - 0.4, back / 2, 1.8, st.accent, st.trim, H + 0.3); }
+  if (lv === 1) { for (let i = 0; i <= 4; i++) q.rod([-w / 2 + 0.2 + ((w - 0.4) * i) / 4, 0, 0.3], [-w / 2 + 0.2 + ((w - 0.4) * i) / 4, H - 0.5, 0.3], 0.07, '#f3ecdd'); q.box(0, 0, back, w, H, 0.2, '#cfa377').gable(0, H - 0.6, back / 2, w, 1, rows * 0.8 + 0.6, st.tone ?? '#a9523a', shade(st.tone ?? '#a9523a', -0.06), 0.3).flag(-w / 2 + 0.4, back / 2, 1.8, st.accent, st.trim, H + 0.3).flag(w / 2 - 0.4, back / 2, 1.8, st.accent, st.trim, H + 0.3); }
   else if (lv === 2) { q.box(0, 0, back, w, H + 0.2, 0.4, '#eadfc6').box(0, H, back / 2 + 0.4, w + 0.6, 0.3, rows * 0.8 + 1.8, '#c9b48c'); for (const s of [-1, 1]) q.box(s * (w / 2 + 0.6), 0, back / 2, 1.2, H + 1.6, rows * 0.8 + 0.6, '#eadfc6').box(s * (w / 2 + 0.6), H + 0.2, back / 2 + rows * 0.4 + 0.35, 0.5, 1, 0.1, st.accent); }
   else if (lv === 3) { q.box(0, 0, back, w, H, 0.4, '#d5d1c6'); q.box(0, H, back / 2 + 1, w + 1, 0.26, rows * 0.8 + 3, '#efece3'); for (let i = 0; i <= 5; i++) q.rod([-w / 2 + (w * i) / 5, 0, back - 0.6], [-w / 2 + (w * i) / 5, H, 1.2], 0.1, '#8d9290'); }
   else { q.wave(0, H + 0.5, back / 2 + 1, w + 1.6, rows * 0.8 + 3.4, 0.9, '#fbfbf8', '#dfe5e6', 0.2); for (let i = 0; i <= 6; i++) { const px = -w / 2 + (w * i) / 6; q.rod([px, 0, back - 0.4], [px, H + 2.4, back - 1.2], 0.13, '#ffffff').rod([px, H + 2.4, back - 1.2], [px, H + 0.6 + Math.sin((i / 6) * Math.PI) * 0.8, 1.4], 0.05, '#c7ced0'); } }
@@ -66,7 +67,7 @@ const M: Record<BuildingId, Maker> = {
     return [R(0), R(1), { x: -6.8, z: z0 + 1.6, ry: Math.PI / 2, pose: 'discus', y: 0.13 }, R(2), { x: 0.2, z: z0 - 2.6, ry: Math.PI / 2, pose: 'leap', path: 'lane', y: 0.12 }, R(3), { x: 5.4, z: z0 + 2, ry: 2.4, pose: 'stretch', y: 0.1 }, R(4)];
   },
   gym(k, lv, w, d, s) {
-    hall(k, lv, 0, -1.2, w - 1.4, d - 4.4, { accent: s.accent, wall: lv === 1 ? '#b9694c' : undefined, h: 3.2 });
+    hall(k, lv, 0, -1.2, w - 1.4, d - 4.4, { accent: s.accent, tone: s.tone, wall: lv === 1 ? '#b9694c' : undefined, h: 3.2 });
     k.box(0, 0, d / 2 - 1.9, w - 1.4, 0.14, 2.9, lv < 3 ? '#b98f62' : '#8d9599');
     for (const x of [-4.2, 4.2]) { k.rod([x - 0.8, 0.9, d / 2 - 2.9], [x + 0.8, 0.9, d / 2 - 2.9], 0.05, '#555b60'); for (const e of [-1, 1]) k.add(new THREE.CylinderGeometry(lv < 3 ? 0.24 : 0.36, lv < 3 ? 0.24 : 0.36, 0.2, 16).rotateZ(Math.PI / 2).translate(x + e * 0.8, 0.9, d / 2 - 2.9), lv < 3 ? '#33373b' : s.accent); k.box(x - 0.5, 0.14, d / 2 - 2.9, 0.1, 0.75, 0.3, '#7a5a3c').box(x + 0.5, 0.14, d / 2 - 2.9, 0.1, 0.75, 0.3, '#7a5a3c'); }
     return [{ x: -2.2, z: d / 2 - 1.6, ry: 0, pose: 'press', y: 0.14 }, { x: 2, z: d / 2 - 1.7, ry: 0.3, pose: 'grapple', y: 0.14, pair: true, sport: 'wrestling' }, { x: 0, z: d / 2 - 1.3, ry: 0, pose: 'press', y: 0.14 }, { x: 4.4, z: d / 2 - 1.2, ry: -0.4, pose: 'push', y: 0.14 }];
@@ -79,15 +80,15 @@ const M: Record<BuildingId, Maker> = {
     k.water_(0, 0.34, pz, pw, pd, '#5cc0dd');
     for (let i = 1; i < 5; i++) for (let j = 0; j < pw / 0.5; j++) k.box(-pw / 2 + 0.25 + j * 0.5, 0.33, pz - pd / 2 + (pd * i) / 5, 0.36, 0.1, 0.1, j % 4 < 2 ? s.accent : '#ffffff');
     for (let i = 0; i < 5; i++) k.box(-pw / 2 - 0.55, 0.22, pz - pd / 2 + (pd * (i + 0.5)) / 5, 0.6, 0.42, 0.62, lv < 3 ? '#a9784d' : '#f4f6f0');
-    if (lv === 1) { for (let i = 0; i < 9; i++) { const x = -w / 2 + 2.2 + i * ((w - 4.4) / 8); k.box(x, 0.2, -d / 2 + 1.5, 2, 2.4, 1.8, i % 2 ? '#f3ecdd' : s.accent).gable(x, 2.6, -d / 2 + 1.5, 2, 0.8, 1.8, '#a9523a', '#974532', 0.16, 'z', i % 2 ? '#f3ecdd' : s.accent).box(x, 0.2, -d / 2 + 2.42, 0.8, 1.9, 0.08, '#8a6242'); } }
-    else hall(k, lv, 0, -d / 2 + 1.9, w - 1, 3, { accent: s.accent, h: 3.2 });
+    if (lv === 1) { for (let i = 0; i < 9; i++) { const x = -w / 2 + 2.2 + i * ((w - 4.4) / 8); k.box(x, 0.2, -d / 2 + 1.5, 2, 2.4, 1.8, i % 2 ? '#f3ecdd' : s.accent).gable(x, 2.6, -d / 2 + 1.5, 2, 0.8, 1.8, s.tone ?? '#a9523a', shade(s.tone ?? '#a9523a', -0.06), 0.16, 'z', i % 2 ? '#f3ecdd' : s.accent).box(x, 0.2, -d / 2 + 2.42, 0.8, 1.9, 0.08, '#8a6242'); } }
+    else hall(k, lv, 0, -d / 2 + 1.9, w - 1, 3, { accent: s.accent, tone: s.tone, h: 3.2 });
     if (lv >= 2) { const x = w / 2 - 1.5; k.box(x + 0.4, 0.2, pz, 0.5, 4, 1.3, '#f1efe9').box(x - 0.3, 2.2, pz, 2, 0.16, 1.1, '#f1efe9').box(x - 0.3, 4.2, pz, 2.2, 0.16, 1.2, '#f1efe9').rod([x + 0.75, 0.2, pz - 0.7], [x + 0.75, 4.2, pz - 0.7], 0.05, '#a7afb0'); }
     if (lv >= 5) { for (let i = 0; i <= 4; i++) { const x = -w / 2 + 1 + i * ((w - 2) / 4); k.rod([x, 0.2, d / 2 - 0.5], [x, 5.2, d / 2 - 0.8], 0.09, '#ffffff'); } }
     const L = (i: number): Spot => ({ x: 0, z: pz - pd / 2 + (pd * (i + 0.5)) / 5, ry: Math.PI / 2, pose: 'swim', path: 'lane', y: 0.3 });
     return [L(2), L(1), L(3), { x: -pw / 2 - 1.3, z: pz + 1.5, ry: 1.2, pose: 'stretch', y: 0.22 }, L(0), L(4)];
   },
   combat(k, lv, w, d, s) {
-    hall(k, lv, 0, -2.2, w - 1.2, d - 6.2, { accent: s.accent, wall: lv === 1 ? '#e6d9bd' : undefined, h: 3.2 });
+    hall(k, lv, 0, -2.2, w - 1.2, d - 6.2, { accent: s.accent, tone: s.tone, wall: lv === 1 ? '#e6d9bd' : undefined, h: 3.2 });
     k.box(0, 0, d / 2 - 2.6, w - 1.2, 0.14, 4.6, lv < 3 ? '#c9b48f' : '#cdd2d2');
     // boxing ring
     const x = -4.6, z = d / 2 - 2.6; k.box(x, 0.1, z, 4, 0.55, 4, s.accent).box(x, 0.65, z, 3.8, 0.06, 3.8, '#ece5d4'); for (const a of [-1, 1]) for (const b of [-1, 1]) k.rod([x + a * 1.8, 0.6, z + b * 1.8], [x + a * 1.8, 1.95, z + b * 1.8], 0.08, a * b > 0 ? s.trim : '#f4f6f0'); for (const h of [1.05, 1.4, 1.75]) for (const a of [-1, 1]) k.rod([x - 1.8, h, z + a * 1.8], [x + 1.8, h, z + a * 1.8], 0.035, '#f4f6f0').rod([x + a * 1.8, h, z - 1.8], [x + a * 1.8, h, z + 1.8], 0.035, '#f4f6f0');
@@ -115,11 +116,11 @@ const M: Record<BuildingId, Maker> = {
     for (let i = 0; i < 3; i++) { const x = -3.4 + i * 3.4, z = -d / 2 + 3.4; k.rod([x - 0.5, 0, z + 0.2], [x, 1.9, z], 0.05, '#8a6242').rod([x + 0.5, 0, z + 0.2], [x, 1.9, z], 0.05, '#8a6242').rod([x, 0, z - 0.7], [x, 1.9, z], 0.05, '#8a6242'); ['#f4f6f0', '#2b2f33', '#3a86b8', '#cf3f35', '#efc53f'].forEach((c, j) => k.add(new THREE.CylinderGeometry(0.75 - j * 0.15, 0.75 - j * 0.15, 0.1 + j * 0.02, 22).rotateX(Math.PI / 2 - 0.1).translate(x, 1.25, z + 0.12), c)); }
     const z = d / 2 - 2.6; k.box(0, 0.05, z, w - 1.4, 0.12, 3.6, lv < 3 ? '#b98f62' : '#cfcfca');
     for (const x of [-w / 2 + 1, 0, w / 2 - 1]) for (const e of [-1, 1]) k.rod([x, 0, z + e * 1.6], [x, 2.7, z + e * 1.6], 0.08, lv < 3 ? '#8a6242' : '#eef1ee');
-    if (lv < 3) k.gable(0, 2.7, z, w - 1.4, 1, 3.4, '#a9523a', '#974532', 0.3); else if (lv < 5) k.box(0, 2.7, z, w - 0.8, 0.3, 4.2, '#eef1ee').box(0, 2.75, z + 2.1, w - 0.8, 0.5, 0.1, s.accent); else k.wave(0, 2.8, z, w - 0.6, 4.4, 0.6, '#fbfbf8', '#c79a63');
+    if (lv < 3) k.gable(0, 2.7, z, w - 1.4, 1, 3.4, s.tone ?? '#a9523a', shade(s.tone ?? '#a9523a', -0.06), 0.3); else if (lv < 5) k.box(0, 2.7, z, w - 0.8, 0.3, 4.2, '#eef1ee').box(0, 2.75, z + 2.1, w - 0.8, 0.5, 0.1, s.accent); else k.wave(0, 2.8, z, w - 0.6, 4.4, 0.6, '#fbfbf8', '#c79a63');
     return [{ x: -3.4, z: z - 1, ry: Math.PI, pose: 'aim', y: 0.17, sport: 'shooting' }, { x: 0, z: z - 1, ry: Math.PI, pose: 'bow', y: 0.17, sport: 'archery' }, { x: 3.4, z: z - 1, ry: Math.PI, pose: 'aim', y: 0.17 }];
   },
   boathouse(k, lv, w, d, s) {
-    hall(k, lv, 0, 1.2, w - 2, d - 5, { accent: s.accent, wall: lv === 1 ? '#dfe6dc' : undefined, roof: '#4f7363', h: 3.2 });
+    hall(k, lv, 0, 1.2, w - 2, d - 5, { accent: s.accent, tone: s.tone, wall: lv === 1 ? '#dfe6dc' : undefined, roof: '#4f7363', h: 3.2 });
     k.box(-3, 0, -d / 2 + 0.6, 4, 0.16, 4, '#a9784d').box(4, 0.1, -d / 2 - 2.6, 1.8, 0.14, 7.6, '#b98f62'); for (let i = 0; i < 3; i++) for (const e of [-1, 1]) k.rod([4 + e * 0.85, -0.6, -d / 2 + 0.4 - i * 2.8], [4 + e * 0.85, 0.55, -d / 2 + 0.4 - i * 2.8], 0.09, '#7a5a3c');
     for (let i = 0; i < 3; i++) { const g = new THREE.SphereGeometry(0.28, 12, 8); g.scale(10, 0.8, 1); g.translate(-3.4, 0.75 + i * 0.62, d / 2 - 0.9); k.add(g, [s.accent, '#f4f0e4', s.trim][i]); } for (const x of [-5.2, -1.6]) k.box(x, 0, d / 2 - 0.9, 0.12, 2.3, 0.8, '#7a5a3c');
     return [{ x: 0, z: -d / 2 - 6.5, ry: Math.PI / 2, pose: 'row', path: 'boat', y: 0 }, { x: 0, z: -d / 2 - 6.5, ry: Math.PI / 2, pose: 'row', path: 'boat', y: 0 }, { x: 4, z: -d / 2 - 1, ry: 3, pose: 'stretch', y: 0.24 }];
@@ -133,11 +134,11 @@ const M: Record<BuildingId, Maker> = {
     k.raw(surface(120, 1, (u, v, o) => { bank(u, 1, o); o.y = v < 0.5 ? o.y + 0.75 : 0; }, () => col('#e9e4d6')));
     k.raw(surface(120, 1, (u, v, o) => { bank(u, 1, o); o.y = v < 0.5 ? 0 : o.y + 0.75; }, () => col(s.accent)));
     if (lv >= 4) { for (let i = 0; i <= 5; i++) { const x = -w / 2 + 2 + ((w - 4) * i) / 5; k.rod([x, 0, -d / 2 + 0.8], [x, 5.5, -d / 2 + 1.4], 0.12, '#fff').rod([x, 5.5, -d / 2 + 1.4], [x, 6.3, -d / 2 + 5], 0.08, '#fff'); } k.wave(0, 5.8, -d / 2 + 3.2, w - 2, 5, 0.8, '#fbfbf8', '#c79a63'); }
-    else k.box(0, 0, -d / 2 + 0.9, 6, 3.2, 1.3, lv === 1 ? '#c98a62' : '#eadfc6').box(0, 3.2, -d / 2 + 1.2, 6.8, 0.2, 2.4, '#a9523a').windows(0, 1.5, -d / 2 + 1.55, 5.6, 4, 0.9, 1.1, '#f7f1e4');
+    else k.box(0, 0, -d / 2 + 0.9, 6, 3.2, 1.3, lv === 1 ? '#c98a62' : '#eadfc6').box(0, 3.2, -d / 2 + 1.2, 6.8, 0.2, 2.4, s.tone ?? '#a9523a').windows(0, 1.5, -d / 2 + 1.55, 5.6, 4, 0.9, 1.1, '#f7f1e4');
     return [0, 1, 2, 3].map((i) => ({ x: 0, z: 0, ry: 0, pose: 'cycle' as Pose, path: 'bank' as const, y: 0.2 + i * 0 }));
   },
   gymhall(k, lv, w, d, s) {
-    hall(k, lv, 0, -2, w - 1.2, d - 5.8, { accent: s.accent, h: 3.4 });
+    hall(k, lv, 0, -2, w - 1.2, d - 5.8, { accent: s.accent, tone: s.tone, h: 3.4 });
     const z = d / 2 - 2.5; k.box(0, 0, z, w - 1.4, 0.16, 4.4, lv < 3 ? '#caa46f' : '#3f78ad');
     for (const e of [-1, 1]) k.rod([-5.6 + e * 1.4, 0.1, z], [-5.6 + e * 1.4, 4, z], 0.07, '#d9dcdc'); k.rod([-7, 4, z], [-4.2, 4, z], 0.07, '#d9dcdc'); for (const e of [-0.26, 0.26]) k.rod([-5.6 + e, 4, z], [-5.6 + e, 2.65, z], 0.02, '#e9e2d2').add(new THREE.TorusGeometry(0.11, 0.025, 6, 14).translate(-5.6 + e, 2.55, z), '#a9784d');
     k.box(0, 0.7, z, 1.8, 0.5, 0.5, '#a9784d').rod([-0.7, 0.1, z], [-0.7, 0.7, z], 0.05, '#888').rod([0.7, 0.1, z], [0.7, 0.7, z], 0.05, '#888');
@@ -145,7 +146,7 @@ const M: Record<BuildingId, Maker> = {
     return [{ x: -5.6, z, ry: 0, pose: 'rings', y: 0.75 }, { x: 2.4, z: z + 0.6, ry: 0, pose: 'handstand', y: 0.16 }, { x: -2.4, z: z + 0.8, ry: 0.4, pose: 'stretch', y: 0.16 }];
   },
   stables(k, lv, w, d, s) {
-    hall(k, lv, 0, -d / 2 + 2.9, w - 2, 4.2, { accent: s.accent, wall: lv === 1 ? '#efe6d2' : undefined, roof: '#7c4a34', h: 3 });
+    hall(k, lv, 0, -d / 2 + 2.9, w - 2, 4.2, { accent: s.accent, tone: s.tone, wall: lv === 1 ? '#efe6d2' : undefined, roof: '#7c4a34', h: 3 });
     const z = 2.6; k.box(0, 0, z, w - 2, 0.08, d - 7.6, '#d3b98a').fence(-w / 2 + 1, -2.6 + 0.8, w / 2 - 1, -1.8, '#fbf7ec').fence(-w / 2 + 1, d / 2 - 0.8, w / 2 - 1, d / 2 - 0.8, '#fbf7ec').fence(-w / 2 + 1, -1.8, -w / 2 + 1, d / 2 - 0.8, '#fbf7ec').fence(w / 2 - 1, -1.8, w / 2 - 1, d / 2 - 0.8, '#fbf7ec');
     for (const [x, zz, a] of [[-5, 1, 0], [4.5, 4.6, 0], [0, 5.2, 0.6]] as const) { const q = new Kit(); for (const e of [-1, 1]) q.box(e * 1.5, 0, 0, 0.3, 1.4, 0.5, '#f4f6f0'); for (let i = 0; i < 3; i++) q.rod([-1.4, 0.35 + i * 0.32, 0], [1.4, 0.35 + i * 0.32, 0], 0.06, i % 2 ? '#f4f6f0' : s.accent); for (const g of q.solid) { g.rotateY(a + Math.PI / 2); g.translate(x, 0, zz); } k.solid.push(...q.solid); }
     k.cyl(-w / 2 + 3, 0, d / 2 - 2.6, 0.7, 0.8, '#d9bf6a', 0.7, 14).cyl(-w / 2 + 4.4, 0, d / 2 - 2.2, 0.6, 0.7, '#cfb35c', 0.6, 14);
@@ -168,45 +169,45 @@ const M: Record<BuildingId, Maker> = {
     return [{ x: -3.4, z: -1.72, ry: Math.PI, pose: 'climb', y: 2.4 }, { x: -1.4, z: -1.72, ry: Math.PI, pose: 'climb', y: 4.2 }, { x: 2.6, z: 2, ry: Math.PI, pose: 'stretch', y: 0.24 }];
   },
   dorm(k, lv, w, d, s) {
-    hall(k, lv, 0, -0.8, w - 2, d - 4.4, { accent: s.accent, floors: 2, wall: ['', '#d9b98a', '#efe3cb', '#b9705a', '#f1efe9', undefined][lv] as string | undefined, h: lv === 2 ? 3.4 : 3 });
+    hall(k, lv, 0, -0.8, w - 2, d - 4.4, { accent: s.accent, tone: s.tone, floors: 2, wall: ['', '#d9b98a', '#efe3cb', '#b9705a', '#f1efe9', undefined][lv] as string | undefined, h: lv === 2 ? 3.4 : 3 });
     if (lv >= 2 && lv <= 4) for (let i = 0; i < 3; i++) if (i !== 1) k.box(-3.2 + i * 3.2, 3.3, d / 2 - 2.6, 1.9, 0.14, 1, '#f4f0e4').box(-3.2 + i * 3.2, 3.4, d / 2 - 2.15, 1.9, 0.6, 0.06, s.accent);
     k.rod([-4.4, 0, d / 2 - 1], [-4.4, 1.7, d / 2 - 1], 0.05, '#8a6242').rod([-1.6, 0, d / 2 - 1], [-1.6, 1.7, d / 2 - 1], 0.05, '#8a6242').rod([-4.4, 1.6, d / 2 - 1], [-1.6, 1.6, d / 2 - 1], 0.015, '#eee'); ['#f4f6f0', s.accent, '#f4f6f0', s.trim].forEach((c, i) => k.box(-4 + i * 0.62, 1, d / 2 - 1, 0.44, 0.58, 0.03, c));
     k.tree(4.5, d / 2 - 1.1, 0.8, 'round', '#6d9c4e');
     return [{ x: 2, z: d / 2 - 1, ry: 0.4, pose: 'idle' }, { x: 3.2, z: d / 2 - 1.3, ry: -1, pose: 'idle' }];
   },
   hq(k, lv, w, d, s) {
-    const top = hall(k, lv, 0, -1.4, w - 2, d - 5, { accent: s.accent, floors: 2, wall: ['', '#c98a62', '#f0e6cf', '#d8c9a8', undefined, undefined][lv] as string | undefined });
+    const top = hall(k, lv, 0, -1.4, w - 2, d - 5, { accent: s.accent, tone: s.tone, floors: 2, wall: ['', '#c98a62', '#f0e6cf', '#d8c9a8', undefined, undefined][lv] as string | undefined });
     k.box(0, 0, d / 2 - 1.5, 5, 0.08, 3.6, '#d8cdb6').cyl(0, 0, d / 2 - 1.4, 1.3, 0.4, '#e6dcc6', 1.2, 24).cyl(0, 0.3, d / 2 - 1.4, 1.05, 0.12, '#5fb2cf', 1.05, 24).cyl(0, 0.3, d / 2 - 1.4, 0.16, 0.9, '#e6dcc6', 0.12).ball(0, 1.3, d / 2 - 1.4, 0.24, '#d8b24a');
     k.flag(-5.6, d / 2 - 1.2, 6, s.accent, s.trim).flag(5, d / 2 - 1.2, 6, s.accent, s.trim);
     if (lv <= 2) { k.box(0, top - 0.6, -1.4, 1.8, 2.2, 1.8, lv === 1 ? '#f0e8d8' : '#eadfc6').hip(0, top + 1.6, -1.4, 1.8, 1.5, 1.8, '#5f8270', '#527363', 0.3); for (const e of [0, 1]) k.add(new THREE.CylinderGeometry(0.55, 0.55, 0.08, 20).rotateX(Math.PI / 2).translate(0, top + 0.7, -1.4 + 0.92), e ? '#fff' : '#f8f5ea'); k.box(0, top + 0.68, -0.42, 0.06, 0.36, 0.04, '#222').box(0.12, top + 0.68, -0.42, 0.26, 0.06, 0.04, '#222'); }
     return [{ x: -2.6, z: d / 2 - 1.2, ry: 0.6, pose: 'idle' }];
   },
   canteen(k, lv, w, d, s) {
-    hall(k, lv, 0, -2, w - 1.6, d - 6, { accent: '#d0772f', wall: lv === 1 ? '#f0e0bd' : undefined, h: 3 });
+    hall(k, lv, 0, -2, w - 1.6, d - 6, { accent: s.tone ?? '#d0772f', tone: s.tone, wall: lv === 1 ? '#f0e0bd' : undefined, h: 3 });
     for (const [x, z, c] of [[-3.3, d / 2 - 2.6, s.accent], [0.2, d / 2 - 1.7, '#d0772f'], [3.4, d / 2 - 2.7, s.trim]] as const) { k.cyl(x, 0, z, 0.06, 2.4, '#e9e2d2').cyl(x, 0.75, z, 0.75, 0.07, '#d9b98a', 0.75, 18).cyl(x, 2.1, z, 1.5, 0.6, c, 0.05, 10); for (let i = 0; i < 3; i++) { const a = i * 2.1; k.cyl(x + Math.cos(a) * 1.15, 0, z + Math.sin(a) * 1.15, 0.24, 0.48, '#a9784d', 0.24, 10); } }
     k.box(-w / 2 + 1.4, 0, d / 2 - 1, 1, 1.2, 0.08, '#2f3a36');
     return [{ x: -3.3 + 1.15, z: d / 2 - 2.6, ry: -Math.PI / 2, pose: 'sit' }, { x: 0.2 - 1.05, z: d / 2 - 1.7, ry: Math.PI / 2, pose: 'sit' }];
   },
   clinic(k, lv, w, d, s) {
-    const h = hall(k, lv, 0, -1, w - 1.6, d - 4.4, { accent: '#3f9a7a', wall: lv <= 2 ? '#f2f0e8' : lv === 3 ? '#e6ebe8' : undefined, roof: '#6c8f86', h: 3.4 }); void s;
+    const h = hall(k, lv, 0, -1, w - 1.6, d - 4.4, { accent: s.tone ?? '#3f9a7a', tone: s.tone, wall: lv <= 2 ? '#f2f0e8' : lv === 3 ? '#e6ebe8' : undefined, roof: '#6c8f86', h: 3.4 }); void s;
     k.box(3.6, 0, d / 2 - 1.3, 0.14, 2.6, 0.14, '#dfe5e6').box(3.6, 2.2, d / 2 - 1.3, 1.5, 1.5, 0.16, '#3f9a7a').box(3.6, 2.5, d / 2 - 1.2, 0.95, 0.3, 0.1, '#fff').box(3.6, 2.42 - 0.02, d / 2 - 1.2, 0.3, 0.95, 0.1, '#fff'); void h;
     k.box(-3.2, 0, d / 2 - 1.4, 1.8, 0.45, 0.5, '#a9784d').box(-3.2, 0.45, d / 2 - 1.62, 1.8, 0.5, 0.08, '#a9784d');
     return [];
   },
   lab(k, lv, w, d, s) {
-    hall(k, Math.max(3, lv), -0.6, -0.6, w - 3, d - 4.6, { accent: '#6a57b0', wall: lv <= 3 ? '#dfe4e4' : undefined, h: 3.6 });
+    hall(k, Math.max(3, lv), -0.6, -0.6, w - 3, d - 4.6, { accent: s.tone ?? '#6a57b0', tone: s.tone, wall: lv <= 3 ? '#dfe4e4' : undefined, h: 3.6 });
     k.add(new THREE.SphereGeometry(1.6, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2).translate(3.2, 1.6, 2.6), '#eef3f4').cyl(3.2, 0, 2.6, 1.6, 1.6, '#cfd6d8', 1.6, 20).box(3.2, 2, 3.9, 0.3, 1.4, 0.9, '#33414a');
     k.rod([-4, 4, -2], [-4, 7.6, -2], 0.06, '#c7ced0').rod([-4.6, 6.6, -2], [-3.4, 6.6, -2], 0.04, '#c7ced0').ball(-4, 7.6, -2, 0.12, '#cf3f35'); void s;
     return [];
   },
   scouts(k, lv, w, d, s) {
-    hall(k, lv, 0, -0.5, w - 3.4, d - 2, { accent: '#b0863a', wall: lv === 1 ? '#a8b48a' : undefined, h: 2.7 });
+    hall(k, lv, 0, -0.5, w - 3.4, d - 2, { accent: s.tone ?? '#b0863a', tone: s.tone, wall: lv === 1 ? '#a8b48a' : undefined, h: 2.7 });
     k.box(w / 2 - 1.5, 0, 1, 1.7, 2.3, 0.12, '#8a6242').box(w / 2 - 1.5, 0.85, 1.08, 1.5, 1.3, 0.05, '#e6d9b8'); for (let i = 0; i < 7; i++) k.box(w / 2 - 2.05 + (i % 4) * 0.36, 1 + (i % 3) * 0.36, 1.12, 0.24, 0.24, 0.03, [s.accent, '#c4452f', '#e0aa2c'][i % 3]);
     k.flag(-w / 2 + 1.1, 1.5, 4, '#b0863a', '#f4f0e4');
     return [];
   },
   press(k, lv, w, d, s) {
-    hall(k, Math.max(2, lv), 0, -1, w - 1.8, d - 4.8, { accent: '#c4452f', floors: lv > 3 ? 2 : 1, h: 3.6 });
+    hall(k, Math.max(2, lv), 0, -1, w - 1.8, d - 4.8, { accent: s.tone ?? '#c4452f', tone: s.tone, floors: lv > 3 ? 2 : 1, h: 3.6 });
     k.rod([-3.6, 4, -2.4], [-3.6, 9, -2.4], 0.08, '#c4452f'); for (let i = 0; i < 4; i++) k.box(-3.6, 5 + i, -2.4, 1 - i * 0.2, 0.06, 0.06, '#f4f6f0');
     if (lv >= 4) k.add(new THREE.SphereGeometry(1.2, 18, 8, 0, Math.PI * 2, 0, 0.9).rotateX(2.4).translate(3, 6.6, -1), '#eef1ee');
     k.box(3.2, 0, d / 2 - 1.2, 0.14, 3.4, 0.14, '#6a4a30').box(3.2, 1.6, d / 2 - 1.12, 3.2, 1.7, 0.12, s.accent).box(3.2, 1.85, d / 2 - 1.04, 2.4, 0.26, 0.05, '#fff').box(3.2, 2.45, d / 2 - 1.04, 1.7, 0.5, 0.05, s.trim);
@@ -216,8 +217,8 @@ const M: Record<BuildingId, Maker> = {
     const wall = lv >= 4 ? '#f3f1ea' : '#ece2cb', z = -0.9, W = w - 2.4, D = d - 5, h = 4.6;
     for (let i = 0; i < 4; i++) k.box(0, i * 0.2, z + 0.2 * (3 - i) * 0 + (3 - i) * 0.18, W + 1.6 - i * 0.3 + (3 - i) * 0.2, 0.2, D + 1.8 + (3 - i) * 0.55, shade('#d8cdb6', i * 0.02));
     k.box(0, 0.8, z - 0.5, W - 1, h - 0.8, D - 1.4, wall); const n = 8; for (let i = 0; i < n; i++) { const x = -W / 2 + 0.5 + ((W - 1) * i) / (n - 1), zz = z + D / 2 + 0.2; k.cyl(x, 0.8, zz, 0.36, h - 1.2, '#f6efdf', 0.29, 16).box(x, 0.8, zz, 0.86, 0.18, 0.86, '#f6efdf').box(x, h - 0.4, zz, 0.86, 0.24, 0.86, '#f6efdf'); }
-    k.box(0, h - 0.16, z + 0.2, W + 0.6, 0.7, D + 1.2, '#f1e8d4').box(0, h + 0.1, z + D / 2 + 0.82, W - 1, 0.26, 0.06, s.accent).gable(0, h + 0.54, z + 0.2, W + 0.6, 1.8, D + 1.2, lv >= 3 ? '#6f8a80' : '#a9523a', lv >= 3 ? '#668076' : '#974532', 0.2, 'x', '#efe5cf');
-    k.gable(0, h + 0.54, z + D / 2 + 0.3, 6.4, 1.7, 2, '#a9523a', '#974532', 0.15, 'z', '#f6efdf').cyl(0, h + 1.05, z + D / 2 + 1.36, 0.42, 0.08, '#d8b24a', 0.42, 20).door(0, z + D / 2 - 1.18, 1.8, 2.8, '#5a3a26', '#d8b24a', 0.8);
+    k.box(0, h - 0.16, z + 0.2, W + 0.6, 0.7, D + 1.2, '#f1e8d4').box(0, h + 0.1, z + D / 2 + 0.82, W - 1, 0.26, 0.06, s.accent).gable(0, h + 0.54, z + 0.2, W + 0.6, 1.8, D + 1.2, s.tone ?? '#a9523a', shade(s.tone ?? '#a9523a', -0.06), 0.2, 'x', '#efe5cf');
+    k.gable(0, h + 0.54, z + D / 2 + 0.3, 6.4, 1.7, 2, s.tone ?? '#a9523a', shade(s.tone ?? '#a9523a', -0.06), 0.15, 'z', '#f6efdf').cyl(0, h + 1.05, z + D / 2 + 1.36, 0.42, 0.08, '#d8b24a', 0.42, 20).door(0, z + D / 2 - 1.18, 1.8, 2.8, '#5a3a26', '#d8b24a', 0.8);
     return [{ x: 3, z: d / 2 - 0.8, ry: 2.8, pose: 'idle' }];
   },
   garden(k, _lv, _w, _d, s) {
@@ -226,7 +227,7 @@ const M: Record<BuildingId, Maker> = {
     return [];
   },
   study(k, lv, w, d, s) {
-    hall(k, Math.max(1, lv), -1.2, -0.6, w - 4, d - 2.6, { accent: s.accent, floors: lv > 3 ? 2 : 1, h: 3.2 });
+    hall(k, Math.max(1, lv), -1.2, -0.6, w - 4, d - 2.6, { accent: s.accent, tone: s.tone, floors: lv > 3 ? 2 : 1, h: 3.2 });
     // the instruments are kept outside: a rain gauge, a board full of numbers and a bench to argue on
     k.box(4.4, 0, 1.2, 0.12, 2.2, 0.12, '#6a4a30').box(4.4, 1.1, 1.26, 1.9, 1.2, 0.08, '#2f4a42').box(4.1, 1.7, 1.32, 0.9, 0.06, 0.03, '#e9efe9').box(4.3, 1.5, 1.32, 1.2, 0.06, 0.03, '#e9efe9').box(4, 1.3, 1.32, 0.7, 0.06, 0.03, '#e9efe9').cyl(4.6, 0, -1.2, 0.09, 1.5, '#cfd4d4').cyl(4.6, 1.5, -1.2, 0.34, 0.4, '#b9c4c6', 0.42, 14);
     if (lv >= 3) k.add(new THREE.SphereGeometry(0.9, 16, 8, 0, Math.PI * 2, 0, 1).rotateX(2.4).translate(3.6, 3.9, -1), '#eef1ee').rod([3.6, 0, -1], [3.6, 3.6, -1], 0.08, '#b9c4c6');
@@ -261,18 +262,41 @@ const M: Record<BuildingId, Maker> = {
   statue(k) { k.as('cobble').box(0, 0, 0, 5.2, 0.1, 5.2, '#dccfb0').as('stone').cyl(0, 0.1, 0, 1.9, 0.2, '#d8cbb0', 1.8, 28).box(0, 0.3, 0, 1.7, 0.25, 1.7, '#efe5d0').box(0, 0.55, 0, 1.35, 1.5, 1.35, '#f6eedb').as('none').box(0, 2.05, 0, 1.6, 0.18, 1.6, '#efe5d0').box(0, 0.9, 0.69, 0.9, 0.5, 0.04, '#b98a3a').as(); for (const a of [-1, 1]) for (const b of [-1, 1]) k.planter(a * 1.95, b * 1.95, 0.95, '#efe5d0', 0.1, 0.95, 0.4); return []; },
 };
 
+/** A giant sign on the roof tells from far away what a house is for. Drawn around x = 0, standing on y = 0, facing +z. */
+const EMBLEM: Partial<Record<BuildingId, (k: Kit, tone: string) => void>> = {
+  gym(k) { for (const e of [-1, 1]) k.box(e * 0.9, 0, 0, 0.22, 1.1, 0.3, '#5b6066'); k.rod([-2.1, 1.25, 0], [2.1, 1.25, 0], 0.1, '#e9edee', 10); for (const e of [-1, 1]) for (const [x, r, c] of [[1.5, 0.95, '#2d3136'], [1.78, 0.75, '#c4452f']] as const) k.add(new THREE.CylinderGeometry(r, r, 0.24, 24).rotateZ(Math.PI / 2).translate(e * x, 1.25, 0), c); },
+  combat(k, t) { k.add(new THREE.CylinderGeometry(1.05, 1.05, 0.22, 28).rotateX(Math.PI / 2).translate(0, 1.35, 0), '#f4efe2').add(new THREE.CylinderGeometry(0.82, 0.82, 0.28, 28).rotateX(Math.PI / 2).translate(0, 1.35, 0), t); for (const e of [-1, 1]) k.rod([-e * 1.25, 0.15, 0.24], [e * 1.35, 2.85, 0.24], 0.07, '#eef2f3', 8).rod([-e * 1.05, 0.72, 0.24], [-e * 0.62, 0.32, 0.24], 0.09, '#d8b24a', 8).ball(-e * 1.3, 0.1, 0.24, 0.15, '#d8b24a'); },
+  canteen(k, t) { k.cyl(0, 0.05, 0, 0.95, 1.15, '#d5dadb', 1.02, 28).cyl(0, 1.2, 0, 1.12, 0.14, '#f4f6f6', 1.12, 28).add(new THREE.SphereGeometry(1, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.5, 1).translate(0, 1.32, 0), t).ball(0, 1.9, 0, 0.18, '#2d3136'); for (const e of [-1, 1]) k.add(new THREE.TorusGeometry(0.24, 0.07, 8, 18).translate(e * 1.18, 0.85, 0), '#2d3136'); },
+  scouts(k, t) { for (const a of [0, 2.1, 4.2]) k.rod([Math.cos(a) * 0.75, 0, Math.sin(a) * 0.75], [0, 1.3, 0], 0.07, '#7a5a3c'); k.rod([-0.95, 1.05, 0], [0.55, 1.75, 0], 0.24, '#d8b24a', 16).rod([0.45, 1.7, 0], [1.4, 2.14, 0], 0.34, t, 16).rod([1.36, 2.12, 0], [1.48, 2.18, 0], 0.4, '#f4efe2', 16); },
+  study(k) { k.add(new THREE.CylinderGeometry(1.1, 1.1, 0.3, 32).rotateX(Math.PI / 2).translate(0, 1.2, 0), '#c9a13c').add(new THREE.CylinderGeometry(0.92, 0.92, 0.36, 32).rotateX(Math.PI / 2).translate(0, 1.2, 0), '#ffffff').box(0, 2.3, 0, 0.26, 0.34, 0.2, '#c9a13c').rod([0, 1.2, 0.22], [0.5, 1.7, 0.22], 0.05, '#c4452f').rod([0, 1.2, 0.22], [0, 1.85, 0.22], 0.05, '#2d3136'); for (let i = 0; i < 12; i++) k.box(Math.sin((i * Math.PI) / 6) * 0.76, 1.15 + Math.cos((i * Math.PI) / 6) * 0.76, 0.19, 0.07, 0.1, 0.03, '#2d3136'); },
+  dorm(k) { const m = new THREE.Shape(); m.absarc(0, 0, 1.1, 0.9, Math.PI * 2 - 0.9, false); m.absarc(0.62, 0, 0.88, Math.PI * 2 - 1.55, 1.55, true); k.rod([0, 0, 0], [0, 0.7, 0], 0.08, '#e9e2d2').add(new THREE.ExtrudeGeometry(m, { depth: 0.24, bevelEnabled: false, curveSegments: 20 }).rotateZ(0.35).translate(0.1, 1.6, -0.12), '#ffd75a').ball(0.85, 1.95, 0, 0.16, '#ffffff').ball(0.62, 1.4, 0, 0.1, '#ffffff'); },
+  clinic(k, t) { k.box(0, 0, 0, 2.1, 2.1, 0.5, '#ffffff').box(0, 0.8, 0, 1.6, 0.5, 0.62, t).box(0, 0.25, 0, 0.5, 1.6, 0.62, t); },
+  lab(k, t) { k.ball(0, 1.45, 0, 0.36, '#ffd75a', 1, 16); for (let i = 0; i < 3; i++) k.add(new THREE.TorusGeometry(1.25, 0.06, 8, 40).scale(1, 0.4, 1).rotateZ((i * Math.PI) / 3).translate(0, 1.45, 0), i === 1 ? '#ffffff' : t); for (const [x, y] of [[1.25, 1.45], [-0.62, 2.52], [-0.62, 0.38]] as const) k.ball(x, y, 0.05, 0.17, '#e2483a'); k.rod([0, 0, -0.1], [0, 1.2, -0.1], 0.07, '#c7ced0'); },
+  press(k, t) { k.rod([0, 0, 0], [0, 1.1, 0], 0.1, '#5b6066').add(new THREE.CylinderGeometry(0.95, 0.26, 1.7, 24, 1).rotateZ(-Math.PI / 2 + 0.25).translate(0.35, 1.6, 0), '#ffffff').add(new THREE.CylinderGeometry(1.02, 0.92, 0.2, 24, 1).rotateZ(-Math.PI / 2 + 0.25).translate(1.2, 1.82, 0), t).box(-0.65, 0.95, 0, 0.5, 0.8, 0.5, t); },
+  museum(k) { k.box(0, 0, 0, 1, 0.3, 1, '#5a3a26').cyl(0, 0.3, 0, 0.16, 0.7, '#e0b53c', 0.12, 14).add(new THREE.LatheGeometry([[0.12, 0.95], [0.55, 1.15], [0.82, 1.6], [0.9, 2.3], [0.8, 2.3], [0.7, 1.6], [0.1, 1.1]].map(([x, y]) => new THREE.Vector2(x, y)), 26), '#e0b53c'); for (const e of [-1, 1]) k.add(new THREE.TorusGeometry(0.36, 0.07, 8, 20).translate(e * 1.02, 1.85, 0), '#e0b53c'); },
+  gymhall(k, t) { for (const e of [-1, 1]) k.rod([e * 1.2, 0, 0], [e * 1.2, 2.7, 0], 0.09, '#ffffff').rod([e * 0.5, 2.7, 0], [e * 0.5, 1.75, 0], 0.04, '#ffffff').add(new THREE.TorusGeometry(0.4, 0.09, 10, 24).translate(e * 0.5, 1.35, 0), t); k.rod([-1.2, 2.7, 0], [1.2, 2.7, 0], 0.09, '#ffffff'); },
+  boathouse(k, t) { for (const e of [-1, 1]) k.rod([-e * 1.2, 0.1, e * 0.08], [e * 1.05, 2.4, e * 0.08], 0.08, '#e8d3a8', 8).add(new THREE.BoxGeometry(0.46, 0.95, 0.1).rotateZ(-e * 0.77).translate(e * 1.28, 2.66, e * 0.08), t).add(new THREE.BoxGeometry(0.46, 0.2, 0.12).rotateZ(-e * 0.77).translate(e * 1.3, 2.68, e * 0.08), '#ffffff'); },
+  stables(k) { k.rod([0, -0.2, 0], [0, 0.6, 0], 0.1, '#7a5a3c').add(new THREE.TorusGeometry(0.95, 0.2, 10, 30, Math.PI * 1.55).scale(0.92, 1.12, 1).rotateZ(-Math.PI * 0.275 - Math.PI / 2 + Math.PI / 2).translate(0, 1.5, 0), '#c9ced0'); },
+};
 /** Buildings that stand on their own forecourt. */
 const COURT: BuildingId[] = ['dorm', 'hq', 'canteen', 'clinic', 'lab', 'scouts', 'press', 'museum', 'study', 'gym', 'combat', 'gymhall', 'boathouse'];
 export interface Built { group: THREE.Group; spots: Spot[] }
 export function makeBuilding(id: BuildingId, lv: number, wip: number, st: Style): Built {
   const d = BUILDINGS[id], W = d.w * TILE, D = d.d * TILE, k = new Kit();
   let spots: Spot[] = [];
-  if (lv > 0) { if (COURT.includes(id)) k.as(lv === 1 ? 'speck' : lv === 4 ? 'cobble' : 'pave').box(0, 0, 0, W - 0.9, 0.06, D - 0.9, ['', '#dcc79a', '#ddd0b4', '#cfccc0', '#c9c9c3', '#dedbd1'][Math.min(5, lv)]).as(); spots = M[id](k, Math.min(5, lv), W, D, st); }
+  if (lv > 0) { if (COURT.includes(id)) k.as(lv === 1 ? 'speck' : lv === 4 ? 'cobble' : 'pave').box(0, 0, 0, W - 0.9, 0.06, D - 0.9, ['', '#dcc79a', '#ddd0b4', '#cfccc0', '#c9c9c3', '#dedbd1'][Math.min(5, lv)]).as(); spots = M[id](k, Math.min(5, lv), W, D, { ...st, tone: TONE[id] }); crown(k, id); }
   if (wip > 0) scaffold(k, W, D, lv === 0, st);
   const group = k.build();
   return { group, spots };
 }
-export function makeKit(id: BuildingId, st: Style): Kit { const d = BUILDINGS[id], k = new Kit(); M[id](k, 1, d.w * TILE, d.d * TILE, st); return k; }
+export function makeKit(id: BuildingId, st: Style): Kit { const d = BUILDINGS[id], k = new Kit(); M[id](k, 1, d.w * TILE, d.d * TILE, { ...st, tone: TONE[id] }); return k; }
+/** Set the giant sign on the highest point of the main roof. */
+function crown(k: Kit, id: BuildingId): void {
+  const f = EMBLEM[id]; if (!f) return; const X = id === 'study' ? -1.2 : 0, Z = id === 'stables' ? -BUILDINGS[id].d * TILE / 2 + 2.9 : id === 'boathouse' ? 1.2 : -1.2; let top = 0;
+  // look straight down: the highest face under the middle of the sign
+  for (const g of [...k.solid, ...k.glass]) { const p = g.attributes.position, ix = g.index, n = ix ? ix.count : p.count, at = (i: number) => (ix ? ix.getX(i) : i); for (let i = 0; i < n; i += 3) { const a = at(i), b = at(i + 1), c = at(i + 2), ax = p.getX(a) - X, az = p.getZ(a) - Z, bx = p.getX(b) - X, bz = p.getZ(b) - Z, cx = p.getX(c) - X, cz = p.getZ(c) - Z, D = (bx - ax) * (cz - az) - (cx - ax) * (bz - az); if (Math.abs(D) < 1e-6) continue; const u = (bx * cz - cx * bz) / D, v = (cx * az - ax * cz) / D, w = 1 - u - v; if (u < -0.001 || v < -0.001 || w < -0.001) continue; top = Math.max(top, u * p.getY(a) + v * p.getY(b) + w * p.getY(c)); } }
+  const q = new Kit(); q.as('none'); f(q, TONE[id]); for (const g of q.solid) { g.scale(1.12, 1.12, 1.12); g.translate(X, top - 0.12, Z); } k.solid.push(...q.solid);
+}
 export const spotsOf = (id: BuildingId, lv: number, st: Style): Spot[] => { const d = BUILDINGS[id]; return M[id](new Kit(), Math.max(1, lv), d.w * TILE, d.d * TILE, st); };
 function scaffold(k: Kit, w: number, d: number, fresh: boolean, s: Style): void {
   if (fresh) {

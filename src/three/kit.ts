@@ -136,7 +136,7 @@ export class Kit {
 const tmp = new THREE.Color();
 export function shade(c: string, by: number): string { tmp.set(c); const h = { h: 0, s: 0, l: 0 }; tmp.getHSL(h); tmp.setHSL(h.h, h.s, Math.min(1, Math.max(0, h.l + by))); return `#${tmp.getHexString()}`; }
 
-export interface HallOpts { h?: number; wall?: string; roof?: string; accent: string; doors?: number; floors?: number; seed?: number; tower?: boolean; /** what the walls of the first age are made of */ of?: Pat }
+export interface HallOpts { h?: number; wall?: string; roof?: string; accent: string; /** the colour of this kind of building: its roof, in every age */ tone?: string; doors?: number; floors?: number; seed?: number; tower?: boolean; /** what the walls of the first age are made of */ of?: Pat }
 /** The body of a building in the style of its level. Front faces +z. */
 export function hall(k: Kit, lv: number, x: number, z: number, w: number, d: number, o: HallOpts): number {
   const fl = o.floors ?? 1, front = z + d / 2, back = z - d / 2, L = x - w / 2, Rr = x + w / 2;
@@ -147,7 +147,7 @@ export function hall(k: Kit, lv: number, x: number, z: number, w: number, d: num
   const cols = (n: number, W: number) => Array.from({ length: n }, (_, i) => x - W / 2 + (W * (i + 0.5)) / n);
   if (lv <= 1) {
     // brick, quoins, shutters and a tiled roof with dormers
-    const h = (o.h ?? 3) + (fl - 1) * 2.8, wall = o.wall ?? '#cf8f68', roof = o.roof ?? '#c0573a', dark = shade(roof, -0.09), of = o.of ?? 'brick', W = w - 1, cream = '#f7f1e4';
+    const h = (o.h ?? 3) + (fl - 1) * 2.8, wall = o.wall ?? '#cf8f68', roof = o.tone ? blend(o.tone, '#8a6a58', 0.12) : o.roof ?? '#c0573a', dark = shade(roof, -0.09), of = o.of ?? 'brick', W = w - 1, cream = '#f7f1e4';
     k.as('stone').box(x, 0, z, w + 0.36, 0.62, d + 0.36, '#c9bfae').as(of).box(x, 0.62, z, w, h - 0.62, d, wall).as('none').box(x, 0.6, z, w + 0.44, 0.1, d + 0.44, '#e6dcc9').box(x, h - 0.3, z, w + 0.2, 0.2, d + 0.2, cream).box(x, h - 0.12, z, w + 0.46, 0.16, d + 0.46, cream);
     for (const px of [L, Rr]) for (const pz of [front, back]) for (let i = 0; i < (h - 1) / 0.5; i++) { const a = i % 2 ? 0.62 : 0.4, b = i % 2 ? 0.4 : 0.62; k.box(px - Math.sign(px - x) * (a / 2 - 0.05), 0.7 + i * 0.5, pz - Math.sign(pz - z) * (b / 2 - 0.05), a, 0.42, b, '#ecdfc6'); }
     for (let f = 0; f < fl; f++) {
@@ -175,7 +175,7 @@ export function hall(k: Kit, lv: number, x: number, z: number, w: number, d: num
     for (let i = 0; i <= nx; i++) for (const zz of [front, back]) k.as('plaster').box(L + (w * i) / nx, 0.3, zz, 0.46, h + 0.5, 0.4, shade(wall, 0.045)).as('none').box(L + (w * i) / nx, h + 0.8, zz, 0.3, 0.22, 0.3, trim);
     for (let i = 0; i <= nz; i++) for (const xx of [L, Rr]) k.as('plaster').box(xx, 0.3, back + (d * i) / nz, 0.4, h + 0.5, 0.46, shade(wall, 0.045));
     k.as(); for (let f = 0; f < fl; f++) { const y = 1.15 + f * 3, wh = (h - 2) / fl - (fl > 1 ? 0.5 : 0); k.windows(x, y, front, w, nx, 1.05, wh, fr, 0).windows(x, y, back, w, nx, 1.05, wh, fr, Math.PI); sides(y, nz, 1.05, wh, fr); if (f === 0) for (const px of cols(nx, w)) if (Math.abs(px - x) > Math.min(4, w * 0.3) / 2 + 0.4) k.awning(px, y + wh + 0.18, front + 0.08, 1.7, o.accent, '#fbf6ea', 0.85, 0.5); }
-    k.as('none').box(x, h, z, w + 0.8, 0.3, d + 0.8, trim).box(x, h + 0.3, z, w + 0.5, 0.12, d + 0.5, '#fbf3df').as('plaster').box(x, h + 0.42, z, w + 0.2, 0.55, d + 0.2, wall).as('pave').box(x, h + 0.42, z, w - 0.5, 0.6, d - 0.5, '#9a978a').as();
+    k.as('none').box(x, h, z, w + 0.8, 0.3, d + 0.8, trim).box(x, h + 0.3, z, w + 0.5, 0.12, d + 0.5, '#fbf3df').as('plaster').box(x, h + 0.42, z, w + 0.2, 0.55, d + 0.2, wall).as('pave').box(x, h + 0.42, z, w - 0.5, 0.6, d - 0.5, o.tone ? blend(o.tone, '#d8d2c0', 0.22) : '#9a978a').as();
     const tw = Math.min(4.2, w * 0.32);
     k.as('plaster').box(x, 0, front + 0.35, tw, h + 1.7, 1.1, wall).box(x, h + 1.7, front + 0.35, tw * 0.74, 0.5, 0.95, wall).box(x, h + 2.2, front + 0.35, tw * 0.48, 0.45, 0.82, wall).as('none').box(x, h + 1.66, front + 0.35, tw + 0.16, 0.14, 1.24, trim).box(x, h + 2.16, front + 0.35, tw * 0.74 + 0.12, 0.1, 1.06, trim).box(x, h + 2.62, front + 0.35, tw * 0.48 + 0.1, 0.1, 0.92, trim);
     for (const s of [-1, 0, 1]) k.box(x + s * tw * 0.24, 3.35, front + 0.92, 0.24, h - 2.1, 0.12, o.accent).box(x + s * tw * 0.24, h + 1.2, front + 0.92, 0.36, 0.18, 0.16, trim);
@@ -195,7 +195,7 @@ export function hall(k: Kit, lv: number, x: number, z: number, w: number, d: num
       for (let j = 1; j < nx * 2; j++) for (const zz of [front - 0.08, back + 0.08]) k.box(L + 0.1 + ((w - 0.2) * j) / (nx * 2), y + 1, zz, 0.09, fh - 1.65, 0.18, '#f7f5ee');
       k.box(x, y + 0.96, z, w - 0.6, 0.1, d - 0.06, '#f7f5ee').box(x, y + fh - 0.72, z, w - 0.6, 0.12, d + 0.02, '#f7f5ee'); for (let j = 0; j < nx * 2; j++) if ((j * 5 + i) % 4 === 0) k.box(L + 0.1 + ((w - 0.2) * (j + 0.5)) / (nx * 2), y + 0.4, front - 0.12, (w - 0.2) / (nx * 2) - 0.1, 0.55, 0.1, o.accent);
     }
-    k.as('none').box(x, h, z, w + 1.2, 0.3, d + 1.2, '#f1eee4').box(x, h + 0.02, z, w + 1.3, 0.1, d + 1.3, '#c9c4b6').as('pave').box(x, h + 0.3, z, w - 0.4, 0.06, d - 0.4, '#a7a59b').as();
+    k.as('none').box(x, h, z, w + 1.2, 0.3, d + 1.2, '#f1eee4').box(x, h + 0.02, z, w + 1.3, 0.1, d + 1.3, '#c9c4b6').as('pave').box(x, h + 0.3, z, w - 0.4, 0.06, d - 0.4, o.tone ? blend(o.tone, '#d8d6cc', 0.18) : '#a7a59b').as();
     k.as('metal').box(x + w * 0.05, h + 0.36, z - d * 0.12, w * 0.32, 1.05, d * 0.36, '#c4c6c1').as('none').cyl(x - w * 0.3, h + 0.36, z - d * 0.1, 0.5, 1, '#d9d9d2', 0.5, 14).cyl(x - w * 0.3, h + 1.36, z - d * 0.1, 0.62, 0.12, '#aeb2ad', 0.62, 14).box(x + w * 0.34, h + 0.36, z + d * 0.1, 0.9, 0.7, 0.9, '#9fa39f').as();
     const cw = Math.min(5.4, w * 0.55);
     k.as('none').box(x, 2.75, front + 1.3, cw, 0.2, 2.9, '#fbfaf5').box(x, 2.72, front + 2.7, cw + 0.05, 0.28, 0.14, o.accent).as(); for (const s of [-1, 1]) k.rod([x + s * cw * 0.42, 0, front + 2.3], [x + s * cw * 0.34, 2.75, front + 2.3], 0.08, '#f2efe6').rod([x + s * cw * 0.3, 0, front + 2.3], [x + s * cw * 0.34, 2.75, front + 2.3], 0.08, '#f2efe6');
@@ -207,7 +207,7 @@ export function hall(k: Kit, lv: number, x: number, z: number, w: number, d: num
     // the nineties: silver vaults, coloured steel, a glass front door
     const h = (o.h ?? 3.6) + (fl - 1) * 2.6, wall = o.wall ?? '#f4f2ec', n = Math.max(1, Math.round(w / 6)), steel = shade(o.accent, 0.02);
     k.as('stone').box(x, 0, z, w + 0.1, 0.5, d + 0.1, '#b9bab4').as('metal').box(x, 0.5, z, w - 0.3, h - 0.5, d - 0.3, wall).as();
-    for (let i = 0; i < n; i++) k.vault(L + (w * (i + 0.5)) / n, h, z, w / n, 1.8, d + 0.9, blend('#e4eaeb', o.accent, i % 2 ? 0.1 : 0.2), '#ffffff');
+    for (let i = 0; i < n; i++) k.vault(L + (w * (i + 0.5)) / n, h, z, w / n, 1.8, d + 0.9, blend('#e4eaeb', o.tone ?? o.accent, i % 2 ? 0.62 : 0.8), '#ffffff');
     k.as('none').box(x, h - 0.45, z, w + 0.14, 0.5, d + 0.14, o.accent).box(x, h - 0.62, z, w + 0.1, 0.12, d + 0.1, '#ffffff'); for (let i = 0; i <= n; i++) { const px = L + (w * i) / n; for (const zz of [front + 0.42, back - 0.42]) k.rod([px, 0, zz], [px, h + 0.1, zz], 0.13, steel, 10).ball(px, h + 0.15, zz, 0.2, steel, 1, 10); }
     k.as(); for (const px of cols(nx, w)) for (const s of [1, -1]) for (let q = 0; q < fl; q++) { const y = 1.85 + q * 2.6, zz = z + s * (d / 2 - 0.12); k.add(new THREE.CylinderGeometry(0.74, 0.74, 0.16, 22).rotateX(Math.PI / 2).translate(px, y, zz), '#ffffff'); k.add(new THREE.CylinderGeometry(0.6, 0.6, 0.22, 22).rotateX(Math.PI / 2).translate(px, y, zz), '#5a92a8', 'glass'); k.box(px, y - 0.6, zz, 0.06, 1.2, 0.26, '#ffffff'); }
     sides(1.3, nz, 1.4, h - 2.3, '#ffffff', false);
@@ -223,7 +223,7 @@ export function hall(k: Kit, lv: number, x: number, z: number, w: number, d: num
   for (let i = 0; i <= fins; i++) if (Math.abs(i / fins - 0.5) > 0.13) k.box(L + 0.2 + ((w - 0.4) * i) / fins, 0.3, front - 0.2, 0.13, h, 0.46, i % 8 === 3 ? o.accent : wood);
   for (let i = 0; i <= fins; i++) k.box(L + 0.2 + ((w - 0.4) * i) / fins, 0.3, back + 0.2, 0.13, h, 0.46, wood);
   for (let i = 0; i <= many; i++) for (const xx of [L + 0.2, Rr - 0.2]) k.box(xx, 0.3, back + 0.2 + ((d - 0.4) * i) / many, 0.46, h, 0.13, wood);
-  k.as(); k.wave(x, h + 0.25, z, w + 1.8, d + 1.8, 0.75, '#fdfdfa', wood);
+  k.as(); k.wave(x, h + 0.25, z, w + 1.8, d + 1.8, 0.75, o.tone ? blend('#fdfdfa', o.tone, 0.66) : '#fdfdfa', wood);
   const top = (px: number, pz: number) => h + 0.53 + Math.sin(((px - x) / (w + 1.8) + 0.5) * Math.PI) * 0.75 + Math.cos(((pz - z) / (d + 1.8)) * Math.PI) * 0.19;
   for (let i = 0; i < Math.floor(w / 2.6); i++) { const px = L + 1.6 + i * 2.5, pz = z - d * 0.16; if (px > Rr - 1) break; k.box(px, top(px, pz) + 0.02, pz, 2.2, 0.1, 1.5, '#dfe3e4').add(new THREE.BoxGeometry(2.1, 0.06, 1.4).rotateX(0.22).translate(px, top(px, pz) + 0.3, pz), '#27456b', 'glass'); }
   for (let i = 0; i < Math.floor(w / 2); i++) { const px = L + 1 + i * 2, pz = z + d * 0.22; k.plant(i % 2 ? 'bush' : 'bloom', px, top(px, pz) - 0.08, pz, i % 2 ? 0.7 : 1, i); }

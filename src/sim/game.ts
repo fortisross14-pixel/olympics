@@ -368,7 +368,7 @@ export function buyLand(g: Game): string | null {
 }
 // ---------- roads and small things ----------
 /** A building on top of a road takes the road away. */
-function clearRoad(g: Game, b: Building): void { const s = sizeOf(b), on = (t: number) => tx(t) >= b.x && tx(t) < b.x + s.w && tz(t) >= b.z && tz(t) < b.z + s.d; if (g.roads.some(on)) g.roads = g.roads.filter((t) => !on(t)); }
+function clearRoad(g: Game, b: Building): void { const s = sizeOf(b), on = (t: number) => tx(t) >= b.x && tx(t) < b.x + s.w && tz(t) >= b.z && tz(t) < b.z + s.d; if (!g.roads.some(on)) return; const had = g.buildings.filter((q) => q.id !== b.id && BUILDINGS[q.b].group !== 'looks' && linked(g, q)); g.roads = g.roads.filter((t) => !on(t)); /* a road that was cut goes around */ for (const q of had) if (!linked(g, q)) g.roads = [...g.roads, ...(roadTo(g, q) ?? [])]; }
 export const roadCost = (kind: 0 | 1) => ROADS[kind].cost;
 const taken = (g: Game, x: number, z: number) => g.buildings.find((b) => { const s = sizeOf(b); return x >= b.x && x < b.x + s.w && z >= b.z && z < b.z + s.d; });
 /** One stroke of the brush on one tile. True when something changed. What is painted can be wiped out for its full price. */

@@ -1,0 +1,21 @@
+// Pulls athletes onto buildings with a finger. node dev/drag.mjs <outdir> [year] [nat] [w] [h]
+import { createRequire } from 'node:module';
+const { chromium } = createRequire('/')('playwright'); const [out, year = '1895', nat = 'ITA', W = '1180', H = '820'] = process.argv.slice(2);
+const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }); const c = await b.newContext({ viewport: { width: +W, height: +H }, hasTouch: true, isMobile: true }); const p = await c.newPage(); p.on('console', (m) => m.text().startsWith('DBG') && console.log(m.text())); p.setDefaultTimeout(9000);
+p.on('pageerror', (e) => console.log('PAGEERROR', e.message, e.stack?.slice(0, 400))); let n = 0; const shot = (s) => p.screenshot({ path: `${out}/d${String(++n).padStart(2, '0')}-${s}.png` });
+try {
+  await p.addInitScript(() => localStorage.setItem('wos-quality', 'low')); await p.goto('http://localhost:5199/olympics/'); await p.waitForTimeout(1200);
+  await p.evaluate(async ([y, nat]) => { const G = await import('/olympics/src/sim/game.ts'), B = await import('/olympics/src/sim/bot.ts'); const g = G.newGame(nat, 11); B.botPlay(g, { venues: ['combat', 'pool', 'tennis'], smart: true }, +y); g.modals = []; g.games = null; for (const a of g.athletes) a.led = undefined; g.auto = {}; g.tips = g.tips.filter((t) => t !== 'train'); begin(g, 1); S.ui.speed = 0; }, [year, nat]);
+  await p.waitForTimeout(1500); await p.evaluate(() => { S.g.modals = []; S.ui.speed = 0; }); await p.waitForTimeout(900); await shot('campus');
+  const cdp = await c.newCDPSession(p), touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
+  const face = await p.locator('.facerow button').first().boundingBox(), at = (id) => p.evaluate((q) => { const x = S.g.buildings.find((z) => z.b === q); const m = x && campus.roof(x.id); return m && { x: m.x, y: m.y + 40 }; }, id);
+  const go = async (from, to, name) => { await touch('touchStart', from.x, from.y); for (let i = 1; i <= 8; i++) { await touch('touchMove', from.x + ((to.x - from.x) * i) / 8, from.y - 12 + ((to.y - from.y + 12) * i) / 8); await p.waitForTimeout(40); } await p.waitForTimeout(400); console.log(name, JSON.stringify(await p.evaluate(() => S.ui.carry)), JSON.stringify(to)); await shot(name); await touch('touchEnd'); await p.waitForTimeout(700); };
+  const st = () => p.evaluate(() => ({ work: S.ui.work, carry: S.ui.carry, speed: S.ui.speed, plan: S.g.athletes.map((a) => `${a.name}:${a.block}${a.load}`).slice(0, 4) }));
+  const f = { x: face.x + 30, y: face.y + 30 }; console.log(JSON.stringify(await st()));
+  for (const q of (process.argv[7] ?? 'gym,track').split(',')) { const t = await at(q); if (!t) { console.log('no', q); continue; } await go(f, t, `hold-${q}`); console.log(q, JSON.stringify(await st())); await shot(`put-${q}`); if (await p.locator('.workbar .btn.main').count()) await p.locator('.workbar .btn.main').tap(); await p.waitForTimeout(200); }
+  // from the grass: hold a person
+  const who = await p.evaluate(() => { for (const a of S.g.athletes) { const m = campus.over(a.id); if (m && m.x > 340 && m.x < innerWidth - 80 && m.y > 100 && m.y < innerHeight - 260) return { x: m.x, y: m.y + 14, id: a.id }; } return null; });
+  if (who) { console.log('who', JSON.stringify(who), JSON.stringify(await p.evaluate((w) => [campus.pickAt(w.x, w.y), S.g.modals.length, S.ui.work, S.ui.panel, document.elementFromPoint(w.x, w.y)?.className], who))); await touch('touchStart', who.x, who.y); await p.waitForTimeout(650); console.log('held', JSON.stringify(await p.evaluate(() => S.ui.carry))); await touch('touchMove', who.x + 60, who.y - 60); await p.waitForTimeout(300); await shot('grass'); await touch('touchEnd'); await p.waitForTimeout(400); console.log(JSON.stringify(await st())); if (await p.locator('.workbar .btn.main').count()) await p.locator('.workbar .btn.main').tap(); }
+  await p.evaluate(() => { S.ui.speed = 1; }); await p.waitForFunction((t) => S.g.t > t, await p.evaluate(() => S.g.t), { timeout: 20000 }).catch(() => {}); await p.waitForTimeout(500); await shot('month'); console.log(JSON.stringify(await st()));
+} catch (e) { console.log('FAILED', e.message.slice(0, 400)); await shot('failed'); }
+await b.close();

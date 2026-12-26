@@ -15,6 +15,8 @@ import { live } from './three/live';
 import { measure, quality, setQuality, type Quality } from './three/quality';
 import { todo } from './sim/story';
 import { VOLUMES, ambience, isMuted, setMuted, setVolume, sfx, volume } from './audio';
+import { Bench, Bubbles, WorkBar } from './ui/bubbles';
+import { carryFrom } from './ui/carry';
 import { AFace, Btn, Coin, Flag, Icon, Seg, outlook } from './ui/bits';
 import { GamesView } from './ui/games';
 import { ModalView } from './ui/modals';
@@ -26,9 +28,10 @@ export function App() {
   const s = useStore(), g = s.g, cv = useRef<HTMLCanvasElement>(null), [flat, setFlat] = useState(false), [hover, setHover] = useState<{ text: string; sx: number; sy: number } | null>(null);
   useEffect(() => {
     let c: Campus; try { c = new Campus(cv.current!, {
-      pick: (k, id) => { if (S.ui.screen !== 'play') return; if (k === 'none') return ui({ panel: null }); if (k === 'athlete' && id < 0) id = S.g!.athletes.find((a) => a.team)?.id ?? 0; sfx.click(); ui({ panel: { k, id } as Panel }); },
+      pick: (k, id) => { if (S.ui.screen !== 'play') return; if (k === 'none') return ui({ panel: null, work: null }); if (k === 'athlete' && id < 0) id = S.g!.athletes.find((a) => a.team)?.id ?? 0; sfx.click(); ui({ panel: { k, id } as Panel, work: null }); },
       ghost: (i: GhostInfo | null) => { const p = S.ui.placing; if (p && i) { Object.assign(p, i); bump(); } },
       lift: (id) => { const b = S.g?.buildings.find((q) => q.id === id); if (!b || S.ui.screen !== 'play' || S.ui.panel || S.g!.modals.length || BUILDINGS[b.b].brush || b.wip > 0) return false; sfx.click(); ui({ placing: { b: b.b, move: id, ok: true, why: null, helps: [] }, panel: null }); return true; },
+      grab: (id, pointer, x, y) => { const a = S.g?.athletes.find((q) => q.id === id); if (!a || a.team || S.ui.screen !== 'play' || S.g!.modals.length || S.ui.placing || S.ui.brush !== null) return false; carryFrom(id, pointer, x, y); return true; },
       paint: (l) => { const w = S.ui.brush; if (w === null) return; const n = act((q) => l.filter(([x, z]) => G.paint(q, w, x, z)).length); if (n) sfx.click(); },
       place: (x, z, r) => { const p = S.ui.placing; if (!p) return; const e = act((q) => (p.move ? G.moveBuilding(q, p.move, x, z, r) : G.build(q, p.b, x, z, r))); if (e) { sfx.bad(); return ui({ placing: { ...p, why: e, ok: false } }); } sfx.build(); ui({ placing: null }); },
       cancel: () => ui({ placing: null, brush: null }), hover: setHover,
@@ -58,7 +61,7 @@ export function App() {
   return <div className={`app ${s.ui.touch ? 'touch' : ''}`}><canvas ref={cv} className={`campus ${play ? 'playing' : ''}`} aria-label="Your sports campus" style={{ visibility: play && g.games ? 'hidden' : 'visible' }} />
     {flat && <p className="noview">This browser cannot draw 3D. The game still works: use the buttons below.</p>}
     {!play && <Start />}
-    {play && !g.games && <><Top g={g} /><Goal g={g} /><Dock g={g} />{!pl && br === null && <PanelView g={g} />}{pl && <Placing g={g} flat={flat} />}{br !== null && <Painting g={g} />}{!flat && !p && <Zoom />}{s.ui.unsaved && <button type="button" className="unsaved" role="alert" onClick={() => ui({ menu: true })}>The browser is not saving your game. Save a copy to a file.</button>}{news.next && !s.ui.menu && !g.modals.length && <button type="button" className="newer" onClick={() => ui({ menu: true })}>New version ready</button>}{hover && !pl && !g.modals.length && <div className="tip" style={{ left: hover.sx + 14, top: hover.sy + 12 }}>{hover.text}</div>}<Toasts g={g} /><ModalView g={g} />{s.ui.menu && <Menu g={g} />}</>}
+    {play && !g.games && <>{!flat && !pl && !g.modals.length && <Bubbles g={g} />}<Top g={g} /><Goal g={g} />{!pl && br === null && !s.ui.work && !g.modals.length && <Bench g={g} />}{!pl && br === null && !p && s.ui.work && !g.modals.length && <WorkBar g={g} />}<Dock g={g} />{!pl && br === null && <PanelView g={g} />}{pl && <Placing g={g} flat={flat} />}{br !== null && <Painting g={g} />}{!flat && !p && !s.ui.carry && <Zoom />}{s.ui.unsaved && <button type="button" className="unsaved" role="alert" onClick={() => ui({ menu: true })}>The browser is not saving your game. Save a copy to a file.</button>}{news.next && !s.ui.menu && !g.modals.length && <button type="button" className="newer" onClick={() => ui({ menu: true })}>New version ready</button>}{hover && !pl && !g.modals.length && <div className="tip" style={{ left: hover.sx + 14, top: hover.sy + 12 }}>{hover.text}</div>}<Toasts g={g} /><ModalView g={g} />{s.ui.menu && <Menu g={g} />}</>}
     {play && g.games && <GamesView key={g.games.name} g={g} />}
     <div className="upright"><b>Turn the tablet sideways</b><span>World of Sport needs the width.</span></div></div>;
 }
@@ -87,7 +90,7 @@ function Goal({ g }: { g: Game }) {
     ['Plan your first trials', trial || held, { k: 'trials' }],
     ['Press play until the day of the trials', held, null],
     ['Sign somebody: hold more trials', n > 0, { k: 'trials' }],
-    [star ? `Choose a plan for ${star.name}` : 'Hold trials for another event', !!star && g.tips.includes('train'), star ? { k: 'athlete', id: star.id, tab: 'training' } : { k: 'trials' }],
+    [star ? `Pull ${star.name} onto a building to train` : 'Hold trials for another event', !!star && g.tips.includes('train'), star ? { k: 'athlete', id: star.id, tab: 'training' } : { k: 'trials' }],
     ['Hire a coach who suits your athletes', g.coaches.length > 0, { k: 'coaches', tab: 'hire' }],
     ['Give every athlete a coach', g.athletes.some((a) => a.coach !== undefined), { k: 'coaches' }],
     ['Organise your national championships', nat, { k: 'nationals', sport: star?.sport }],
@@ -103,13 +106,11 @@ function phase(g: Game): string {
   const m = G.monthsToGames(g); return m <= 2 ? `${g.next}: the Games are here` : m <= 12 ? `${g.next}: the year of the Games` : m <= 24 ? `${g.next}: earn the places` : m <= 36 ? `${g.next}: compete and compare` : `${g.next}: build and recruit`;
 }
 function Dock({ g }: { g: Game }) {
-  const p = S.ui.panel?.k, sp = S.ui.speed, tab = S.ui.touch || window.innerWidth < 1500, group: Record<string, string> = { nationals: 'season', athlete: 'squad', sport: 'sports' }, cur = p ? group[p] ?? p : '';
+  const p = S.ui.panel?.k, sp = S.ui.speed, group: Record<string, string> = { nationals: 'season', athlete: 'squad', sport: 'sports' }, cur = p ? group[p] ?? p : '';
   const it: Array<['office' | 'build' | 'season' | 'trials' | 'squad' | 'coaches' | 'sports' | 'research' | 'world', string]> = [['office', 'Office'], ['build', 'Build'], ['season', 'Season'], ['trials', 'Trials'], ['squad', 'Athletes'], ['coaches', 'Coaches'], ['sports', 'Sports'], ['research', 'Research'], ['world', 'World']];
   // a dot means: something here is waiting for you
   const jobs = todo(g), dot: Record<string, string | false> = { office: jobs.some((x) => x.tone === 'bad') && 'Something is wrong', coaches: g.athletes.length > 0 && g.athletes.some((a) => a.coach === undefined) && g.coaches.some((c) => G.usedBy(g, c) < G.roomOf(c)) && 'Someone has no coach', trials: g.wanted.some((w) => !G.signWhy(g, w.p)) ? 'Someone is ready to join' : !g.jobs.length && G.placesLeft(g) > 0 && g.t - Math.max(-6, ...Object.values(g.trialLog)) > 20 && 'No trials for a long time', research: G.canStudy(g) && !g.study.length && G.projects(g).some((m) => !G.studyWhy(g, m)) && 'Nobody is researching' };
-  const l = [...g.athletes].sort((a, b) => outlook(g, b).d - outlook(g, a).d), max = Math.max(0, Math.floor((window.innerWidth - (tab ? 1010 : 1070)) / 62));
   return <nav className="dock"><div className="tabs">{it.map(([k, n]) => <button type="button" key={k} className={cur === k ? 'on' : ''} aria-pressed={cur === k} onClick={() => { sfx.click(); ui({ panel: cur === k ? null : ({ k } as Panel), placing: null, brush: null }); }}><Icon n={k} s={26} />{n}{dot[k] && <i className="dot" title={dot[k] as string} />}</button>)}</div>
-    <div className="squad">{l.slice(0, max).map((a) => { const bad = a.inj > 0 || !!(a.up && a.up > g.t), tir = a.fat > 60, o = outlook(g, a); return <button type="button" key={a.id} className={`${o.c} ${S.ui.panel?.k === 'athlete' && S.ui.panel.id === a.id ? 'on' : ''}`} title={`${a.name}, ${SPORTS[a.sport].name}. ${bad ? 'Out of action' : tir ? 'Exhausted' : o.t}`} onClick={() => { sfx.click(); ui({ panel: { k: 'athlete', id: a.id } }); }}><AFace g={g} a={a} s={54} />{bad ? <i className="bad"><Icon n="hurt" s={14} /></i> : tir ? <i className="warn">!</i> : null}</button>; })}{max > 0 && l.length > max && <button type="button" className="more" onClick={() => ui({ panel: { k: 'squad' } })}>+{l.length - max}</button>}</div>
     <div className="time"><button type="button" className={`go ${sp ? 'going' : ''}`} onClick={() => { sfx.click(); setSpeed(sp ? 0 : S.ui.last); }} aria-label={sp ? 'Pause' : 'Play'}><Icon n={sp ? 'pause' : 'play'} s={30} /></button><div className="speeds" role="radiogroup" aria-label="Speed">{([1, 2, 3] as const).map((n) => <button type="button" key={n} role="radio" aria-checked={sp === n} className={sp === n ? 'on' : ''} onClick={() => { sfx.click(); setSpeed(n); }} aria-label={`Speed ${n}`}>{'›'.repeat(n)}</button>)}<button type="button" onClick={() => { sfx.click(); skipAhead(); }} aria-label="Straight to the next decision" title="Straight to the next decision (N)"><Icon n="next" s={24} /></button></div></div></nav>;
 }
 /** The bar under the building that is being placed: big enough for thumbs, and it never moves. */

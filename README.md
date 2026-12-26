@@ -14,7 +14,9 @@ It can be installed as an app from its first screen and then opens without inter
 - **You build the campus with a finger:** carry buildings into place, draw roads, plant trees, hedges, flowers and lamps.
 - **You book the trials.** Choose who is invited, which events, how long and how good the report is, then watch the day. You see ranges and stars, never exact marks. Coaches are found the same way.
 - **Training is a monthly programme** with a difficulty, and every athlete has a chart of their best mark month by month.
-- **Nationals are held sport by sport.** Only the top three go on to the Olympic qualifier.
+- **An agreement opens every four years.** The committee sets how many athletes, which sports and what target. Good results widen it.
+- **You organise the nationals, sport by sport.** Only the top three go on.
+- **Training is a place.** Pull an athlete onto a building to choose their work.
 - **Research needs an office** and reaches at most twenty years from today. Going early costs more and takes longer; waiting makes it cheap.
 - **Every sport wins differently.** Athletics is about your best mark, tennis about the world ranking, others about peaking in the right year, reading a rival or picking the right weight.
 - **Coaches are specialists.** Each has eight strengths, from speed to tactics, and room for only a few athletes. Match them to what each event asks for, or let them run a whole sport.

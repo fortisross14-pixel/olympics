@@ -10,6 +10,9 @@ import { act } from '../store';
 import { sfx } from '../audio';
 import { AFace, Btn, Coin, Icon, Seg, Switch } from './bits';
 import { CoachPick } from './coaches';
+import { Arrows } from './bubbles';
+import { BUILDINGS } from '../data/buildings';
+import { whereOf, worksFor } from '../sim/place';
 
 /** A level in the language of the event: a time, a distance, or a number out of a hundred. */
 export const inWords = (g: Game, e: EventDef, v: number, y = yearOf(g)) => (e.gold && e.unit !== 'pts' ? fmt(e, markValue(e, v, y)) : `${Math.round(v)}`);
@@ -34,15 +37,15 @@ export function TrainingTab({ g, a }: { g: Game; a: Athlete }) {
   const set = (f: (q: Athlete) => void) => act((x) => f(x.athletes.find((z) => z.id === a.id)!)), P = a.hold ?? a, base: Athlete = { ...a, block: P.block, bt: P.bt, load: P.load }, A = a.team ? null : G.ahead(g, base), [rk, rc] = RISK(A?.risk ?? 0), now = a.skill, gold = !!e.gold && e.unit !== 'pts';
   const mate = g.athletes.find((x) => x.id === a.partner), free = a.sport === 'rowing' ? g.athletes.filter((x) => x.id !== a.id && x.sport === 'rowing' && x.sex === a.sex && x.id !== a.partner) : [], mates = g.athletes.filter((q) => q.sport === a.sport && q.id !== a.id && !q.team);
   const T = a.team ? null : advise(g, a), same = T && T.block === P.block && (T.block === 'rest' || T.load === P.load) && T.aim === a.aim, c = G.coachOf(g, a), days = a.team ? [] : bigDays(g, a), day = days[0], rest = P.block === 'rest';
-  const gain = (b: BlockId) => { const v = G.ahead(g, { ...base, block: b, bt: P.block === b ? P.bt : 0 }).up; return gold ? inWords(g, e, now + v) : `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}`; };
+  const W = a.team ? null : worksFor(g, a), spot = (b: BlockId) => { const h = whereOf(g, { ...a, block: b }); return h ? BUILDINGS[h.b].name : ''; };
   const meets = <Seg label="Tournaments" v={a.comp} set={(v: Comp) => set((q) => { q.comp = v; })} opts={[{ v: 0, l: 'None', h: 'Free' }, { v: 1, l: 'Some', h: <><Coin v={0.5 * costScale(y) * (a.team ? 2 : 1)} /> a month</> }, { v: 2, l: 'Many', h: <><Coin v={1.25 * costScale(y) * (a.team ? 2 : 1)} />, tiring</> }]} />;
   return <>
     {auto ? <div className="note good">The coaches run {d.name.toLowerCase()}. <Btn kind="quiet" on={() => act((x) => { delete x.auto[a.sport]; })}>Take over</Btn></div>
       : led ? <div className="note good">{c?.name ?? 'The coach'} plans this. <Btn kind="quiet" on={() => set((q) => { q.led = undefined; })}>Plan it myself</Btn></div>
-      : T && <div className={`advice ${same ? 'ok' : ''}`}><Icon n={same ? 'check' : 'star'} s={22} /><span className="who"><b>{same ? 'This is a good plan' : T.why}</b><small>{same ? T.why : `${T.block === 'rest' ? 'Rest' : `${blockOf(T.block).name}, ${LOADS[T.load].toLowerCase()}`}${T.aim !== a.aim ? ', ready for every big day' : ''}`}</small></span>{!same && <Btn kind="main" on={() => set((q) => { choose(q, { block: T.block, load: T.block === 'rest' ? undefined : T.load }); q.aim = T.aim; })}>Do this</Btn>}</div>}
+      : T && <div className={`advice ${same ? 'fine' : ''}`}><Icon n={same ? 'check' : 'star'} s={22} /><span className="who"><b>{same ? 'This is a good plan' : T.why}</b><small>{same ? T.why : `${T.block === 'rest' ? 'Rest' : `${blockOf(T.block).name}, ${LOADS[T.load].toLowerCase()}`}${T.aim !== a.aim ? ', ready for every big day' : ''}`}</small></span>{!same && <Btn kind="main" on={() => set((q) => { choose(q, { block: T.block, load: T.block === 'rest' ? undefined : T.load }); q.aim = T.aim; })}>Do this</Btn>}</div>}
     {!a.team && <fieldset disabled={off} className="plan3">
-      <h3><i>1</i> Work on <small>{gold ? `now ${inWords(g, e, now)}, in four months` : 'gain in four months'}</small></h3>
-      <div className="blocks four" role="radiogroup" aria-label="Work on">{BLOCKS.filter((b) => b.id !== 'race' && b.id !== 'rest').map((b) => { const on = P.block === b.id; return <button type="button" key={b.id} role="radio" aria-checked={on} className={on ? 'on' : ''} onClick={() => { sfx.click(); set((q) => choose(q, { block: b.id })); }}><i style={{ background: b.color }} /><b>{b.name}</b><em>{gain(b.id)}</em></button>; })}</div>
+      <h3><i>1</i> Work on <small>or pull them onto a building</small></h3>
+      <div className="blocks four" role="radiogroup" aria-label="Work on">{BLOCKS.filter((b) => b.id !== 'race' && b.id !== 'rest').map((b) => { const on = P.block === b.id; return <button type="button" key={b.id} role="radio" aria-checked={on} className={on ? 'on' : ''} onClick={() => { sfx.click(); set((q) => choose(q, { block: b.id })); }}><i style={{ background: b.color }} /><b>{b.name}</b><small>{spot(b.id)}</small>{W && <Arrows n={W[b.id].arrows} />}</button>; })}</div>
       <h3><i>2</i> How hard</h3>
       <Seg label="How hard" v={rest ? 0 : P.load} set={(v: number) => set((q) => choose(q, v ? { load: v as Load } : { block: 'rest' }))} opts={[{ v: 0, l: 'Rest', h: <span className="rk good">Recover</span> }, ...([1, 2, 3, 4] as Load[]).map((l) => { const [t, k] = RISK(G.ahead(g, { ...base, block: rest ? suggestBlock(a) : P.block, load: l }).risk); return { v: l as number, l: LOADS[l], h: <span className={`rk ${k}`}>{t === 'Low' ? 'Safe' : t === 'Some' ? 'Some risk' : 'Injuries'}</span> }; })]} />
       <h3><i>3</i> Be at their best for</h3>
