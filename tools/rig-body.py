@@ -76,10 +76,12 @@ W = np.zeros((n, len(BONES))); W[np.arange(n), lab] = 1
 E = np.array([(i, j) for i in range(n) for j in nb[i]]); ln = np.linalg.norm(p[E[:, 0]] - p[E[:, 1]], axis=1); c = 1 / (ln + 0.004)
 # the big joints bend over a wide band, elbows and knees over a narrow one
 soft = np.zeros(n, bool)
-for k in 'LR': soft |= np.linalg.norm(p - J['arm' + k], axis=1) < 0.1
+wide = np.zeros(n, bool)
+for k in 'LR': wide |= np.linalg.norm(p - J['arm' + k], axis=1) < 0.15
+soft |= wide
 soft |= (y > crotch - 0.05) & (np.maximum(A, -1) < -0.9)
-for it in range(16):
-    N = np.zeros_like(W); D = np.zeros(n); np.add.at(N, E[:, 0], W[E[:, 1]] * c[:, None]); np.add.at(D, E[:, 0], c); go = soft if it >= 5 else np.ones(n, bool); W[go] = 0.4 * W[go] + 0.6 * (N / D[:, None])[go]
+for it in range(42):  # shoulders keep spreading longest: with the arms overhead they turn almost half way round
+    N = np.zeros_like(W); D = np.zeros(n); np.add.at(N, E[:, 0], W[E[:, 1]] * c[:, None]); np.add.at(D, E[:, 0], c); go = np.ones(n, bool) if it < 5 else soft if it < 16 else wide; W[go] = 0.4 * W[go] + 0.6 * (N / D[:, None])[go]
 # nothing leaks from one leg to the other
 for k, o in ('LR', 'RL'): s = 1 if k == 'L' else -1; W[(s * x > 0.004)[:, None] & np.isin(np.arange(len(BONES)), [B['leg' + o], B['shin' + o], B['foot' + o]])[None]] = 0
 # where two joints share a point, a helper that turns half as far takes over: shoulders, elbows, hips and knees keep their volume
