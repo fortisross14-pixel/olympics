@@ -21,7 +21,8 @@ export function Start() {
   const look = async () => { const l = await findSaves(); setShelf(l); const free = l.findIndex((x) => !x); if (free >= 0) setSlot((free + 1) as Slot); setStep(l.some(Boolean) ? 0 : 3); const best = l.filter((x) => x?.game).sort((a, b) => b!.at - a!.at)[0]; if (best?.game) setNat(best.game.nat); return l; };
   useEffect(() => { void look(); }, []); // eslint-disable-line
   // the campus behind the menu wears the colours of the country you point at
-  useEffect(() => { const s = step === 0 ? shelf?.filter((x) => x?.game).sort((a, b) => b!.at - a!.at)[0]?.game : null; S.g = s ?? showcase(nat); bump(); }, [nat, shelf, step]); // eslint-disable-line
+  // the saves come first: building the 3D scene keeps the device busy and would hold them up
+  useEffect(() => { if (!shelf && !S.g) return; const s = step === 0 ? shelf?.filter((x) => x?.game).sort((a, b) => b!.at - a!.at)[0]?.game : null; S.g = s ?? showcase(nat); bump(); }, [nat, shelf, step]); // eslint-disable-line
   // another window may have played or saved since this list was drawn, so look again before opening anything
   const play = async (x: Scene) => { sfx.fanfare(); const l = await findSaves(), n = l[slot - 1] ? l.findIndex((y) => !y) + 1 : slot; if (!n) return void look(); begin(freshScene(x.id), n as Slot, 0); };
   const go = async () => { sfx.fanfare(); const l = await findSaves(), n = l[slot - 1] ? l.findIndex((x) => !x) + 1 : slot; if (!n) return void look(); begin(fresh(nat, gifts, { from, hard }), n as Slot, 0); }, resume = async (n: Slot) => { sfx.open(); const x = (await findSaves())[n - 1]; if (x?.game) begin(x.game, n, x.top); else void look(); }, base = giftBase(nat), left = giftPoints(nat) - GIFTS.reduce((n, q) => n + gifts[q.id] - base[q.id], 0), move = (id: keyof Gifts, by: number) => { sfx.click(); setGifts({ ...gifts, [id]: gifts[id] + by }); };

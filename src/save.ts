@@ -118,10 +118,10 @@ export type Shelf<T> = Array<Found<T> | null> & { silent?: boolean };
 const stale = (r: Rec, main: Rec | null) => !!main?.by && r.by !== main.by && main.at > (r.base ?? 0);
 /** What each slot holds: the newest readable copy, wherever it is, and an honest word if a newer one could not be read. */
 export async function slots<T>(parse: (json: string) => { ok: true; g: T } | { ok: false; why: 'newer' | 'broken' }): Promise<Shelf<T>> {
-  const last = readLast(), out: Shelf<T> = [];
+  const last = readLast(), out: Shelf<T> = [], spares = SLOTS.map((s) => spareRead(s));
   for (const slot of SLOTS) {
     const m: Got<Rec | null> = out.silent ? NO : await read(key(slot)), main = m.ok ? m.v : null, all: Rec[] = []; if (!m.ok && !m.none) out.silent = true;
-    if (main) all.push(main); const spare = await spareRead(slot); for (const r of [last && (last.slot ?? 1) === slot ? last : null, spare]) if (r && !stale(r, main)) all.push(r);
+    if (main) all.push(main); const spare = await spares[slot - 1]; for (const r of [last && (last.slot ?? 1) === slot ? last : null, spare]) if (r && !stale(r, main)) all.push(r);
     if (slot === 1 && !main && m.ok) { const f = await read(FIRST); if (f.ok && f.v) all.push(f.v); }
     if (slot === 1 && !main) { const o = local.get(OLD); if (o) all.push({ at: 0, json: o }); }
     all.sort((a, b) => b.at - a.at); const year = m.ok ? await read(yearKey(slot)) : NO; if (year.ok && year.v) all.push(year.v);
