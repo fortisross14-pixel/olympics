@@ -117,3 +117,26 @@ test('looking ahead uses none of the game’s luck', () => {
 test('every starting year and difficulty gives a playable campus', () => {
   for (const { y } of G.STARTS) for (const hard of [1, 3] as const) { const g = G.newGame('BRA', 9, undefined, { from: y, hard }); expect(new Set(g.buildings.map((b) => b.x * 100 + b.z)).size).toBe(g.buildings.length); if (y > 1893) expect(g.athletes.length).toBeGreaterThan(3); botPlay(g, { venues: ['combat'] }, y + 5); expect(g.history.length).toBeGreaterThan(0); }
 });
+
+/** A flat campus with money, everything allowed that these rules need. */
+const yard = () => { const g = G.newGame('ITA', undefined, undefined, { from: 1949 }); g.money = 99999; g.modals = []; g.buildings = g.buildings.filter((b) => b.b === 'hq'); g.athletes = []; g.wanted = []; g.roads = []; g.land = 3; g.pact.sports = ['athletics', 'fencing', 'weightlifting']; return g; };
+const up = (g: ReturnType<typeof yard>, id: Parameters<typeof G.build>[1]) => { const p = G.autoSpot(g, id)!; expect(p, id).toBeTruthy(); expect(G.build(g, id, ...p)).toBeNull(); const b = g.buildings[g.buildings.length - 1]; b.lv = 1; b.wip = 0; return b; };
+test('without a road a venue has half its places, and annexes add two each', () => {
+  const g = yard(), t = up(g, 'track'); const dry = G.seats(g, t); G.connect(g, t.id); expect(G.seats(g, t)).toBe(6); expect(dry).toBe(3);
+  const w = up(g, 'throws'); expect(G.wingOf(g, w)?.id).toBe(t.id); expect(G.seats(g, t)).toBe(8); expect(G.whyNot(g, 'throws')).toMatch(/already/); expect(G.demolish(g, t.id)).toMatch(/annexes/);
+  expect(G.canPlace(g, 'jumps', 1, 1, 0)).toMatch(/beside/);
+});
+test('two halls of a kind share the athletes, and a chosen hall is kept', () => {
+  const g = yard(), a = up(g, 'combat'), b = up(g, 'combat'); G.connect(g, a.id); G.connect(g, b.id); const src = G.newGame('ITA', undefined, undefined, { from: 1949 }).athletes.find((x) => !x.team)!;
+  for (let i = 0; i < 8; i++) g.athletes.push({ ...src, id: 9000 + i, sport: 'fencing', ev: 'foil', at: undefined, partner: undefined });
+  const n = (q: typeof a) => g.athletes.filter((x) => G.homeFor(g, x)?.id === q.id).length; expect(n(a) + n(b)).toBe(8); expect(Math.max(n(a), n(b))).toBeLessThanOrEqual(5); expect(G.placesOf(g, 'fencing').of).toBe(G.seats(g, a) + G.seats(g, b));
+  g.athletes[7].at = a.id; expect(G.homeFor(g, g.athletes[7])?.id).toBe(a.id); expect(n(a) + n(b)).toBe(8);
+});
+test('a canteen feeds only so many', () => {
+  const g = yard(), d = up(g, 'dorm'); G.connect(g, d.id); const c = up(g, 'canteen'); G.connect(g, c.id); const src = G.newGame('ITA', undefined, undefined, { from: 1949 }).athletes.find((x) => !x.team)!;
+  for (let i = 0; i < 20; i++) g.athletes.push({ ...src, id: 9000 + i }); expect(G.service(g, 'canteen').share).toBeCloseTo(0.5); const e = up(g, 'canteen'); G.connect(g, e.id); expect(G.service(g, 'canteen').share).toBe(1);
+});
+test('builders take works in turn, and an upgrade adds nothing before it is done', () => {
+  const g = yard(), k = G.gangs(g), l = [...Array(k + 1)].map(() => { const p = G.autoSpot(g, 'dorm')!; G.build(g, 'dorm', ...p); return g.buildings[g.buildings.length - 1]; }); expect(G.waiting(g, l[k])).toBe(true); expect(G.waiting(g, l[0])).toBe(false);
+  const h = yard(), t = up(h, 'track'); G.connect(h, t.id); h.methods = [...new Set([...h.methods, 'plans2', 'plans3'])]; const was = G.seats(h, t); expect(G.upgrade(h, t.id, 'big')).toBeNull(); expect(G.seats(h, t)).toBe(was);
+});

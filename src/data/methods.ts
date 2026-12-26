@@ -45,7 +45,8 @@ export const METHODS: Method[] = [
   { id: 'streaming', name: 'Streaming deals', from: 2012, branch: 'money', size: 3, after: 'tv', does: 'Thirty more coins every month.', money: 30 },
   { id: 'heritage', name: 'Protected heritage', from: 1948, branch: 'money', size: 2, does: 'Buildings cost a fifth less to run.', upkeep: -0.2 },
 ];
-export const methodOf = (id: string): Method => METHODS.find((m) => m.id === id)!;
+const BY = new Map(METHODS.map((m) => [m.id, m]));
+export const methodOf = (id: string) => BY.get(id)!;
 
 /** Host cities. Wind matters for archery; crowd is just colour. */
 export interface Host { city: string; nat: string; wind: number; heat: number; note: string }

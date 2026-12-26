@@ -15,7 +15,7 @@ import { live } from './three/live';
 import { measure, quality, setQuality, type Quality } from './three/quality';
 import { todo } from './sim/story';
 import { VOLUMES, ambience, isMuted, setMuted, setVolume, sfx, volume } from './audio';
-import { Bench, Bubbles, WorkBar } from './ui/bubbles';
+import { Bench, Bubbles, LENS, WorkBar } from './ui/bubbles';
 import { carryFrom } from './ui/carry';
 import { AFace, Btn, Coin, Flag, Icon, Seg, outlook } from './ui/bits';
 import { GamesView } from './ui/games';
@@ -129,7 +129,7 @@ function Painting({ g }: { g: Game }) {
   const b = S.ui.brush!, cost = (k: Brush) => (k === 'wipe' ? 0 : typeof k === 'number' ? G.roadCost(k) : G.placeCost(g, k));
   return <div className="placing paint"><div className="brushes" role="radiogroup" aria-label="What to draw">{BRUSHES.map(([k, n, i]) => <button type="button" key={n} role="radio" aria-checked={b === k} className={b === k ? 'on' : ''} onClick={() => { sfx.click(); ui({ brush: k }); }}><Icon n={i} s={26} /><b>{n}</b><small>{k === 'wipe' ? 'Full refund' : <Coin v={cost(k)} />}</small></button>)}</div><Btn kind="main" cls="big" on={() => ui({ brush: null })}>Done</Btn></div>;
 }
-const Zoom = () => <div className="zoom">{([['plus', 'Closer', () => campus?.zoom(0.72)], ['minus', 'Further away', () => campus?.zoom(1.38)], ['turn', 'Turn the view', () => campus?.spin(Math.PI / 4)], ['home', 'Back to the middle', () => campus?.home()]] as Array<[string, string, () => void]>).map(([i, n, f]) => <button type="button" key={i} aria-label={n} title={n} onClick={f}><Icon n={i} s={24} /></button>)}</div>;
+const Zoom = () => <><div className="zoom"><button type="button" aria-label="Map views" title="Map views" aria-pressed={!!S.ui.lens} className={S.ui.lens ? 'on' : ''} onClick={() => { sfx.click(); ui({ lens: S.ui.lens ? null : 'room' }); }}><Icon n="map" s={24} /></button>{([['plus', 'Closer', () => campus?.zoom(0.72)], ['minus', 'Further away', () => campus?.zoom(1.38)], ['turn', 'Turn the view', () => campus?.spin(Math.PI / 4)], ['home', 'Back to the middle', () => campus?.home()]] as Array<[string, string, () => void]>).map(([i, n, f]) => <button type="button" key={i} aria-label={n} title={n} onClick={f}><Icon n={i} s={24} /></button>)}</div>{S.ui.lens && <div className="lensbar" role="radiogroup" aria-label="Map view">{LENS.map(([k, n]) => <button type="button" key={k} role="radio" aria-checked={S.ui.lens === k} className={S.ui.lens === k ? 'on' : ''} onClick={() => { sfx.click(); ui({ lens: k }); }}>{n}</button>)}<button type="button" aria-label="Close the map view" onClick={() => ui({ lens: null })}><Icon n="close" s={18} /></button><small>{LENS.find((x) => x[0] === S.ui.lens)![2]}</small></div>}</>;
 function Toasts({ g }: { g: Game }) {
   const [now, setNow] = useState<Toast[]>([]), seen = useRef(g.toasts.at(-1)?.id ?? 0), who = useRef(g);
   if (who.current !== g) { who.current = g; seen.current = g.toasts.at(-1)?.id ?? 0; }

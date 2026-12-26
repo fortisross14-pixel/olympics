@@ -1,6 +1,7 @@
 import { BUILDINGS } from '../data/buildings';
 import { COUNTRIES } from '../data/countries';
 import { EVENTS, SPORTS } from '../data/sports';
+import { sceneOf } from '../data/scenes';
 import { BLOCKS } from '../data/training';
 import { VERSION, migrate } from './game';
 import type { Game } from './types';
@@ -18,6 +19,7 @@ export function faults(g: Game): string | null {
   if (![g.pact.places, g.pact.max, g.pact.coaches].every(num) || !list(g.pact.sports) || g.pact.sports.some((s) => !SPORTS[s]) || !list(g.pact.asked)) return 'agreement';
   for (const n of g.nats) if (!SPORTS[n.sport] || !num(n.due) || !list(n.evs) || n.evs.some((e) => !EV.has(e))) return 'championship';
   for (const b of g.buildings) if (!BUILDINGS[b.b] || ![b.id, b.x, b.z, b.lv, b.wip].every(num)) return 'building';
+  if (g.sc && (!sceneOf(g.sc.id) || !list(g.sc.young))) g.sc = undefined; // the campus is worth more than its challenge
   const ids = new Set<number>();
   for (const a of g.athletes) {
     if (!SPORTS[a.sport] || !EV.has(a.ev) || typeof a.name !== 'string' || ids.has(a.id)) return 'athlete'; ids.add(a.id);

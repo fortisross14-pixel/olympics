@@ -123,7 +123,7 @@ export interface SportDef {
   bulk: number;
   outfit: string;
 }
-export type BuildingId = 'hq' | 'track' | 'gym' | 'dorm' | 'pool' | 'combat' | 'tennis' | 'range' | 'boathouse' | 'velodrome' | 'gymhall' | 'stables' | 'pitch' | 'canteen' | 'clinic' | 'lab' | 'scouts' | 'press' | 'wall' | 'museum' | 'garden' | 'statue' | 'study' | 'tree' | 'hedge' | 'flowers' | 'bench' | 'lamp' | 'flags' | 'fountain' | 'pond';
+export type BuildingId = 'throws' | 'jumps' | 'straight' | 'lanes' | 'piste' | 'ring' | 'mats' | 'stand' | 'academy' | 'hq' | 'track' | 'gym' | 'dorm' | 'pool' | 'combat' | 'tennis' | 'range' | 'boathouse' | 'velodrome' | 'gymhall' | 'stables' | 'pitch' | 'canteen' | 'clinic' | 'lab' | 'scouts' | 'press' | 'wall' | 'museum' | 'garden' | 'statue' | 'study' | 'tree' | 'hedge' | 'flowers' | 'bench' | 'lamp' | 'flags' | 'fountain' | 'pond';
 
 const SAFE_BOLD = (safe: string, safeH: string, mid: string, midH: string, bold: string, boldH: string, fail = 0.12): Tactic[] => [
   { id: 'safe', label: safe, hint: safeH, mean: -1.6, luck: 0.55, fail: 0.01 },

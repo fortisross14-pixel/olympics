@@ -2,7 +2,7 @@ import { BUILDINGS, LAND, type BuildingDef } from '../data/buildings';
 import { CARDS } from '../data/cards';
 import { CRAFT, craftOf, fitOf } from '../data/coaching';
 import { SPORTS, eventOf, goldLevel, type BuildingId, type SportId } from '../data/sports';
-import { beds, boarders, drained, openSports } from './athletes';
+import { ageOf, beds, boarders, drained, openSports } from './athletes';
 import { setBlock, ahead } from './athletes';
 import * as G from './game';
 import type { Game } from './types';
@@ -49,6 +49,7 @@ export function botPlay(g: Game, st: BotStyle, until: number, log?: (g: Game) =>
 }
 const val = (g: Game, a: Game['athletes'][0]) => (yearOf(g) - a.born > SPORTS[a.sport].peak[1] ? a.skill - 8 : Math.max(a.skill, a.pot + a.fog - 6));
 function spot(g: Game, b: BuildingDef): [number, number, 0 | 1] | null {
+  if (b.group === 'wing' || b.serves) return G.autoSpot(g, b.id);
   const L = LAND[g.land];
   for (const r of [0, 1] as const) for (let z = 0; z < L.d; z++) for (let x = 0; x < L.w; x++) if (!G.canPlace(g, b.id, x, z, r)) return [x, z, r];
   return null;
@@ -82,8 +83,12 @@ function manage(g: Game, st: BotStyle): void {
     const want: BuildingId[] = [];
     if (boarders(g) >= beds(g) - 1 && G.people(g) >= 3 || (G.people(g) >= 3 && !beds(g)) || g.wanted.some((w) => G.signWhy(g, w.p)?.k === 'bed')) want.push('dorm');
     want.push(...(pol === 'science' ? ['clinic', 'lab'] as BuildingId[] : pol === 'commercial' ? ['press', 'museum'] as BuildingId[] : []), ...venues, 'canteen', 'scouts', 'clinic', 'museum', 'press', 'lab');
+    // what is too small: a second canteen, another hall, an annex for the people we have
+    const more: BuildingId[] = pol === 'novice' ? [] : [...(['canteen', 'clinic', 'lab'] as const).filter((k) => G.levelOf(g, k) && G.service(g, k).share < 0.75 && !g.buildings.some((b) => b.b === k && !b.lv)), ...[...new Set(openSports(g).map((s) => SPORTS[s].home))].filter((k) => { const s = BUILDINGS[k].sports![0], q = G.placesOf(g, s); return !!BUILDINGS[k].room && q.of > 0 && q.used >= q.of && G.placesLeft(g) > 0 && g.money > save * 3 && !g.buildings.some((b) => b.b === k && (!b.lv || b.wip)); })];
+    const wings = pol === 'novice' ? [] : (['throws', 'jumps', 'straight', 'lanes', 'piste', 'ring', 'mats', 'academy'] as BuildingId[]).filter((k) => (k === 'academy' ? g.athletes.filter((a) => ageOf(g, a) < 20).length > 3 && !g.buildings.some((b) => b.b === k) : g.athletes.some((a) => !a.team && BUILDINGS[k].helps!(eventOf(a.ev)) && !G.annexFor(g, a))) && g.money > save * 2.5); more.push(...wings);
+    want.push(...more);
     for (const id of want) {
-      if (id !== 'dorm' && g.buildings.some((b) => b.b === id)) continue;
+      if (id !== 'dorm' && !more.includes(id) && g.buildings.some((b) => b.b === id)) continue;
       const why = G.whyNot(g, id);
       if (why === 'Not enough money') break;
       if (why || g.money < G.placeCost(g, id) + save || (net < -6 && careful)) continue;

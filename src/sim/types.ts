@@ -20,7 +20,7 @@ export interface Athlete {
   /** strength, fitness, technique now, and how far each can go; skill and pot are their mix for the event */
   ab: Three; cap: Three;
   /** the monthly programme, how many months it has run, and whether the coach decides it */
-  block: BlockId; bt: number; led?: boolean;
+  block: BlockId; bt: number; led?: boolean; /** the building they were put in, when there are several of a kind */ at?: number;
   /** what to be at their best for: 0 nothing, 1 the nationals, 2 the Games, 3 both */ aim: 0 | 1 | 2 | 3;
   /** the plan to go back to after a big day */ hold?: { block: BlockId; bt: number; load: Load };
   /** level when this programme began */ b0?: number;
@@ -76,7 +76,7 @@ export interface Study { id: string; left: number; total: number }
 export type Role = 'scout' | 'medic' | 'manager';
 export interface Coach { id: number; seed: number; name: string; sex: 'M' | 'W'; q: number; wage: number; born: number; ex?: string; /** stars in speed, stamina, strength, technique and strategy */ sk: Craft; /** athletes they can look after, if not the usual number */ room?: number; /** before hiring: the strengths we have seen */ seen?: number[]; /** before hiring: the month they stop waiting */ till?: number }
 export interface Rival { id: number; seed: number; name: string; nat: string; sex: 'M' | 'W'; born: number; peak: number; at: number; g: number; s: number; b: number; w?: number }
-export interface Building { id: number; b: BuildingId; x: number; z: number; r: 0 | 1; lv: number; /** months until finished */ wip: number; /** upgrades spent on room and on equipment */ big?: number; fine?: number; /** what the works under way will add */ adds?: 'big' | 'fine'; who?: { seed: number; name: string; year: number; born: number; sex: 'M' | 'W' } }
+export interface Building { id: number; b: BuildingId; x: number; z: number; r: 0 | 1; lv: number; /** months until finished */ wip: number; /** upgrades spent on room and on equipment */ big?: number; fine?: number; /** what the works under way will add */ adds?: 'big' | 'fine'; /** when the works were ordered: builders take them in turn */ since?: number; who?: { seed: number; name: string; year: number; born: number; sex: 'M' | 'W' } }
 export interface Podium { n: string; c: string; s: number; m?: string; me?: 1; b?: number }
 export interface GamesResult { y: number; city: string; table: Record<string, [number, number, number]>; ev: Record<string, Podium[]>; off?: string; /** our entries, one line per entry */ mine?: OurEntry[] }
 export interface OurEntry { ev: string; ids: number[]; n: string; place: number; mark?: string }

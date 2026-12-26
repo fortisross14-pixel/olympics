@@ -1,7 +1,7 @@
 import { BUILDINGS } from '../data/buildings';
-import { SPORTS, type BuildingId } from '../data/sports';
+import { SPORTS, eventOf, type BuildingId } from '../data/sports';
 import { BLOCKS, type BlockId } from '../data/training';
-import { ENDURE, advise, ahead, choose, homeOf, trackOf } from './athletes';
+import { ENDURE, advise, ahead, choose, homeFor, trackOf } from './athletes';
 import type { Athlete, Building, Game, Load } from './types';
 
 /** Training is decided by where an athlete is put: each place on campus is good for some kinds of work. */
@@ -16,13 +16,14 @@ export function worksAt(g: Game, a: Athlete, b: Building): BlockId[] {
 }
 /** Where the present plan takes them. */
 export function whereOf(g: Game, a: Athlete): Building | undefined {
-  const own = homeOf(g, a.sport); if (a.team) return own; if (a.block === 'str') return hallOf(g) ?? own; if (a.block === 'fit' && !ENDURE.includes(a.sport)) return trackOf(g) ?? own;
+  const own = homeFor(g, a); if (a.team) return own; if (a.block === 'str') return hallOf(g) ?? own; if (a.block === 'fit' && !ENDURE.includes(a.sport)) return trackOf(g) ?? own;
   if (a.block === 'rest') return QUIET.map((id) => g.buildings.find((b) => b.b === id && b.lv > 0)).find(Boolean) ?? own; return own;
 }
 export const hereNow = (g: Game, b: Building): Athlete[] => g.athletes.filter((a) => a.block !== 'rest' && a.inj <= 0 && whereOf(g, a)?.id === b.id);
 /** Why nobody can be put here, in a few words. */
 export function dropWhy(g: Game, a: Athlete, b: Building): string | null {
   if (a.team) return 'The team trains on its pitch'; if (g.auto[a.sport]) return `The coaches run ${SPORTS[a.sport].name.toLowerCase()}`; if (b.lv < 1) return 'Not open yet'; if (worksAt(g, a, b).length) return null;
+  if (BUILDINGS[b.b].joins) return BUILDINGS[b.b].helps?.(eventOf(a.ev)) ? 'Used by itself: put them in the main venue' : 'Not for this event';
   const s = BUILDINGS[b.b].sports; return s ? `Only for ${s.map((x) => SPORTS[x].name.toLowerCase()).join(' and ')}` : 'No training here';
 }
 export interface Work { id: BlockId; name: string; color: string; up: number; /** 0 to 3, against the best thing they could do anywhere */ arrows: 0 | 1 | 2 | 3 }
@@ -36,7 +37,7 @@ export function bestAt(g: Game, a: Athlete, b: Building, w = worksFor(g, a)): Bl
   const l = worksAt(g, a, b); if (!l.length) return null; const now = (a.hold ?? a).block; if (l.includes(now)) return now; return [...l].sort((p, q) => w[q].up - w[p].up)[0];
 }
 export function drop(g: Game, a: Athlete, b: Building): string | null {
-  const why = dropWhy(g, a, b); if (why) return why; const w = bestAt(g, a, b)!; choose(a, { block: w }); if (!g.tips.includes('train')) g.tips.push('train'); return null;
+  const why = dropWhy(g, a, b); if (why) return why; const w = bestAt(g, a, b)!; choose(a, { block: w }); if (BUILDINGS[b.b].sports?.includes(a.sport)) a.at = b.id; if (!g.tips.includes('train')) g.tips.push('train'); return null;
 }
 /** Whether somebody would do better somewhere else: the hint on the bubble above their head. */
 export const better = (g: Game, a: Athlete): BlockId | null => { if (a.team || g.auto[a.sport] || a.led || a.hold) return null; const t = advise(g, a); return t.block !== a.block ? t.block : null; };

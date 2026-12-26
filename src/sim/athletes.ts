@@ -2,7 +2,7 @@ import { country } from '../data/countries';
 import { BUILDINGS, LEVEL_NAME, standardLevel } from '../data/buildings';
 import { gamesT, hostOf, isWar, methodOf, type Method } from '../data/methods';
 import { waysOf } from '../data/institution';
-import { COMBAT, SPORTS, eventOf, eventsSoon, goldLevel, nextGames, type EventDef, type SportId } from '../data/sports';
+import { COMBAT, SPORTS, eventOf, eventsSoon, goldLevel, nextGames, type BuildingId, type EventDef, type SportId } from '../data/sports';
 import { BLOCKS, mixOf, type BlockId, type Three } from '../data/training';
 import { giftLift, giftOf } from '../data/gifts';
 import { DAYS, REACH, REPORTS, type Days, type Reach } from '../data/trials';
@@ -33,20 +33,43 @@ export function touching(g: Game, b: Building, id: string): number {
   return best;
 }
 /** 1 = up to today's standard; lower when outdated, higher when ahead of its time. */
-export const quality = (g: Game, b: Building) => clamp((1 + (b.lv - standardLevel(yearOf(g))) * 0.24 + (b.fine ?? 0) * 0.06) * (b.wip > 0 && b.lv > 0 ? 0.85 : 1) * (linked(g, b) ? 1.05 : 1), 0.35, 1.6);
+export const quality = (g: Game, b: Building) => clamp((1 + (BUILDINGS[b.b].max > 1 ? b.lv - standardLevel(yearOf(g)) : 0) * 0.24 + (b.fine ?? 0) * 0.06) * (b.wip > 0 && b.lv > 0 ? 0.85 : 1) * (linked(g, b) ? 1.05 : 1), 0.35, 1.6);
 /** The same, part by part, for the building's own page. */
 export function qualityParts(g: Game, b: Building): Array<{ t: string; v: number }> {
   const age = b.lv - standardLevel(yearOf(g)), o = [{ t: age < 0 ? `Built for ${LEVEL_NAME[b.lv].toLowerCase()} standards` : age > 0 ? 'Ahead of its time' : 'Up to the standard of the day', v: Math.round(age * 24) }];
-  if (b.fine) o.push({ t: 'Finer equipment', v: b.fine * 6 }); if (linked(g, b)) o.push({ t: 'Road to the gate', v: 5 }); if (b.wip > 0 && b.lv > 0) o.push({ t: 'Building works', v: -15 }); return o;
+  if (b.fine) o.push({ t: 'Finer equipment', v: b.fine * 6 }); if (!linked(g, b)) o.push({ t: 'No road to the gate', v: -5 }); if (b.wip > 0 && b.lv > 0) o.push({ t: 'Building works', v: -15 }); return o;
 }
+const levelQ = (g: Game, id: BuildingId) => g.buildings.reduce((n, b) => (b.b === id && b.lv > 0 ? Math.max(n, quality(g, b)) : n), 0);
 /** How far a long-term programme has come, 0 to 1. */
 export const progress = (g: Game, id: string) => g.progs[id]?.v ?? 0;
 export const beds = (g: Game) => g.buildings.reduce((s, b) => s + (b.b === 'dorm' && b.lv > 0 ? 2 + b.lv * 2 : 0), 0);
 export const boarders = (g: Game) => g.athletes.filter((a) => a.far && !a.team).length;
-/** How many athletes a sport's venue can train, and how many it has. Sports in one hall share the places. */
+const near1 = (b: Building, o: Building) => { const s = sizeOf(b), q = sizeOf(o); return Math.max(o.x - (b.x + s.w), b.x - (o.x + q.w), o.z - (b.z + s.d), b.z - (o.z + q.d)) <= 1; };
+/** The venue an annex works for: the nearest thing it may join, one path away at most. */
+export const wingOf = (g: Game, w: Building): Building | undefined => g.buildings.find((b) => b.lv > 0 && BUILDINGS[w.b].joins?.includes(b.b) && near1(w, b));
+/** Open annexes of a venue. */
+export const wingsAt = (g: Game, b: Building): Building[] => g.buildings.filter((w) => w.lv > 0 && BUILDINGS[w.b].joins?.includes(b.b) && wingOf(g, w)?.id === b.id);
+export const WING = { places: 2, tech: 0.15, crowd: 1.4 };
+/** The annex where an athlete does their technique, if their venue has one. */
+export const annexFor = (g: Game, a: Athlete): Building | undefined => { const h = homeFor(g, a), e = eventOf(a.ev); return h && !a.team ? wingsAt(g, h).find((w) => BUILDINGS[w.b].helps?.(e)) : undefined; };
+/** How many can train in one building. Without a road half the equipment never arrives. */
+export function seats(g: Game, b: Building): number {
+  const [base, per] = BUILDINGS[b.b].room ?? [99, 0]; if (b.lv < 1) return 0;
+  return Math.ceil((base + per * (b.lv - 1) + 2 * (b.big ?? 0) + WING.places * wingsAt(g, b).filter((w) => BUILDINGS[w.b].helps).length) * (linked(g, b) ? 1 : 0.5));
+}
+/** How many athletes a sport's venues can train, and how many there are. Sports in one hall share the places. */
 export function placesOf(g: Game, s: SportId): { of: number; used: number } {
-  const id = SPORTS[s].home, [base, per] = BUILDINGS[id].room ?? [99, 0], lv = levelOf(g, id);
-  return { of: lv ? base + per * (lv - 1) + 2 * Math.max(0, ...g.buildings.filter((b) => b.b === id).map((b) => b.big ?? 0)) : 0, used: g.athletes.filter((a) => !a.team && SPORTS[a.sport].home === id).length };
+  const id = SPORTS[s].home; return { of: g.buildings.reduce((n, b) => n + (b.b === id ? seats(g, b) : 0), 0), used: g.athletes.filter((a) => !a.team && SPORTS[a.sport].home === id).length };
+}
+/** Which of several venues of a kind an athlete uses: where they were put, or the best one with a place left. */
+export function homeFor(g: Game, a: Athlete): Building | undefined {
+  const id = SPORTS[a.sport].home, l = g.buildings.filter((b) => b.b === id && b.lv > 0); if (l.length < 2) return l[0]; const mine = l.find((b) => b.id === a.at); if (mine) return mine;
+  const all = g.athletes.filter((x) => !x.team && SPORTS[x.sport].home === id), left = new Map(l.map((b) => [b.id, seats(g, b) - all.filter((x) => x.at === b.id).length])), best = [...l].sort((p, q) => quality(g, q) - quality(g, p) || p.id - q.id);
+  for (const x of all) { if (x.id !== a.id && l.some((b) => b.id === x.at)) continue; const b = best.find((q) => left.get(q.id)! > 0) ?? best[0]; if (x.id === a.id) return b; left.set(b.id, left.get(b.id)! - 1); } return best[0];
+}
+/** Meals, doctors and scientists only stretch so far: how many are looked after, and how many need it. */
+export function service(g: Game, id: BuildingId): { of: number; need: number; share: number } {
+  const c = BUILDINGS[id].serves!, need = g.athletes.filter((a) => !a.team).length, of = g.buildings.reduce((n, b) => n + (b.b === id && b.lv > 0 ? c[b.lv - 1] * (linked(g, b) ? 1 : 0.5) : 0), 0); return { of, need, share: need ? Math.min(1, of / need) : 1 };
 }
 export const homeOf = (g: Game, s: SportId): Building | undefined => g.buildings.filter((b) => b.b === SPORTS[s].home && b.lv > 0).sort((a, b) => b.lv - a.lv)[0];
 /** Sports whose stamina comes from the sport itself. Everybody else runs on the track. */
@@ -57,12 +80,12 @@ export const openSports = (g: Game): SportId[] => {
   const y = nextGames(yearOf(g)), soon = new Set(eventsSoon(yearOf(g)).map((e) => e.sport));
   return (Object.keys(SPORTS) as SportId[]).filter((s) => soon.has(s) && SPORTS[s].from <= y && g.pact.sports.includes(s) && homeOf(g, s));
 };
-export interface VenueFx { q: number; clinic: number; canteen: number; lab: number; garden: number }
-export function venueFx(g: Game, s: SportId): VenueFx {
-  const h = homeOf(g, s);
-  if (!h) return { q: 0.35, clinic: 0, canteen: 0, lab: 0, garden: 0 };
-  const near = (id: string) => { const t = touching(g, h, id); return t || (g.buildings.some((b) => b.b === id && b.lv > 0) ? 0.35 : 0); };
-  return { q: quality(g, h), clinic: near('clinic'), canteen: near('canteen'), lab: near('lab'), garden: grounds(g, h) };
+export interface VenueFx { q: number; clinic: number; canteen: number; lab: number; garden: number; /** an annex for their event */ wing: number }
+export function venueFx(g: Game, a: Athlete): VenueFx {
+  const h = homeFor(g, a);
+  if (!h) return { q: 0.35, clinic: 0, canteen: 0, lab: 0, garden: 0, wing: 0 };
+  const near = (id: string) => { const t = touching(g, h, id); return (t || (g.buildings.some((b) => b.b === id && b.lv > 0) ? 0.35 : 0)) * service(g, id as BuildingId).share; };
+  return { q: quality(g, h), clinic: near('clinic'), canteen: near('canteen'), lab: near('lab'), garden: grounds(g, h), wing: annexFor(g, a) ? WING.tech : 0 };
 }
 
 // ---------- three abilities ----------
@@ -272,8 +295,8 @@ export function doses(a: Athlete): Three {
   const fresh = clamp(1.2 - Math.max(0, a.bt - 3) * 0.1, 0.66, 1.2); return w.map((x, i) => (i === on ? 1 + 1.15 * (1 - x) : 0.6) * fresh) as Three;
 }
 /** Where the current programme is taking an athlete. The screen shows this and the month applies it. */
-export function forecast(g: Game, a: Athlete): Month {
-  const d = SPORTS[a.sport], w = mixOf(eventOf(a.ev)), age = decYear(g) - a.born, v = venueFx(g, a.sport), hurt = a.inj > 0, load = effort(a), comp = compOf(a), idle = load === 0, s = idle ? ([0, 0, 0] as Three) : doses(a);
+export function forecast(g: Game, a: Athlete, v = venueFx(g, a)): Month {
+  const d = SPORTS[a.sport], w = mixOf(eventOf(a.ev)), age = decYear(g) - a.born, hurt = a.inj > 0, load = effort(a), comp = compOf(a), idle = load === 0, s = idle ? ([0, 0, 0] as Three) : doses(a);
   // tiredness: hard work, travel, age; a canteen, a clinic and a good coach take the edge off
   const rest = 8 * v.canteen + 5 * v.clinic - sum(g, 'fatigue') + (a.trait === 'lazy' ? 6 : 0) + (a.trait === 'tough' ? 4 : 0), cut = a.sport === 'judo' && a.lever === 'cut';
   const fat = clamp([0, 14, 36, 62, 88][load] + (hurt ? 0 : [0, 6, 14][comp]) + (cut ? 24 : 0) + Math.max(0, age - 29) * 1.1 + Math.max(0, 18 - age) * 2.5 - rest, 0, 100);
@@ -286,9 +309,10 @@ export function forecast(g: Game, a: Athlete): Month {
   const ageF = age < d.peak[0] - 4 ? 0.9 : age <= d.peak[0] + 1 + late ? 1.15 : age <= d.peak[1] + late ? 0.72 : 0.2;
   let boost = 1;
   for (const m of mods(g)) if (m.growth && (!m.sports || m.sports.includes(a.sport))) boost += m.growth;
+  if (age < 20) boost += 0.12 * levelQ(g, 'academy');
   const sharp = a.sport === 'wrestling' ? 0.72 + a.g * 0.0055 : a.sport === 'archery' ? (a.lever === 'calm' ? 1.1 : 0.85) : 1;
   const eff = [0, 0.6, 1, 1.5, 1.9][load] * coachEffect(g, a) * ageF * boost * sharp * (a.trait === 'worker' ? 1.15 : a.trait === 'lazy' ? 0.88 : 1) * (g.auto[a.sport] ? 0.88 : a.led ? 0.91 : 1) * fundOf(g, a.sport).gain * (0.7 + a.mor / 200) * clamp(1 - (a.fat - 48) * 0.013, 0.45, 1);
-  const hall = g.buildings.filter((b) => b.b === 'gym' && b.lv > 0).sort((p, q) => q.lv - p.lv)[0], run = trackOf(g), place = [hall ? quality(g, hall) : 0.45, ENDURE.includes(a.sport) || !run ? v.q * (ENDURE.includes(a.sport) ? 1 : 0.9) : quality(g, run), v.q ** 0.6 * (1 + 0.16 * v.lab)];
+  const hall = g.buildings.filter((b) => b.b === 'gym' && b.lv > 0).sort((p, q) => q.lv - p.lv)[0], run = trackOf(g), place = [hall ? quality(g, hall) : 0.45, ENDURE.includes(a.sport) || !run ? v.q * (ENDURE.includes(a.sport) ? 1 : 0.9) : quality(g, run), v.q ** 0.6 * (1 + 0.16 * v.lab + v.wing)];
   const over = age - d.peak[1] - late - sum(g, 'career') * 0.5, gain: Three = [0, 0, 0];
   for (let i = 0; i < 3; i++) {
     gain[i] = s[i] ? 0.0205 * eff * place[i] * s[i] * Math.max(0, a.cap[i] + 2 - a.ab[i]) : a.ab[i] > a.cap[i] * 0.55 ? -0.09 : 0;
@@ -301,8 +325,8 @@ export function forecast(g: Game, a: Athlete): Month {
 /** The next few months on this programme: progress and the chance of getting hurt, as numbers to compare choices with. */
 export const AHEAD = 4;
 export function ahead(g: Game, a: Athlete, n = AHEAD): { up: number; risk: number; fat: number; mor: number } {
-  const x: Athlete = { ...a, ab: [...a.ab], inj: 0 }; let safe = 1; const from = a.skill;
-  for (let m = 0; m < n; m++) { const M = forecast(g, x); x.fat += (M.fat - x.fat) * TIRE; x.mor += (M.mor - x.mor) * 0.12; x.ab = x.ab.map((v, i) => clamp(v + M.gain[i], 12, 99)) as Three; x.bt++; safe *= 1 - M.risk; x.skill = dot(mixOf(eventOf(x.ev)), x.ab); }
+  const x: Athlete = { ...a, ab: [...a.ab], inj: 0 }; let safe = 1; const from = a.skill, v = venueFx(g, a);
+  for (let m = 0; m < n; m++) { const M = forecast(g, x, v); x.fat += (M.fat - x.fat) * TIRE; x.mor += (M.mor - x.mor) * 0.12; x.ab = x.ab.map((v, i) => clamp(v + M.gain[i], 12, 99)) as Three; x.bt++; safe *= 1 - M.risk; x.skill = dot(mixOf(eventOf(x.ev)), x.ab); }
   return { up: x.skill - from, risk: 1 - safe, fat: x.fat, mor: x.mor };
 }
 /** After four months on one thing: what it brought, and whether to go on. */
@@ -311,11 +335,11 @@ function report(g: Game, a: Athlete): void {
   toast(g, `${a.name}, four months of ${n(a.block)}: ${word(a.b0!)} to ${word(a.skill)}. ${next === a.block ? 'Still worth it.' : `Time for ${next === 'all' ? 'all-round work' : n(next)}.`}`, up > 0.4 ? 'good' : 'info', a.id);
 }
 export function trainMonth(g: Game, a: Athlete): void {
-  const r = R(g), v = venueFx(g, a.sport);
+  const r = R(g), v = venueFx(g, a);
   if (a.up && g.t >= a.up) a.up = undefined;
   if (a.team) return teamMonth(g, a, r);
   if (!a.led && !g.auto[a.sport]) sharpen(g, a); else a.hold = undefined;
-  const M = forecast(g, a), { hurt, load } = M, comp = compOf(a);
+  const M = forecast(g, a, v), { hurt, load } = M, comp = compOf(a);
   a.fat += (M.fat - a.fat) * TIRE; a.bt++;
   if (hurt) { a.inj = Math.max(0, a.inj - (v.clinic > 0.6 ? 1.35 : 1)); if (a.inj < 0.5) a.inj = 0; }
   else if (M.risk && r() < M.risk && g.t - a.since > 3) { a.inj = 1 + Math.floor(r() * 4 + a.fat / 45); a.form -= 14; a.mor -= 6; toast(g, `${a.name} is injured: out for ${a.inj} month${a.inj > 1 ? 's' : ''}.`, 'bad', a.id); }

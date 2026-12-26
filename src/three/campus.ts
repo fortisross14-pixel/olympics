@@ -7,6 +7,7 @@ import { canPlace } from '../sim/game';
 import { around4, isPaved, sizeOf, tile, tx, tz } from '../sim/ground';
 import { clamp, lerp, rng } from '../sim/rng';
 import type { Athlete, Building, Game } from '../sim/types';
+import { annexFor, homeFor } from '../sim/athletes';
 import { whereOf } from '../sim/place';
 import { decYear, monthOf, yearOf } from '../sim/world';
 import { pose, type Pose } from './anim';
@@ -201,7 +202,7 @@ export class Campus {
     if (!why) for (const o of this.g.buildings) {
       if (o.id === g.move) continue; const s = sizeOf(o), od = BUILDINGS[o.b], gx = Math.max(o.x - (g.x + w), g.x - (o.x + s.w)), gz = Math.max(o.z - (g.z + h), g.z - (o.z + s.d));
       if (Math.max(gx, gz) > 1) continue;
-      if ((support.includes(g.id) && od.sports) || (d.sports && support.includes(o.b))) { helps.push(od.name); const m = new THREE.Mesh(new THREE.PlaneGeometry(s.w * TILE, s.d * TILE).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd75a', transparent: true, opacity: 0.42, depthWrite: false })); m.position.set((o.x + s.w / 2) * TILE, 0.3, (o.z + s.d / 2) * TILE); this.pads.add(m); }
+      if ((support.includes(g.id) && od.sports) || (d.sports && support.includes(o.b)) || d.joins?.includes(o.b) || od.joins?.includes(g.id)) { helps.push(od.name); const m = new THREE.Mesh(new THREE.PlaneGeometry(s.w * TILE, s.d * TILE).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd75a', transparent: true, opacity: 0.42, depthWrite: false })); m.position.set((o.x + s.w / 2) * TILE, 0.3, (o.z + s.d / 2) * TILE); this.pads.add(m); }
     }
     this.ev.ghost({ ok: !why, why, helps });
   }
@@ -248,7 +249,7 @@ export class Campus {
     const team = g.athletes.find((a) => a.team); const all: Array<{ a: Athlete; id: number; coach?: boolean }> = list.map((a) => ({ a, id: a.id })); if (team) for (let i = 0; i < 3; i++) all.push({ a: { ...team, seed: team.seed + i * 13, inj: 0, load: 2, partner: undefined }, id: -team.id * 10 - i });
     const rowed = new Set<number>();
     for (const { a, id } of all) {
-      if (rowed.has(id)) continue; const own0 = [...this.placed.values()].filter((p) => BUILDINGS[p.b.b].sports?.includes(a.sport) && p.b.lv > 0)[0], at = a.team || a.partner || a.block === 'rest' ? undefined : this.placed.get(whereOf(g, a)?.id ?? -1), hall = at && at !== own0 ? at : undefined, home = hall ?? own0; want.add(id);
+      if (rowed.has(id)) continue; const own0 = this.placed.get(homeFor(g, a)?.id ?? -1), at = a.team || a.partner || a.block === 'rest' ? undefined : this.placed.get(whereOf(g, a)?.id ?? -1), hall = at && at !== own0 ? at : undefined, yard = hall || a.team ? undefined : this.placed.get(annexFor(g, a)?.id ?? -1), home = hall ?? yard ?? own0; want.add(id);
       if (a.sport === 'rowing' && a.partner) rowed.add(a.partner);
       const age = Math.floor((decYear(g) - a.born) / 3), n = home ? (idx[home.b.id] = (idx[home.b.id] ?? -1) + 1) : 0, own = home?.spots.filter((s) => !s.sport || s.sport === a.sport || (home === hall && s.sport === 'weightlifting')).filter((s) => home !== hall || home?.b.b !== 'track' || s.path === 'oval') ?? [], fit = home?.spots.filter((s) => s.sport === a.sport) ?? [], pool = fit.length ? [...fit, ...own.filter((s) => !s.sport)] : own;
       const spot = pool.length ? pool[(fit.length ? 0 : n) % pool.length] : null, key = `${a.sport}${age}${home?.b.id}${home?.b.lv}${home?.b.x},${home?.b.z}${n}${a.partner ?? ''}${Math.floor(y / 16)}`; let q = this.actors.get(id);

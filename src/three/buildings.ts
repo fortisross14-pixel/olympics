@@ -168,6 +168,62 @@ const M: Record<BuildingId, Maker> = {
     k.box(1.6, 2.4, -1.4, 2, 1.4, 1, '#2c6fb0').box(3.8, 3.8, -1.3, 1.5, 1.1, 0.9, '#e0aa2c');
     return [{ x: -3.4, z: -1.72, ry: Math.PI, pose: 'climb', y: 2.4 }, { x: -1.4, z: -1.72, ry: Math.PI, pose: 'climb', y: 4.2 }, { x: 2.6, z: 2, ry: Math.PI, pose: 'stretch', y: 0.24 }];
   },
+  // ---------- annexes: open-air places that belong to a venue ----------
+  throws(k, lv, w, d, s) { void lv;
+    const T = s.tone ?? '#d4572f'; k.box(0, 0, 0, w - 0.8, 0.1, d - 0.8, '#74a950'); for (let i = 0; i < 5; i++) k.box(-w / 2 + 1.5 + i * 2.25, 0.01, 0, 1.1, 0.1, d - 0.9, '#7fb558');
+    const cx = -w / 2 + 2.6, cz = d / 2 - 2.8; k.as('pave').cyl(cx, 0.02, cz, 1.9, 0.12, '#cfc6b4', 1.9, 28).as('none').cyl(cx, 0.05, cz, 1.25, 0.12, '#e6e0d2', 1.25, 28);
+    for (let i = 0; i < 7; i++) { const a = Math.PI * 0.42 + (i / 6) * Math.PI * 1.32, x = cx + Math.cos(a) * 2.2, z = cz + Math.sin(a) * 2.2; k.rod([x, 0, z], [x, 3.4, z], 0.07, '#f3ecdd', 8); if (i) { const b = Math.PI * 0.42 + ((i - 1) / 6) * Math.PI * 1.32, X = cx + Math.cos(b) * 2.2, Z = cz + Math.sin(b) * 2.2; for (const h of [0.5, 1.1, 1.7, 2.3, 2.9, 3.35]) k.rod([x, h, z], [X, h, Z], 0.022, '#e9e2d2', 5); for (let j = 1; j < 4; j++) k.rod([x + ((X - x) * j) / 4, 0.1, z + ((Z - z) * j) / 4], [x + ((X - x) * j) / 4, 3.35, z + ((Z - z) * j) / 4], 0.022, '#e9e2d2', 5); } }
+    for (const e of [-0.34, 0.34]) { const a = -Math.PI / 4 + e; k.rod([cx + Math.cos(a) * 1.4, 0.13, cz + Math.sin(a) * 1.4], [cx + Math.cos(a) * 9.6, 0.13, cz + Math.sin(a) * 9.6], 0.05, '#ffffff', 5); }
+    for (let i = 1; i < 4; i++) { const R = 3 + i * 2; for (let j = 0; j < 8; j++) { const p = -Math.PI / 4 - 0.34 + (j / 8) * 0.68, q = p + 0.085; k.rod([cx + Math.cos(p) * R, 0.13, cz + Math.sin(p) * R], [cx + Math.cos(q) * R, 0.13, cz + Math.sin(q) * R], 0.04, '#ffffff', 5); } const a = -Math.PI / 4 + 0.42; k.box(cx + Math.cos(a) * R, 0.1, cz + Math.sin(a) * R, 0.7, 0.5, 0.1, T, -0.6); }
+    k.box(-w / 2 + 2.4, 0, -d / 2 + 1.9, 3, 1.9, 2, '#e9dcc0').gable(-w / 2 + 2.4, 1.9, -d / 2 + 1.9, 3, 1, 2, T, shade(T, -0.08), 0.3).box(-w / 2 + 2.4, 0.05, -d / 2 + 2.93, 0.9, 1.5, 0.08, '#8a6242');
+    k.box(w / 2 - 1.5, 0, d / 2 - 1.4, 1.5, 0.75, 0.4, '#a9784d'); for (let i = 0; i < 4; i++) k.add(new THREE.CylinderGeometry(0.24, 0.24, 0.08, 16).rotateX(Math.PI / 2 - 0.3).translate(w / 2 - 2 + i * 0.34, 0.95, d / 2 - 1.4), i % 2 ? '#2d3136' : '#c9a13c'); k.plant('bush', w / 2 - 1.2, 0, -d / 2 + 1.2, 0.7).plant('bloom', -w / 2 + 4.7, 0, -d / 2 + 1.4, 0.8);
+    return [{ x: cx, z: cz, ry: Math.PI * 0.75, pose: 'discus', y: 0.17 }, { x: w / 2 - 3, z: d / 2 - 2.6, ry: Math.PI * 0.9, pose: 'throw', y: 0.1 }, { x: 0.5, z: d / 2 - 1.6, ry: 2.4, pose: 'stretch', y: 0.1 }];
+  },
+  jumps(k, _lv, w, d, s) {
+    const T = s.tone ?? '#d4572f', c = '#c4603f'; k.box(0, 0, 0, w - 0.6, 0.1, d - 0.6, '#74a950').box(-3.2, 0.02, 1.1, 9.6, 0.12, 1.3, c); for (const e of [-1, 1]) k.box(-3.2, 0.025, 1.1 + e * 0.6, 9.6, 0.125, 0.07, '#fff');
+    k.box(0.9, 0.03, 1.1, 0.24, 0.13, 1.3, '#fff').box(3.7, 0.0, 1.1, 5, 0.2, 2.5, '#f1ead9').box(3.7, 0.05, 1.1, 4.6, 0.19, 2.1, '#ecd9a6'); for (let i = 0; i < 6; i++) k.box(1.9 + i * 0.75, 0.1, 1.1 + ((i % 3) - 1) * 0.45, 0.4, 0.17, 0.5, '#e2cb92', i);
+    k.box(5.6, 0.06, -1.5, 3, 0.75, 1.9, T).box(5.6, 0.78, -1.5, 2.9, 0.1, 1.8, shade(T, 0.12)); for (const e of [-1, 1]) k.rod([3.9, 0, -1.5 + e * 1.15], [3.9, 3.1, -1.5 + e * 1.15], 0.06, '#f4f6f0'); k.rod([3.9, 2, -2.6], [3.9, 2, -0.4], 0.04, '#e0aa2c'); k.box(-0.5, 0.02, -1.5, 7.6, 0.12, 1.1, c);
+    k.box(-w / 2 + 1.7, 0, -1.6, 2, 0.45, 0.6, '#a9784d').box(-w / 2 + 1.7, 0.45, -1.86, 2, 0.5, 0.08, '#a9784d').planter(-5, -2.2, 1.8, '#c98a62').flag(w / 2 - 0.7, 2.3, 3.6, s.accent, s.trim);
+    return [{ x: -0.6, z: 1.1, ry: Math.PI / 2, pose: 'leap', path: 'lane', y: 0.14 }, { x: 1.4, z: -1.5, ry: Math.PI / 2, pose: 'jog', y: 0.14 }, { x: -5.4, z: -1, ry: 0.4, pose: 'stretch', y: 0.1 }];
+  },
+  straight(k, _lv, w, d, s) {
+    const T = s.tone ?? '#d4572f', L = w - 2; k.box(0, 0, 0, w - 0.6, 0.1, d - 0.6, '#74a950').box(0, 0.02, 0.9, L, 0.13, 3.3, '#c4502f'); for (let i = 0; i < 5; i++) k.box(0, 0.03, -0.72 + i * 0.81, L, 0.13, 0.07, '#fff'); k.box(-L / 2 + 1.4, 0.035, 0.9, 0.12, 0.13, 3.2, '#fff').box(L / 2 - 1.6, 0.035, 0.9, 0.2, 0.13, 3.2, '#fff');
+    for (let i = 0; i < 4; i++) k.box(-L / 2 + 0.9, 0.1, -0.32 + i * 0.81, 0.5, 0.24, 0.3, '#2d3136'); for (let i = 0; i < 4; i++) { const x = -4.5 + i * 3.6; for (const e of [-1, 1]) k.rod([x, 0.14, 2.12 + e * 0.32], [x, 0.98, 2.12 + e * 0.32], 0.035, '#f4f6f0'); k.box(x, 0.92, 2.12, 0.07, 0.16, 0.74, i % 2 ? T : '#ffffff'); }
+    for (const e of [-1, 1]) k.rod([L / 2 - 1.6, 0, 0.9 + e * 1.8], [L / 2 - 1.6, 3.6, 0.9 + e * 1.8], 0.09, '#f4f6f0'); k.box(L / 2 - 1.6, 3, 0.9, 0.18, 0.75, 3.7, T).box(L / 2 - 1.6, 3.2, 0.9, 0.24, 0.32, 2.6, '#fff');
+    for (let i = 0; i < 3; i++) { const x = -7 + i * 6; k.box(x, 0, -2, 4.6, 0.4, 0.55, '#cfa377').box(x, 0, -2.45, 4.6, 0.75, 0.4, '#b98f62'); } k.awning(0, 2.7, -2.62, 5.4, T, '#fff', 1.4); for (const e of [-1, 1]) k.rod([e * 2.6, 0, -1.4], [e * 2.6, 2.3, -1.4], 0.06, '#f3ecdd').rod([e * 2.6, 0, -2.6], [e * 2.6, 2.75, -2.6], 0.06, '#f3ecdd');
+    const R = (i: number): Spot => ({ x: 0, z: -0.32 + i * 0.81, ry: Math.PI / 2, pose: 'sprint', path: 'lane', y: 0.15 }); return [R(1), R(0), { x: -L / 2 + 1.6, z: 1.3, ry: Math.PI / 2, pose: 'crouch', y: 0.15 }, { x: 5, z: -1.4, ry: 0.2, pose: 'stretch', y: 0.1 }];
+  },
+  lanes(k, _lv, w, _d, s) {
+    const T = s.tone ?? '#1b9ad1', pw = w - 3, pd = 3, z = 0.9; k.box(0, 0, 0, w - 0.6, 0.2, 5.4, '#e6dcc6').box(0, 0.1, z, pw + 0.7, 0.24, pd + 0.7, '#ffffff').box(0, 0.14, z, pw, 0.22, pd, '#3d9cc0'); for (let i = 0; i < 3; i++) k.box(0, 0.15, z - 1 + i, pw - 1.2, 0.222, 0.12, '#23688c'); k.water_(0, 0.42, z, pw, pd, '#5cc0dd');
+    for (let i = 1; i < 3; i++) for (let j = 0; j < pw / 0.5; j++) k.box(-pw / 2 + 0.25 + j * 0.5, 0.41, z - pd / 2 + i, 0.36, 0.1, 0.1, j % 4 < 2 ? s.accent : '#fff'); for (let i = 0; i < 3; i++) k.box(-pw / 2 - 0.75, 0.2, z - 1 + i, 0.6, 0.45, 0.6, T);
+    for (let i = 0; i < 5; i++) { const x = -5 + i * 2.5; k.box(x, 0.2, -2, 1.9, 2.1, 1.1, i % 2 ? '#fff' : T).gable(x, 2.3, -2, 1.9, 0.7, 1.1, i % 2 ? T : '#f3ecdd', shade(T, -0.08), 0.12, 'z', i % 2 ? '#fff' : T).box(x, 0.2, -1.42, 0.75, 1.6, 0.06, '#8a6242'); } k.planter(w / 2 - 1.5, -1.8, 1.4, '#c98a62', 0.2);
+    const L = (i: number): Spot => ({ x: 0, z: z - 1 + i, ry: Math.PI / 2, pose: 'swim', path: 'lane', y: 0.38 }); return [L(1), L(0), L(2), { x: -w / 2 + 1.2, z: -1, ry: 0.6, pose: 'stretch', y: 0.2 }];
+  },
+  piste(k, _lv, w, d, s) {
+    const T = s.tone ?? '#c22f55'; k.as('pave').box(0, 0, 0, w - 0.7, 0.14, d - 0.7, '#d9ccb0').as(); for (const [z, c] of [[1.4, '#55606a'], [-0.5, '#8a6242']] as const) { k.box(0, 0.08, z, 9.2, 0.1, 1.35, c); for (const x of [-2, 0, 2, -4.5, 4.5]) k.box(x, 0.09, z, 0.08, 0.1, 1.35, '#fff'); }
+    k.box(0, 0.1, -2.35, w - 1.6, 2.5, 0.2, '#efe4cb').box(0, 2.6, -2.35, w - 1.2, 0.18, 0.5, T); for (let i = 0; i < 4; i++) { const x = -3.9 + i * 2.6; k.as('none').add(new THREE.CylinderGeometry(0.52, 0.52, 0.08, 24).rotateX(Math.PI / 2).translate(x, 1.65, -2.2), i % 2 ? T : '#d8b24a'); for (const e of [-1, 1]) k.rod([x - e * 0.6, 1, -2.12], [x + e * 0.6, 2.3, -2.12], 0.03, '#eef2f3', 5); k.as(); }
+    for (const e of [-1, 1]) k.planter(e * (w / 2 - 1), 2.1, 1, '#c98a62', 0.1).lantern(e * (w / 2 - 0.9), 2.1, -2.1); return [{ x: 0, z: 1.4, ry: Math.PI / 2, pose: 'fence', y: 0.18, pair: true, sport: 'fencing' }, { x: 0, z: -0.5, ry: Math.PI / 2, pose: 'fence', y: 0.18, pair: true, sport: 'fencing' }];
+  },
+  ring(k, _lv, w, d, s) {
+    const T = s.tone ?? '#c22f55', x = -2.7; k.as('pave').box(0, 0, 0, w - 0.7, 0.14, d - 0.7, '#cfc2a6').as().box(x, 0.1, 0, 4.4, 0.6, 4.4, T).box(x, 0.7, 0, 4.2, 0.06, 4.2, '#ece5d4'); for (const a of [-1, 1]) for (const b of [-1, 1]) k.rod([x + a * 1.95, 0.65, b * 1.95], [x + a * 1.95, 2.05, b * 1.95], 0.09, a * b > 0 ? '#c4452f' : '#2f5f9e'); for (const h of [1.1, 1.5, 1.9]) for (const a of [-1, 1]) k.rod([x - 1.95, h, a * 1.95], [x + 1.95, h, a * 1.95], 0.04, '#f4f6f0').rod([x + a * 1.95, h, -1.95], [x + a * 1.95, h, 1.95], 0.04, '#f4f6f0');
+    k.rod([0.7, 0, -1.9], [0.7, 3.1, -1.9], 0.1, '#7a5a3c').rod([5.1, 0, -1.9], [5.1, 3.1, -1.9], 0.1, '#7a5a3c').rod([0.5, 3.1, -1.9], [5.3, 3.1, -1.9], 0.1, '#7a5a3c'); for (let i = 0; i < 3; i++) { const q = 1.6 + i * 1.3; k.rod([q, 3.1, -1.9], [q, 2.5, -1.9], 0.03, '#444').cyl(q, 1.1, -1.9, 0.3, 1.4, i % 2 ? T : '#6b4530', 0.3, 16); } k.box(3.4, 0.14, 1.9, 2.6, 0.4, 0.5, '#a9784d').cyl(5, 0.14, 1.8, 0.26, 0.5, '#8d9290', 0.3, 14);
+    return [{ x: x - 0.5, z: 0, ry: Math.PI / 2, pose: 'box', y: 0.77, pair: true, sport: 'boxing' }, { x: 1.6, z: -1.1, ry: Math.PI, pose: 'box', y: 0.14, sport: 'boxing' }, { x: 4.2, z: -1.1, ry: Math.PI, pose: 'box', y: 0.14, sport: 'boxing' }];
+  },
+  mats(k, _lv, w, d, s) {
+    const T = s.tone ?? '#7b4bb3'; k.box(0, 0, 0, w - 0.7, 0.2, d - 0.7, '#b98f62'); for (const [x, c] of [[-2.7, '#d9b64a'], [2.7, '#cf5f43']] as const) k.box(x, 0.12, 0.4, 4.5, 0.16, 3.7, c).as('none').cyl(x, 0.14, 0.4, 1.6, 0.15, '#f1ead6', 1.6, 32).cyl(x, 0.145, 0.4, 1.35, 0.15, c === '#d9b64a' ? '#4f8a62' : '#3f6fa8', 1.35, 32).as();
+    for (const e of [-1, 0, 1]) for (const z of [-2.1, 2.4]) k.rod([e * 5.2, 0, z], [e * 5.2, 3.3, z], 0.09, '#f3ecdd'); k.gable(0, 3.3, -1.75, 10.8, 0.7, 1.5, T, shade(T, -0.08), 0.35); for (const z of [2.4]) k.rod([-5.2, 3.3, z], [5.2, 3.3, z], 0.07, '#f3ecdd'); for (let i = 0; i < 9; i++) k.add(new THREE.ConeGeometry(0.22, 0.5, 3).rotateX(Math.PI).translate(-4.8 + i * 1.2, 3.02, 2.4), [T, '#ffffff', s.accent][i % 3]);
+    return [{ x: -2.7, z: 0.4, ry: Math.PI / 2, pose: 'grapple', y: 0.29, pair: true, sport: 'wrestling' }, { x: 2.7, z: 0.4, ry: Math.PI / 2, pose: 'judo', y: 0.29, pair: true, sport: 'judo' }, { x: 2.7, z: 1.2, ry: 2, pose: 'push', y: 0.29, sport: 'wrestling' }];
+  },
+  stand(k, lv, w, d, s) {
+    k.as('pave').box(0, 0, 0, w - 0.7, 0.1, d - 0.7, '#d9ccb0').as(); stand(k, 0, d / 2 - 1.9, w - 3.4, 4, Math.max(1, lv), s); for (const e of [-1, 1]) { k.flag(e * (w / 2 - 0.9), 1.4, 5.4, s.accent, s.trim); k.box(e * (w / 2 - 1.1), 0, -1.2, 1.3, 2.1, 1.3, s.tone ?? '#ab8427').box(e * (w / 2 - 1.1), 1, -0.5, 0.9, 0.7, 0.1, '#2f3a36').hip(e * (w / 2 - 1.1), 2.1, -1.2, 1.3, 0.8, 1.3, '#f3ecdd', '#d9ccb0', 0.25); }
+    return [];
+  },
+  academy(k, lv, w, d, s) {
+    hall(k, lv, 0, -1.8, w - 1.6, d - 6, { accent: s.accent, tone: s.tone, wall: lv === 1 ? '#c98262' : undefined, h: 3.6, floors: lv > 2 ? 2 : 1, tower: lv < 4 });
+    k.box(-4.4, 0, d / 2 - 2.6, 6, 0.1, 3.4, '#74a950').rod([-6.8, 0, d / 2 - 1.6], [-6.8, 2, d / 2 - 1.6], 0.07, '#fff').rod([-6.8, 0, d / 2 - 3.6], [-6.8, 2, d / 2 - 3.6], 0.07, '#fff').rod([-6.8, 2, d / 2 - 1.6], [-6.8, 2, d / 2 - 3.6], 0.07, '#fff').ball(-3.6, 0.32, d / 2 - 2.4, 0.24, '#fff');
+    for (const x of [2.6, 5.4]) k.box(x, 0, d / 2 - 1.7, 2, 0.42, 0.5, '#a9784d').box(x, 0.42, d / 2 - 1.95, 2, 0.45, 0.08, '#a9784d'); k.box(4, 0, d / 2 - 3.2, 2.2, 1.7, 0.1, '#6a4a30').box(4, 0.55, d / 2 - 3.12, 1.95, 1.05, 0.06, '#23493c').box(3.7, 1, d / 2 - 3.06, 0.9, 0.07, 0.03, '#fff').box(4.1, 0.8, d / 2 - 3.06, 1.1, 0.07, 0.03, '#fff');
+    return [];
+  },
   dorm(k, lv, w, d, s) {
     hall(k, lv, 0, -0.8, w - 2, d - 4.4, { accent: s.accent, tone: s.tone, floors: 2, wall: ['', '#d9b98a', '#efe3cb', '#b9705a', '#f1efe9', undefined][lv] as string | undefined, h: lv === 2 ? 3.4 : 3 });
     if (lv >= 2 && lv <= 4) for (let i = 0; i < 3; i++) if (i !== 1) k.box(-3.2 + i * 3.2, 3.3, d / 2 - 2.6, 1.9, 0.14, 1, '#f4f0e4').box(-3.2 + i * 3.2, 3.4, d / 2 - 2.15, 1.9, 0.6, 0.06, s.accent);
@@ -276,10 +332,11 @@ const EMBLEM: Partial<Record<BuildingId, (k: Kit, tone: string) => void>> = {
   museum(k) { k.box(0, 0, 0, 1, 0.3, 1, '#5a3a26').cyl(0, 0.3, 0, 0.16, 0.7, '#e0b53c', 0.12, 14).add(new THREE.LatheGeometry([[0.12, 0.95], [0.55, 1.15], [0.82, 1.6], [0.9, 2.3], [0.8, 2.3], [0.7, 1.6], [0.1, 1.1]].map(([x, y]) => new THREE.Vector2(x, y)), 26), '#e0b53c'); for (const e of [-1, 1]) k.add(new THREE.TorusGeometry(0.36, 0.07, 8, 20).translate(e * 1.02, 1.85, 0), '#e0b53c'); },
   gymhall(k, t) { for (const e of [-1, 1]) k.rod([e * 1.2, 0, 0], [e * 1.2, 2.7, 0], 0.09, '#ffffff').rod([e * 0.5, 2.7, 0], [e * 0.5, 1.75, 0], 0.04, '#ffffff').add(new THREE.TorusGeometry(0.4, 0.09, 10, 24).translate(e * 0.5, 1.35, 0), t); k.rod([-1.2, 2.7, 0], [1.2, 2.7, 0], 0.09, '#ffffff'); },
   boathouse(k, t) { for (const e of [-1, 1]) k.rod([-e * 1.2, 0.1, e * 0.08], [e * 1.05, 2.4, e * 0.08], 0.08, '#e8d3a8', 8).add(new THREE.BoxGeometry(0.46, 0.95, 0.1).rotateZ(-e * 0.77).translate(e * 1.28, 2.66, e * 0.08), t).add(new THREE.BoxGeometry(0.46, 0.2, 0.12).rotateZ(-e * 0.77).translate(e * 1.3, 2.68, e * 0.08), '#ffffff'); },
+  academy(k, t) { k.box(0, 0.2, 0, 1.3, 0.8, 1.1, t).add(new THREE.BoxGeometry(2.7, 0.18, 2.7).rotateY(Math.PI / 4).rotateX(0.42).translate(0, 1.35, 0), '#23333d').ball(0, 1.5, 0.05, 0.16, '#e0b53c').rod([0, 1.5, 0], [1.35, 1.2, 0.62], 0.05, '#e0b53c').rod([1.35, 1.2, 0.62], [1.4, 0.3, 0.7], 0.06, '#e0b53c').cyl(1.4, 0, 0.7, 0.16, 0.4, '#e0b53c', 0.08, 10); },
   stables(k) { k.rod([0, -0.2, 0], [0, 0.6, 0], 0.1, '#7a5a3c').add(new THREE.TorusGeometry(0.95, 0.2, 10, 30, Math.PI * 1.55).scale(0.92, 1.12, 1).rotateZ(-Math.PI * 0.275 - Math.PI / 2 + Math.PI / 2).translate(0, 1.5, 0), '#c9ced0'); },
 };
 /** Buildings that stand on their own forecourt. */
-const COURT: BuildingId[] = ['dorm', 'hq', 'canteen', 'clinic', 'lab', 'scouts', 'press', 'museum', 'study', 'gym', 'combat', 'gymhall', 'boathouse'];
+const COURT: BuildingId[] = ['academy', 'dorm', 'hq', 'canteen', 'clinic', 'lab', 'scouts', 'press', 'museum', 'study', 'gym', 'combat', 'gymhall', 'boathouse'];
 export interface Built { group: THREE.Group; spots: Spot[] }
 export function makeBuilding(id: BuildingId, lv: number, wip: number, st: Style): Built {
   const d = BUILDINGS[id], W = d.w * TILE, D = d.d * TILE, k = new Kit();

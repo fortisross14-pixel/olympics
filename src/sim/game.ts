@@ -1,4 +1,4 @@
-import { BUILDINGS, LAND, ROADS, standardLevel, upgradeCost } from '../data/buildings';
+import { BUILDINGS, LAND, MOST, ROADS, standardLevel, upgradeCost } from '../data/buildings';
 import { CARDS, type Card } from '../data/cards';
 import { country } from '../data/countries';
 import { CANCELLED, METHODS, gamesT, hostOf, isWar, methodOf, type Method } from '../data/methods';
@@ -9,7 +9,7 @@ import { giftsFor, type Gifts } from '../data/gifts';
 import { STAFF } from '../data/institution';
 import { assign, assignBest, craftFrom } from './coaching';
 import { recordable, revive } from './contest';
-import { ageOf, around, askMet, eventOffset, beds, boarders, coachFee, compOf, costScale, dayRating, delegate, eligible, homeOf, levelOf, lift, liftCap, makeCoach, placesOf, note, progress, recruits, setEvent, sizeOf, starsFor, trialEvents, trialKey, makeTeam, modSum, openSports, pair, quality, toast, trainMonth, setBlock, suggestBlock } from './athletes';
+import { ageOf, around, askMet, eventOffset, beds, boarders, coachFee, compOf, costScale, dayRating, delegate, eligible, homeOf, levelOf, lift, liftCap, makeCoach, placesOf, wingOf, note, progress, recruits, setEvent, sizeOf, starsFor, trialEvents, trialKey, makeTeam, modSum, openSports, pair, quality, toast, trainMonth, setBlock, suggestBlock } from './athletes';
 import { addMark, project, qualWhy, qualified, secondOf, seats } from './marks';
 import { closeMeet, fillClubs, finishEvent, holdMeets, playOut, simGames, startEvent, suggest } from './meets';
 import { administration, count, dealsGames, dealsYear, debt, frozen, ledger, newOffers, progsMonth, takeLoan, takeOffer } from './money';
@@ -130,7 +130,7 @@ function turn(g: Game): void {
   for (const a of g.athletes) { if (g.auto[a.sport] && !a.team) delegate(g, a); else if (a.led && !a.team) delegate(g, a); if (g.duty.medic && g.staff.medic && a.fat > 60 && !a.team) { a.load = 1; if (a.fat > 74) a.comp = 0; } }
   if (g.coaches.length) assignBest(g, g.athletes.filter((a) => a.coach === undefined && g.auto[a.sport]));
   for (const a of g.athletes) trainMonth(g, a);
-  for (const b of g.buildings) if (b.wip > 0 && --b.wip === 0) { b.lv++; if (b.adds) { b[b.adds] = (b[b.adds] ?? 0) + 1; b.adds = undefined; } toast(g, `${BUILDINGS[b.b].name} ${b.lv === 1 ? 'is open' : `now at level ${b.lv}`}.`, 'good'); foundTeams(g); }
+  for (const b of worksNow(g)) if (--b.wip === 0) { b.since = undefined; b.lv++; if (b.adds) { b[b.adds] = (b[b.adds] ?? 0) + 1; b.adds = undefined; } toast(g, `${BUILDINGS[b.b].name} ${b.lv === 1 ? 'is open' : `now at level ${b.lv}`}.`, 'good'); foundTeams(g); }
   g.t++;
   const y = yearOf(g), m = monthOf(g), r = R(g), war = isWar(y, m), G = gamesT(g.next);
   smallMeets(g);
@@ -274,20 +274,31 @@ export function applyFx(g: Game, fx: Fx, a?: Athlete): string | null {
 
 // ---------- the player's actions ----------
 export const landOf = (g: Game) => LAND[g.land];
+/** Venues that could still take this annex: one of each kind per venue. */
+export function freeSides(g: Game, w: BuildingId, ignore?: number): Building[] {
+  const d = BUILDINGS[w], has = new Set(g.buildings.filter((o) => o.b === w && o.id !== ignore).map((o) => { const s = sizeOf(o); return g.buildings.find((q) => { const z = sizeOf(q); return d.joins!.includes(q.b) && Math.max(q.x - (o.x + s.w), o.x - (q.x + z.w), q.z - (o.z + s.d), o.z - (q.z + z.d)) <= 1; })?.id; }));
+  return g.buildings.filter((q) => d.joins?.includes(q.b) && !has.has(q.id));
+}
 export function canPlace(g: Game, b: BuildingId, x: number, z: number, r: 0 | 1, ignore?: number): string | null {
   const d = BUILDINGS[b], w = r ? d.d : d.w, h = r ? d.w : d.d, L = landOf(g);
   if (x < 0 || z < 0 || x + w > L.w || z + h > L.d) return 'Outside the grounds';
   if (d.lake && z !== 0) return 'Must stand on the lake shore';
+  if (d.joins) { const l = freeSides(g, b, ignore); if (!l.some((o) => { const s = sizeOf(o); return Math.max(o.x - (x + w), x - (o.x + s.w), o.z - (z + h), z - (o.z + s.d)) <= 1; })) return `Must stand beside the ${l[0] ? BUILDINGS[l[0].b].name.toLowerCase() : 'venue'}`; }
   for (const o of g.buildings) { if (o.id === ignore) continue; const s = sizeOf(o); if (x < o.x + s.w && x + w > o.x && z < o.z + s.d && z + h > o.z) return 'Something is already here'; }
   return null;
 }
 export function placeCost(g: Game, b: BuildingId): number { const c = upgradeCost(b, 1) * (0.55 + 0.45 * costScale(yearOf(g))); return c < 12 ? Math.max(1, Math.round(c)) : Math.round(c / 5) * 5; }
-export function buildTime(b: BuildingId, lv: number) { return BUILDINGS[b].group === 'looks' ? 1 : 2 + Math.min(4, lv) + (BUILDINGS[b].w > 4 ? 1 : 0); }
+/** Builders: two gangs to begin with, and one more with every level of the headquarters. The rest waits its turn. */
+export const gangs = (g: Game) => 1 + Math.max(1, levelOf(g, 'hq'));
+const works = (g: Game) => g.buildings.filter((b) => b.wip > 0).sort((a, b) => (a.since ?? 0) - (b.since ?? 0) || a.id - b.id);
+export const worksNow = (g: Game): Building[] => works(g).slice(0, gangs(g));
+export const waiting = (g: Game, b: Building) => b.wip > 0 && !worksNow(g).includes(b);
+export function buildTime(b: BuildingId, lv: number) { return BUILDINGS[b].group === 'looks' ? 1 : BUILDINGS[b].group === 'wing' ? 2 : 2 + Math.min(4, lv) + (BUILDINGS[b].w > 4 ? 1 : 0); }
 export function build(g: Game, b: BuildingId, x: number, z: number, r: 0 | 1): string | null {
   const why = canPlace(g, b, x, z, r) ?? whyNot(g, b);
   if (why) return why;
   g.money -= placeCost(g, b);
-  const n: Building = { id: newId(g), b, x, z, r, lv: 0, wip: buildTime(b, 1) };
+  const n: Building = { id: newId(g), b, x, z, r, lv: 0, wip: buildTime(b, 1), since: g.t * 4 + g.wk };
   // the first venue goes up quickly: the whole town comes to help
   if (g.next === 1896 && BUILDINGS[b].group === 'venue' && !g.buildings.some((q) => q.b !== 'gym' && BUILDINGS[q.b].group === 'venue')) n.wip = 1;
   if (b === 'statue') { const best = champions(g)[0]; if (best) n.who = { seed: best.seed, name: best.name, year: Math.round(best.to || yearOf(g)), born: best.born, sex: best.sex }; n.lv = 1; n.wip = 0; }
@@ -303,7 +314,10 @@ export function whyNot(g: Game, b: BuildingId): string | null {
   if (d.after && !levelOf(g, d.after)) return `Needs a ${BUILDINGS[d.after].name.toLowerCase()} first`;
   if (b === 'museum' && !totals(g).some(Boolean)) return 'Needs an Olympic medal';
   if (d.tech && !g.methods.includes(d.tech)) return `Research needed: ${methodOf(d.tech).name}`;
-  if (!d.many && g.buildings.some((x) => x.b === b)) return 'You already have one';
+  if (!d.many && d.group !== 'wing' && g.buildings.some((x) => x.b === b)) return 'You already have one';
+  if (d.sports && g.buildings.filter((x) => x.b === b).length >= MOST) return `${MOST} is the most you can run`;
+  if (d.joins && !g.buildings.some((x) => d.joins!.includes(x.b))) return `Needs a ${d.joins.map((x) => BUILDINGS[x].name.toLowerCase()).slice(0, 2).join(' or ')}`;
+  if (d.joins && !freeSides(g, b).length) return 'Your venues have one already';
   if (b === 'statue' && !champions(g).length) return 'Needs an Olympic champion';
   if (g.money < placeCost(g, b)) return 'Not enough money';
   return null;
@@ -321,7 +335,7 @@ export function upgrade(g: Game, id: number, how: 'big' | 'fine' = 'fine'): stri
   const b = g.buildings.find((x) => x.id === id)!, why = upgradeWhy(g, b);
   if (why) return why;
   if (forks(b)) b.adds = how;
-  g.money -= upgradePrice(g, b); b.wip = buildTime(b.b, b.lv + 1);
+  g.money -= upgradePrice(g, b); b.wip = buildTime(b.b, b.lv + 1); b.since = g.t * 4 + g.wk;
   return null;
 }
 export const upgradePrice = (g: Game, b: Building) => upgradeCost(b.b, b.lv + 1);
@@ -346,6 +360,7 @@ export function demolish(g: Game, id: number): string | null {
   const b = g.buildings.find((x) => x.id === id)!;
   if (b.b === 'hq') return 'You need an office';
   if (b.b === 'dorm' && beds(g) - (b.lv ? 2 + b.lv * 2 : 0) < boarders(g)) return 'Athletes live here';
+  if (g.buildings.some((w) => BUILDINGS[w.b].joins?.includes(b.b) && (wingOf(g, w)?.id === id))) return 'Take its annexes down first';
   if (BUILDINGS[b.b].sports?.some((s) => g.athletes.some((a) => a.sport === s) && !g.buildings.some((o) => o.id !== id && BUILDINGS[o.b].sports?.includes(s)))) return 'Athletes train here';
   g.buildings = g.buildings.filter((x) => x.id !== id);
   g.money += BUILDINGS[b.b].group === 'looks' ? placeCost(g, b.b) : Math.round(upgradeCost(b.b, Math.max(1, b.lv)) * 0.3);
@@ -659,7 +674,8 @@ export const totals = (g: Game): [number, number, number] => g.history.reduce((t
 
 export type { GamesState, Goal };
 export { recruits, starsFor, linked, around4 };
-export { compOf, ageOf, beds, boarders, placesOf, trialEvents, trialKey, levelOf, playOut, finishEvent, startEvent };
+export { annexFor, homeFor, seats, service, wingsAt, WING } from './athletes';
+export { wingOf, compOf, ageOf, beds, boarders, placesOf, trialEvents, trialKey, levelOf, playOut, finishEvent, startEvent };
 
 /** A lively campus to look at behind the title. Never played. */
 export function showcase(nat: string): Game {

@@ -3,10 +3,10 @@ import { BUILDINGS, standardLevel } from '../data/buildings';
 import { SPORTS } from '../data/sports';
 import { SIGN, TONE } from '../data/tones';
 import { LOADS, blockOf, type BlockId } from '../data/training';
-import { ahead, choose, placesOf } from '../sim/athletes';
+import { ahead, beds, boarders, choose, touching } from '../sim/athletes';
 import * as G from '../sim/game';
 import { bestAt, better, dropWhy, hereNow, whereOf, worksAt, worksFor } from '../sim/place';
-import type { Athlete, Game, Load } from '../sim/types';
+import type { Athlete, Building, Game, Load } from '../sim/types';
 import { yearOf } from '../sim/world';
 import { S, act, ui, type Panel } from '../store';
 import { live } from '../three/live';
@@ -35,12 +35,23 @@ export function Bubbles({ g }: { g: Game }) {
     {houses.map((b) => {
       const d = BUILDINGS[b.b];
       if (who && W) { const on = c!.over === b.id, w0 = bestAt(g, who, b, W), w = w0 === 'rest' && !on && b.id !== bed?.id ? null : w0, why = dropWhy(g, who, b); return <div key={b.id} data-at="b" data-id={b.id} className={`bub offer ${w && !why ? 'yes' : 'no'} ${on ? 'on' : ''}`}><span className="pop" style={{ ['--tone' as string]: w && !why ? W[w].color : '#8a949a' }}><i className="ico"><Icon n={w && !why ? WORK[w] : SIGN[b.b]} s={26} /></i>{w && !why ? <em>{W[w].name}{w === 'rest' ? null : <Arrows n={W[w].arrows} />}</em> : on ? <em>{why}</em> : null}</span></div>; }
-      const n = d.sports ? hereNow(g, b).length : b.b === 'dorm' ? 0 : 0, p = d.sports?.length ? placesOf(g, d.sports[0]) : null, full = !!p && p.of > 0 && p.used > p.of, dry = b.lv > 0 && !G.linked(g, b), old = b.lv > 0 && d.max > 1 && b.lv < std && b.wip === 0;
-      return <button type="button" key={b.id} data-at="b" data-id={b.id} className="bub" aria-label={`${d.name}${b.wip ? `, ${b.wip} months of building work` : ''}${n ? `, ${n} training` : ''}${dry ? ', no road' : ''}`} onClick={() => { sfx.click(); ui({ panel: { k: 'building', id: b.id } }); }}><span className="pop" style={{ ['--tone' as string]: TONE[b.b] }}><i className="ico"><Icon n={SIGN[b.b]} s={26} /></i>{b.wip > 0 ? <em className="wip"><Icon n="b-crane" s={18} />{b.wip} mo</em> : n > 0 ? <em className={full ? 'full' : ''}>{n}</em> : null}{dry && b.b !== 'gym' && <u className="bad" title="No road"><Icon n="road" s={16} /></u>}{old && <u className="old" title="Out of date"><Icon n="up" s={16} /></u>}</span></button>;
+      const L = S.ui.lens; if (L) { const x = look(g, b, L); return <button type="button" key={b.id} data-at="b" data-id={b.id} className={`bub lens ${x?.c ?? 'dim'}`} aria-label={`${d.name}${x ? `: ${x.t}` : ''}`} onClick={() => { sfx.click(); ui({ panel: { k: 'building', id: b.id } }); }}><span className="pop"><i className="ico"><Icon n={SIGN[b.b]} s={x ? 24 : 18} /></i>{x && <em>{x.t}</em>}</span></button>; }
+      const n = d.sports ? hereNow(g, b).length : 0, used = d.room ? g.athletes.filter((a) => !a.team && G.homeFor(g, a)?.id === b.id).length : 0, full = !!d.room && b.lv > 0 && used > G.seats(g, b), idle = b.lv > 0 && !!d.joins && !G.wingOf(g, b), hold = G.waiting(g, b), dry = b.lv > 0 && !G.linked(g, b), old = b.lv > 0 && d.max > 1 && b.lv < std && b.wip === 0;
+      return <button type="button" key={b.id} data-at="b" data-id={b.id} className="bub" aria-label={`${d.name}${b.wip ? `, ${b.wip} months of building work` : ''}${n ? `, ${n} training` : ''}${dry ? ', no road' : ''}`} onClick={() => { sfx.click(); ui({ panel: { k: 'building', id: b.id } }); }}><span className="pop" style={{ ['--tone' as string]: TONE[b.b] }}><i className="ico"><Icon n={SIGN[b.b]} s={26} /></i>{b.wip > 0 ? <em className="wip"><Icon n={hold ? 'clock' : 'b-crane'} s={18} />{hold ? 'waits' : `${b.wip} mo`}</em> : n > 0 ? <em className={full ? 'full' : ''}>{n}</em> : null}{(dry || idle) && <u className="bad" title={dry ? 'No road' : 'Too far from its venue'}><Icon n="road" s={16} /></u>}{old && <u className="old" title="Out of date"><Icon n="up" s={16} /></u>}</span></button>;
     })}
     {!c && g.athletes.filter((a) => !a.team).map((a) => { const m = mood(g, a); return m ? <button type="button" key={`a${a.id}`} data-at="p" data-id={a.id} className={`emo ${m.c}`} title={`${a.name}: ${m.t}`} aria-label={`${a.name}: ${m.t}`} onClick={() => { sfx.click(); ui({ panel: { k: 'athlete', id: a.id, tab: m.go } as Panel }); }}><span><Icon n={m.i} s={20} /></span></button> : null; })}
     {air.map((f) => <div key={`f${f.id}`} data-at={f.at} data-id={f.who} className="fly"><b style={{ color: f.color }}>{f.at === 'b' && <i className="coinlet" />}{f.text}</b></div>)}
   </div>;
+}
+export type Lens = 'road' | 'room' | 'care' | 'works';
+export const LENS: Array<[Lens, string, string]> = [['road', 'Roads', 'Green reaches the gate'], ['room', 'Places', 'Athletes and training places'], ['care', 'Care', 'Meals, doctors, science and beds'], ['works', 'Works', 'What is being built, and what is out of date']];
+/** One question asked of every building at once. */
+function look(g: Game, b: Building, l: Lens): { t: string; c: 'good' | 'warn' | 'bad' } | null {
+  const d = BUILDINGS[b.b], on = G.linked(g, b); if (l === 'works') { if (b.wip) return G.waiting(g, b) ? { t: 'Waits for builders', c: 'warn' } : { t: `${b.wip} months`, c: 'good' }; const old = d.max > 1 ? standardLevel(yearOf(g)) - b.lv : 0; return old > 0 ? { t: old > 1 ? 'Far behind' : 'Out of date', c: old > 1 ? 'bad' : 'warn' } : null; }
+  if (b.lv < 1) return null; if (l === 'road') return on ? { t: 'Connected', c: 'good' } : { t: d.room ? 'No road: half the places' : 'No road', c: 'bad' };
+  if (l === 'room') { if (d.joins) return G.wingOf(g, b) ? null : { t: 'Too far from its venue', c: 'bad' }; if (!d.room) return null; const n = g.athletes.filter((a) => !a.team && G.homeFor(g, a)?.id === b.id).length, of = G.seats(g, b); return { t: `${n} of ${of}`, c: n > of ? 'bad' : n === of ? 'warn' : 'good' }; }
+  if (b.b === 'dorm') { const n = boarders(g), of = beds(g); return { t: `${n} of ${of} beds`, c: n >= of ? 'warn' : 'good' }; } if (d.serves) { const s = G.service(g, b.b); return { t: `${s.need} of ${s.of}`, c: s.share < 0.7 ? 'bad' : s.share < 1 ? 'warn' : 'good' }; }
+  if (d.sports && !d.joins) { const k = (['canteen', 'clinic', 'lab'] as const).filter((x) => touching(g, b, x)), have = (['canteen', 'clinic', 'lab'] as const).filter((x) => g.buildings.some((q) => q.b === x && q.lv)); return !have.length ? null : k.length ? { t: `Next to ${k.map((x) => BUILDINGS[x].name.split(' ').pop()!.toLowerCase()).join(', ')}`, c: 'good' } : { t: 'Nothing next door', c: 'warn' }; } return null;
 }
 /** The one thing an athlete would tell you, if anything. */
 export function mood(g: Game, a: Athlete): { i: string; c: string; t: string; go: string } | null {

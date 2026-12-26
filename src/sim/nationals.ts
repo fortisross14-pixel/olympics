@@ -1,7 +1,8 @@
 import { ADS, PLACE, seasonPull, type Nat } from '../data/nationals';
 import { gamesT, isWar } from '../data/methods';
+import { BUILDINGS } from '../data/buildings';
 import { SPORTS, eventsSoon, type SportId } from '../data/sports';
-import { costScale, homeOf, openSports, quality, toast, trialEvents } from './athletes';
+import { costScale, homeOf, openSports, quality, toast, trialEvents, WING, wingOf } from './athletes';
 import { hasTicket, secondOf } from './marks';
 import { frozen } from './money';
 import type { Athlete, Game } from './types';
@@ -23,7 +24,8 @@ export const natShare = (g: Game, due: number) => 1 / (1 + 0.4 * (g.natLog.filte
 /** Tickets we expect to sell. */
 export function natGate(g: Game, s: Pick<Nat, 'evs' | 'at' | 'ad' | 'sport'>, due: number): number {
   const h = homeOf(g, s.sport), stars = g.athletes.filter((a) => a.sport === s.sport && a.medals.some(Boolean)).length, m = Math.floor(due / 4) % 12;
-  return Math.round((3 + Math.sqrt(g.fame) * 1.9 + s.evs.length * 1.1 + (s.at ? 3 : h ? quality(g, h) * 3 : 0) + Math.min(4, stars) * 2) * PLACE[s.at].crowd * ADS[s.ad].crowd * seasonPull(m) * natShare(g, due) * costScale(1893 + Math.floor(due / 48)));
+  const seat = !s.at && g.buildings.some((b) => b.b === 'stand' && b.lv > 0 && BUILDINGS[wingOf(g, b)?.b ?? 'hq'].sports?.includes(s.sport)) ? WING.crowd : 1;
+  return Math.round(seat * (3 + Math.sqrt(g.fame) * 1.9 + s.evs.length * 1.1 + (s.at ? 3 : h ? quality(g, h) * 3 : 0) + Math.min(4, stars) * 2) * PLACE[s.at].crowd * ADS[s.ad].crowd * seasonPull(m) * natShare(g, due) * costScale(1893 + Math.floor(due / 48)));
 }
 export const natOf = (g: Game, s: SportId) => g.nats.filter((n) => n.sport === s).sort((a, b) => a.due - b.due)[0];
 /** Events that can be held: whatever we train for in this sport. */
