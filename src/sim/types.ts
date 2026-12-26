@@ -76,7 +76,7 @@ export interface Study { id: string; left: number; total: number }
 export type Role = 'scout' | 'medic' | 'manager';
 export interface Coach { id: number; seed: number; name: string; sex: 'M' | 'W'; q: number; wage: number; born: number; ex?: string; /** stars in speed, stamina, strength, technique and strategy */ sk: Craft; /** athletes they can look after, if not the usual number */ room?: number; /** before hiring: the strengths we have seen */ seen?: number[]; /** before hiring: the month they stop waiting */ till?: number }
 export interface Rival { id: number; seed: number; name: string; nat: string; sex: 'M' | 'W'; born: number; peak: number; at: number; g: number; s: number; b: number; w?: number }
-export interface Building { id: number; b: BuildingId; x: number; z: number; r: 0 | 1; lv: number; /** months until finished */ wip: number; /** upgrades spent on room and on equipment */ big?: number; fine?: number; who?: { seed: number; name: string; year: number; born: number; sex: 'M' | 'W' } }
+export interface Building { id: number; b: BuildingId; x: number; z: number; r: 0 | 1; lv: number; /** months until finished */ wip: number; /** upgrades spent on room and on equipment */ big?: number; fine?: number; /** what the works under way will add */ adds?: 'big' | 'fine'; who?: { seed: number; name: string; year: number; born: number; sex: 'M' | 'W' } }
 export interface Podium { n: string; c: string; s: number; m?: string; me?: 1; b?: number }
 export interface GamesResult { y: number; city: string; table: Record<string, [number, number, number]>; ev: Record<string, Podium[]>; off?: string; /** our entries, one line per entry */ mine?: OurEntry[] }
 export interface OurEntry { ev: string; ids: number[]; n: string; place: number; mark?: string }
@@ -88,6 +88,8 @@ export interface Legend { id: number; seed: number; name: string; sex: 'M' | 'W'
 
 export interface CardChoice { label: string; result: string; fx: Fx }
 export interface Fx { money?: number; trust?: number; morale?: number; skill?: number; injury?: number; nerve?: number; fat?: number; prospect?: number; ban?: number; leave?: boolean; monthly?: number; form?: number; fame?: number; risk?: [number, Fx, string]; skip?: boolean; pot?: number }
+/** A challenge under way: who came as a youngster, and once it is over the grade and how each condition ended. */
+export interface SceneState { id: string; young: number[]; end?: Array<{ got: number; of: number; ok: boolean }>; grade?: 0 | 1 | 2 | 3; y?: number }
 /** The agreement with the committee for one cycle. */
 export interface Pact { k: 0 | 1 | 2; places: number; /** how many sports it covers */ max: number; sports: SportId[]; coaches: number; /** favours already asked for */ asked: Array<'place' | 'sport'>; /** was the target met? */ met?: boolean }
 /** One of the three agreements on the table. */
@@ -110,7 +112,8 @@ export type Modal =
   | { k: 'retire'; ids: number[] }
   | { k: 'review'; y: number }
   | { k: 'method'; ids: string[] }
-  | { k: 'end' };
+  | { k: 'end' }
+  | { k: 'scene' };
 export interface MeetLine { id: number; ev: string; place: number; mark?: string; pb?: boolean; win: string; nat: string; /** earned a start at the qualifier, or a place at the Games */ got?: 'tix' | 'in' }
 export interface Toast { id: number; t: number; text: string; tone: 'good' | 'bad' | 'info'; ath?: number; /** a bigger story, for the front page */ head?: string }
 /** What a backer asks for in return, counted per year except medals, which count at the next Games. */
@@ -123,7 +126,7 @@ export type MeetPlan = 'all' | 'best' | 'need' | 'none' | number[];
 export interface Winners { key: string; name: string; y: number; city: string; pod: Record<string, Podium[]> }
 
 export interface Game {
-  v: number; seed: number; tick: number; nat: string;
+  v: number; seed: number; tick: number; nat: string; /** the challenge being played */ sc?: SceneState;
   /** months since January 1893 */
   t: number; /** week of the month, 0 to 3 */ wk: number;
   money: number; trust: number; fame: number;

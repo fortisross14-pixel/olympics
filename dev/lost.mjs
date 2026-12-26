@@ -5,7 +5,7 @@ const flat = () => { const o = HTMLCanvasElement.prototype.getContext; HTMLCanva
 /** The tablet ends the page without a goodbye. */
 const sudden = () => { for (const n of ['pagehide', 'visibilitychange', 'freeze', 'beforeunload']) addEventListener(n, (e) => { if (window.killed) e.stopImmediatePropagation(); }, true); };
 const kill = async (p) => { await p.evaluate(() => { window.killed = true; }); await p.close(); };
-const start = async (p) => { await p.getByRole('button', { name: /^Lead/ }).click(); await p.getByRole('button', { name: /^Start/ }).click(); await p.getByRole('button', { name: 'Take the keys' }).click(); await p.getByRole('button', { name: /^Wrestling/ }).click(); await p.getByRole('button', { name: 'Shake hands' }).click(); };
+const start = async (p) => { await p.getByRole('button', { name: /^Your own country/ }).click(); await p.getByRole('button', { name: /^Lead/ }).click(); await p.getByRole('button', { name: /^Start/ }).click(); await p.getByRole('button', { name: 'Take the keys' }).click(); await p.getByRole('button', { name: /^Wrestling/ }).click(); await p.getByRole('button', { name: 'Shake hands' }).click(); };
 const coins = async (p) => +(await p.locator('.fund b').innerText()).replace(/\D/g, '');
 /** Something that costs money: a notice for a coach, which can be sent and called off. */
 const spend = async (p) => { await p.locator('.tabs button', { hasText: 'Coaches' }).click(); await p.getByText('Find a coach', { exact: true }).first().click(); await p.getByRole('button', { name: 'Send the notice' }).click(); await p.waitForTimeout(300); return coins(p); };

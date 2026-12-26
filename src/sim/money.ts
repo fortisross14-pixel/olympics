@@ -2,7 +2,7 @@ import { BUILDINGS } from '../data/buildings';
 import { country } from '../data/countries';
 import { PROGRAMMES, backers, waysOf } from '../data/institution';
 import { gamesT, isWar } from '../data/methods';
-import { SPORT_LIST, type SportId } from '../data/sports';
+import { SPORT_LIST, type BuildingId, type SportId } from '../data/sports';
 import { ageOf, coachWage, compCost, costScale, levelOf, leverCost, modSum, quality, stipend, toast } from './athletes';
 import { coachOf, placesTaken, usedBy } from './coaching';
 import { clamp, pick } from './rng';
@@ -14,6 +14,9 @@ export interface Ledger { in: Array<[string, number]>; out: Array<[string, numbe
 const r1 = (x: number) => Math.round(x * 10) / 10;
 export const deskOf = (g: Game) => g.buildings.filter((b) => b.b === 'press' && b.lv).reduce((m, b) => m + quality(g, b), 0);
 export const progCost = (g: Game, id: string) => r1(PROGRAMMES.find((p) => p.id === id)!.cost * costScale(yearOf(g)));
+const upkeepAt = (g: Game, id: BuildingId, lv: number, s: number) => BUILDINGS[id].upkeep * (0.6 + lv * 0.4) * (0.45 + s * 0.3) * (1 + modSum(g, 'upkeep'));
+/** What a building costs every month. */
+export const upkeepOf = (g: Game, id: BuildingId, lv = 1) => Math.round(upkeepAt(g, id, lv, costScale(yearOf(g))) * 10) / 10;
 /** The month's books, now or (for the forecast) with another amount of money and at a later date. */
 export function ledger(g: Game, money = g.money, t = g.t): Ledger {
   const y = yearOf(g), play = country(g.nat).play ?? 2, s = costScale(y), W = waysOf(g.nat);
@@ -31,7 +34,7 @@ export function ledger(g: Game, money = g.money, t = g.t): Ledger {
   if (museum > 0) inn.push(['Museum visitors', r1(museum)]);
   const mm = modSum(g, 'money') + g.monthly.filter((x) => x.until > t).reduce((n, x) => n + x.v, 0);
   if (mm) inn.push(['Patrons and rights', r1(mm)]);
-  const up = g.buildings.reduce((n, b) => n + (b.lv ? BUILDINGS[b.b].upkeep * (0.6 + b.lv * 0.4) : 0), 0) * (0.45 + s * 0.3) * (1 + modSum(g, 'upkeep'));
+  const up = g.buildings.reduce((n, b) => n + (b.lv ? upkeepAt(g, b.b, b.lv, s) : 0), 0);
   const sum = (f: (a: Game['athletes'][0]) => number) => r1(g.athletes.reduce((n, a) => n + f(a), 0));
   const out: Ledger['out'] = [
     ['Athletes', sum((a) => stipend(g, a))], ['Local competitions', sum((a) => compCost(g, a))], ['Buildings', r1(up)],

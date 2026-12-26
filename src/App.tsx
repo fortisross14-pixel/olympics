@@ -22,6 +22,7 @@ import { GamesView } from './ui/games';
 import { ModalView } from './ui/modals';
 import { PanelView } from './ui/panels';
 import { Start } from './ui/start';
+import { Lines } from './ui/scenes';
 
 let campus: Campus | null = null;
 export function App() {
@@ -81,25 +82,26 @@ function Top({ g }: { g: Game }) {
 }
 /** The one thing to aim for, and in the first years, what to do next. */
 function Goal({ g }: { g: Game }) {
-  const held = Object.keys(g.trialLog).length > 0, trial = g.jobs.some((j) => j.k === 'trial'), star = [...g.athletes].sort((a, b) => outlook(g, b).d - outlook(g, a).d)[0], first = g.next === 1896, has = (b: string) => g.buildings.some((q) => q.b === b);
-  const sp = g.pact.sports.find((s) => has(SPORTS[s].home)) ?? g.pact.sports[0] ?? 'athletics', home = SPORTS[sp].home, venue = BUILDINGS[home].name.toLowerCase(), at = g.buildings.find((b) => b.b === home), n = G.peopleOf(g), nat = g.nats.length > 0 || g.natLog.length > 0, room = G.placesLeft(g) > 0;
+  const held = Object.keys(g.trialLog).length > 0, trial = g.jobs.some((j) => j.k === 'trial'), star = [...g.athletes].sort((a, b) => outlook(g, b).d - outlook(g, a).d)[0], first = !g.history.length && (g.next === 1896 || !!g.sc), has = (b: string) => g.buildings.some((q) => q.b === b);
+  const open = g.pact.sports.find((s) => has(SPORTS[s].home)), lack = g.pact.sports.find((s) => !has(SPORTS[s].home)), sp = open ?? lack ?? 'athletics', home = SPORTS[sp].home, venue = BUILDINGS[home].name.toLowerCase(), at = g.buildings.find((b) => b.b === home), n = G.peopleOf(g), nat = g.nats.length > 0 || g.natLog.length > 0, room = G.placesLeft(g) > 0, wait = g.wanted.find((w) => { const y = G.signWhy(g, w.p); return !y || (y.k === 'venue' && g.pact.sports.includes(w.p.a.sport)); })?.p;
+  // everybody who could have a coach has one, or every coach is full
+  const alone = g.athletes.some((a) => !a.team && a.coach === undefined) && g.coaches.some((c) => G.usedBy(g, c) < G.roomOf(c));
   const steps: Array<[string, boolean, Panel]> = [
-    [`Build a ${venue}`, !!at, { k: 'build', tab: 'venue' }],
+    [`Build the ${venue}`, !!at, { k: 'build', tab: 'venue' }],
     [`Draw a road from the gate to the ${venue}`, !!at && (at.b === 'gym' || G.linked(g, at)), { k: 'building', id: at?.id ?? 0 }],
-    [`Press play until the ${venue} opens`, !!at?.lv, null],
-    ['Plan your first trials', trial || held, { k: 'trials' }],
-    ['Press play until the day of the trials', held, null],
-    ['Sign somebody: hold more trials', n > 0, { k: 'trials' }],
+    [`Press play: the ${venue} will be ready soon`, !!at?.lv, null],
+    ...(wait ? [G.signWhy(g, wait) ? (has(SPORTS[wait.a.sport].home) ? [`${wait.a.name} joins when the ${BUILDINGS[SPORTS[wait.a.sport].home].name.toLowerCase()} can be used`, false, null] : [`${wait.a.name} would join you: build the ${BUILDINGS[SPORTS[wait.a.sport].home].name.toLowerCase()}`, false, { k: 'build', tab: 'venue' }]) : [`${wait.a.name} is waiting to join`, false, { k: 'trials' }]] as Array<[string, boolean, Panel]> : []),
+    ...(n ? [] : [['Plan your first trials', trial || held, { k: 'trials' }], ['Press play until the day of the trials', held, null], ['Sign somebody: hold more trials', false, { k: 'trials' }]] as Array<[string, boolean, Panel]>),
     [star ? `Pull ${star.name} onto a building to train` : 'Hold trials for another event', !!star && g.tips.includes('train'), star ? { k: 'athlete', id: star.id, tab: 'training' } : { k: 'trials' }],
     ['Hire a coach who suits your athletes', g.coaches.length > 0, { k: 'coaches', tab: 'hire' }],
-    ['Give every athlete a coach', g.athletes.some((a) => a.coach !== undefined), { k: 'coaches' }],
+    ['Give every athlete a coach', !alone, { k: 'coaches' }],
     ['Organise your national championships', nat, { k: 'nationals', sport: star?.sport }],
-    ...(room ? [['Build a residence for people from far away', has('dorm'), { k: 'build', tab: 'support' }], ['Fill your last places: invite the whole country', !room, { k: 'trials' }]] as Array<[string, boolean, Panel]> : []),
+    ...(room ? (held || trial || !n ? [['Build a residence for people from far away', has('dorm'), { k: 'build', tab: 'support' }], ['Fill your last places: invite the whole country', false, { k: 'trials' }]] : [[`Hold trials: ${G.placesLeft(g)} place${G.placesLeft(g) > 1 ? 's' : ''} left`, false, { k: 'trials' }]]) as Array<[string, boolean, Panel]> : []),
   ], now = steps.find((x) => !x[1]);
   const next = first ? null : todo(g).find((x) => x.tone === 'bad' || x.tone === 'warn');
   useEffect(() => { if (first && S.ui.panel?.k === 'athlete' && S.ui.panel.tab === 'training' && !g.tips.includes('train')) act((x) => { x.tips.push('train'); }); });
   if (g.modals.length) return null;
-  return <div className="goal"><small>{phase(g)}</small><b>{g.goal?.text}</b><button type="button" className="lim" onClick={() => { sfx.click(); ui({ panel: { k: 'office', tab: 'pact' } }); }}><Icon n="squad" s={18} /> {n} of {g.pact.places} athletes, {g.pact.sports.length} of {g.pact.max} sports</button>{first && now && <button type="button" onClick={() => { sfx.click(); if (now[2]) ui({ panel: now[2] }); else setSpeed(2); }}><span>{steps.indexOf(now) + 1}</span>{now[0]}</button>}{next && <button type="button" className="alert" onClick={() => { sfx.click(); ui({ panel: next.go as unknown as Panel }); }}><span>!</span>{next.t}</button>}</div>;
+  return <div className="goal"><small>{phase(g)}</small>{g.sc && !g.sc.end ? <><b>{G.sceneNow(g)?.name}</b><Lines g={g} /></> : <b>{g.goal?.text}</b>}<button type="button" className="lim" onClick={() => { sfx.click(); ui({ panel: { k: 'office', tab: 'pact' } }); }}><Icon n="squad" s={18} /> {n} of {g.pact.places} athletes, {g.pact.sports.length} of {g.pact.max} sports</button>{first && now && <button type="button" onClick={() => { sfx.click(); if (now[2]) ui({ panel: now[2] }); else setSpeed(2); }}><span><Icon n="play" s={16} /></span>{now[0]}</button>}{next && <button type="button" className="alert" onClick={() => { sfx.click(); ui({ panel: next.go as unknown as Panel }); }}><span>!</span>{next.t}</button>}</div>;
 }
 /** Where we are in the four years. */
 function phase(g: Game): string {

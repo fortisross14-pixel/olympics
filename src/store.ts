@@ -2,7 +2,8 @@ import { useSyncExternalStore } from 'react';
 import { newGame, week, type Setup } from './sim/game';
 import { readSave } from './sim/valid';
 import { copyNow, holds, keepYear, own, slots, store, storeNow, taken, wake, type Slot } from './save';
-import type { Gifts } from './data/gifts';
+import { giftsFor, type Gifts } from './data/gifts';
+import { sceneOf } from './data/scenes';
 import type { Game } from './sim/types';
 import type { BuildingId, SportId } from './data/sports';
 
@@ -50,6 +51,7 @@ const me = Math.random(), line = typeof BroadcastChannel === 'function' && typeo
 if (line) line.onmessage = (e: MessageEvent<{ from: number; slot: Slot }>) => { if (e.data.from === me || !playing() || e.data.slot !== S.ui.slot) return; stepBack(); };
 /** Play this game in this slot. `from` is when the copy it came from was saved, 0 for a new one; leave it out to go on in the slot already open. */
 export function begin(g: Game, slot: Slot = S.ui.slot, from?: number): void { line?.postMessage({ from: me, slot }); if (from !== undefined) { own(slot, from); sure = from > 0; } kept = ''; S.g = g; yearKept = -1; Object.assign(S.ui, { screen: 'play', panel: null, speed: 0, placing: null, brush: null, menu: false, slot, unsaved: false, away: false }); saveSoon(); bump(); }
+export const freshScene = (id: string) => { const s = sceneOf(id)!; return newGame(s.nat, undefined, giftsFor(s.nat), { from: s.from, scene: s }); };
 export const fresh = (nat: string, gifts?: Gifts, setup?: Setup) => newGame(nat, undefined, gifts, setup);
 /** Seconds per month at each speed. */
 export const PACE = [0, 5, 2.2, 0.55];

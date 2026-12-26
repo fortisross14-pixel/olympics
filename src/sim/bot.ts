@@ -10,7 +10,7 @@ import { R, yearOf } from './world';
 
 /** Automatic players with different ideas about how to run a country, used to check the balance of whole campaigns. */
 export type Policy = 'sensible' | 'handson' | 'specialist' | 'broad' | 'academy' | 'science' | 'commercial' | 'novice' | 'reckless';
-export interface BotStyle { venues: BuildingId[]; policy?: Policy }
+export interface BotStyle { venues: BuildingId[]; policy?: Policy; /** no running track */ dry?: boolean; /** sports to back before all others */ first?: SportId[] }
 const EVERY: BuildingId[] = ['combat', 'tennis', 'range', 'pool', 'boathouse', 'velodrome', 'gymhall', 'stables', 'pitch', 'wall'];
 /** Answer whatever is waiting: the same choices a person gets on screen. */
 export function answer(g: Game, st: BotStyle, log?: (g: Game) => void): void {
@@ -39,7 +39,7 @@ export function answer(g: Game, st: BotStyle, log?: (g: Game) => void): void {
 }
 /** Which agreement, and which sports: those with people first, then the venues this player likes. */
 function sign(g: Game, st: BotStyle, pol: Policy): void {
-  const m = g.modals.find((x) => x.k === 'cycle')!, k = pol === 'reckless' ? 2 : pol === 'novice' ? 0 : 1, o = m.offers![k], ok = G.pactSports(g), like = (s: SportId) => g.athletes.filter((a) => a.sport === s).length * 5 + (s === 'athletics' ? 40 : 0) + (st.venues.includes(SPORTS[s].home) ? 12 : 0) + (g.buildings.some((b) => b.b === SPORTS[s].home) ? 9 : 0);
+  const m = g.modals.find((x) => x.k === 'cycle')!, k = pol === 'reckless' ? 2 : pol === 'novice' ? 0 : 1, o = m.offers![k], ok = G.pactSports(g), like = (s: SportId) => (st.first?.includes(s) ? 60 : 0) + g.athletes.filter((a) => a.sport === s).length * 5 + (s === 'athletics' && !st.dry ? 40 : 0) + (st.venues.includes(SPORTS[s].home) ? 12 : 0) + (g.buildings.some((b) => b.b === SPORTS[s].home) ? 9 : 0);
   const why = G.signPact(g, k, [...ok].sort((a, b) => like(b) - like(a)).slice(0, o.sports)); if (why) throw new Error(`agreement refused: ${why}`);
 }
 export function botPlay(g: Game, st: BotStyle, until: number, log?: (g: Game) => void, each?: (g: Game) => void): void {
@@ -56,7 +56,7 @@ function spot(g: Game, b: BuildingDef): [number, number, 0 | 1] | null {
 function manage(g: Game, st: BotStyle): void {
   const pol = st.policy ?? 'sensible', y = yearOf(g), net = G.ledger(g).net, save = pol === 'reckless' ? 0 : 40 + 25 * (y > 1920 ? 2 : 1), careful = pol !== 'reckless';
   const venues = pol === 'broad' ? [...new Set([...st.venues, ...EVERY])] : pol === 'specialist' ? st.venues.slice(0, 1) : st.venues;
-  if (!g.buildings.some((b) => b.b === 'track')) { const p = G.autoSpot(g, 'track'); if (p) G.build(g, 'track', ...p); }
+  if (!st.dry && !g.buildings.some((b) => b.b === 'track')) { const p = G.autoSpot(g, 'track'); if (p) G.build(g, 'track', ...p); }
   if (pol !== 'novice') { const b = g.buildings.find((q) => BUILDINGS[q.b].group !== 'looks' && !G.linked(g, q)); if (b && g.money > 40) G.connect(g, b.id); if (g.t % 12 === 6 && g.money > save + 60) green(g); }
   if (g.pact.sports.length < g.pact.max) { const s = G.pactSports(g).find((x) => !g.pact.sports.includes(x)); if (s) G.addSport(g, s); }
   if (pol === 'novice') { for (const a of g.athletes) if (!a.team) { a.led = undefined; a.block = 'all'; a.load = 2; } } else if (pol === 'handson') hands(g); else if (G.people(g) > 16) { for (const s of openSports(g)) g.auto[s] = true; } else for (const a of g.athletes) a.led = true;

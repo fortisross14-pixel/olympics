@@ -2,7 +2,8 @@ import { BUILDINGS, LAND, ROADS, standardLevel, upgradeCost } from '../data/buil
 import { CARDS, type Card } from '../data/cards';
 import { country } from '../data/countries';
 import { CANCELLED, METHODS, gamesT, hostOf, isWar, methodOf, type Method } from '../data/methods';
-import { SPORTS, SPORT_LIST, eventLabel, eventOf, eventsIn, eventsSoon, goldLevel, type BuildingId, type SportId } from '../data/sports';
+import type { Scene } from '../data/scenes';
+import { SPORTS, SPORT_LIST, eventLabel, eventOf, eventsIn, eventsSoon, goldLevel, nextGames, type BuildingId, type SportId } from '../data/sports';
 import { mixOf, type Three } from '../data/training';
 import { giftsFor, type Gifts } from '../data/gifts';
 import { STAFF } from '../data/institution';
@@ -14,6 +15,7 @@ import { closeMeet, fillClubs, finishEvent, holdMeets, playOut, simGames, startE
 import { administration, count, dealsGames, dealsYear, debt, frozen, ledger, newOffers, progsMonth, takeLoan, takeOffer } from './money';
 import { TRUST, agreed, deskCount, leastPlaces, makePact, offersFor, pactSports, peopleOf, placesLeft, sportsFor } from './pact';
 import { coachesHold } from './nationals';
+import { newState, sceneCrew, sceneGames, sceneJoin } from './scene';
 import { nationsYear, startNations, worldAnswers } from './nations';
 import { clamp, gauss, pick, rng, shuffle, weighted } from './rng';
 import { around4, isPaved, linked, roadTo, tile, tx, tz } from './ground';
@@ -29,15 +31,16 @@ export * from './work';
 export * from './ground';
 export * from './pact';
 export * from './nationals';
+export * from './scene';
 export { nationPower, topNations } from './nations';
 export const VERSION = 5;
 
 // ---------- a new game ----------
 /** Where a story can begin. Later starts inherit a working campus and its people. */
 export const STARTS = [{ y: 1893, name: 'The beginning', does: 'An empty field and a small gym' }, { y: 1949, name: 'After the war', does: 'A worn campus and a few hopefuls' }, { y: 1973, name: 'The television age', does: 'Science, sponsors and strong rivals' }, { y: 2001, name: 'The modern era', does: 'Over fifty events, everybody is good' }] as const;
-export interface Setup { from?: number; hard?: 1 | 2 | 3 }
-export function newGame(nat: string, seed = Math.floor(Math.random() * 1e9), gifts: Gifts = giftsFor(nat), { from = 1893, hard = 2 }: Setup = {}): Game {
-  const next = from === 1893 ? 1896 : from + 3;
+export interface Setup { from?: number; hard?: 1 | 2 | 3; scene?: Scene }
+export function newGame(nat: string, seed = Math.floor(Math.random() * 1e9), gifts: Gifts = giftsFor(nat), { from = 1893, hard = 2, scene }: Setup = {}): Game {
+  const next = nextGames(from + 0.1);
   const g: Game = {
     v: VERSION, seed, tick: 0, nat, t: (from - 1893) * 12, money: 260, trust: 50, fame: 5, land: 0, buildings: [], athletes: [], coaches: [], auto: {}, pool: [], gifts: { ...gifts }, methods: [], study: [], ideas: [], trialLog: {}, wanted: [], monthly: [], rivals: {}, history: [], records: {}, ours: {}, legends: [], goal: null, next,
     modals: [], toasts: [], games: null, seen: [], book: [], route: 0, tips: [], ...extras(seed, from, hard),
@@ -46,7 +49,8 @@ export function newGame(nat: string, seed = Math.floor(Math.random() * 1e9), gif
   g.money = [0, 420, 395, 370][play] * [1, 1.2, 1, 0.9][hard];
   const put = (b: BuildingId, x: number, z: number, r: 0 | 1 = 0, lv = 1) => g.buildings.push({ id: newId(g), b, x, z, r, lv, wip: 0 });
   startNations(g, from);
-  if (from === 1893) { put('hq', 13, 11); put('gym', 8, 11); } // an empty field: the track is the player's first decision
+  if (scene) { g.sc = newState(scene.id); g.money = scene.money; g.trust = scene.trust; g.fame = scene.fame; for (const [b, x, z] of scene.put) put(b, x, z); }
+  else if (from === 1893) { put('hq', 13, 11); put('gym', 8, 11); } // an empty field: the track is the player's first decision
   else {
     const std = standardLevel(from), lv = std - 1; g.land = from < 1960 ? 1 : 2; g.fame = from < 1960 ? 22 : 34; g.money = Math.round(g.money * costScale(from) * (from < 1960 ? 1.5 : 2.2));
     const ox = Math.floor(LAND[g.land].w / 2) - 10, oz = LAND[g.land].d - 14, set = (b: BuildingId, x: number, z: number, l: number) => put(b, x + ox, z + oz, 0, l);
@@ -55,18 +59,18 @@ export function newGame(nat: string, seed = Math.floor(Math.random() * 1e9), gif
     const love = [...SPORT_LIST].sort((a, b) => (country(nat).love[b.id] ?? 0) - (country(nat).love[a.id] ?? 0)).map((d) => d.home), homes = [...new Set(love)].filter((b) => !['track', 'gym', 'pitch', 'boathouse'].includes(b) && BUILDINGS[b].from <= from).slice(0, from < 1960 ? 1 : 2), at: Array<[number, number]> = [[15, 3], [15, 8]];
     homes.forEach((b, i) => set(b, at[i][0], at[i][1], lv)); for (const [x, z] of [[4, 5], [4, 8], [11, 10], [11, 5], [6, 10]]) set('tree', x, z, 1);
   }
-  if (from > 1893) { const have = pactSports(g).filter((s) => homeOf(g, s)); g.pact = makePact({ k: 1, places: leastPlaces(from) + 4, sports: have.length }, have); }
+  if (from > 1893 && !scene) { const have = pactSports(g).filter((s) => homeOf(g, s)); g.pact = makePact({ k: 1, places: leastPlaces(from) + 4, sports: have.length }, have); }
   const r = R(g);
   for (const b of g.buildings) if (BUILDINGS[b.b].group !== 'looks') g.roads = [...g.roads, ...(roadTo(g, b) ?? [])];
   letters(g);
   fillRivals(g, from);
   for (const e of eventsIn(next)) if (recordable(e)) tryRecord(g.records, e, markValue(e, goldLevel(from + 3) + (from === 1893 ? 1.5 : 3), from + 3), from === 1893 ? 'Before the Games' : g.rivals[e.id][0].name, from === 1893 ? 'GBR' : g.rivals[e.id][0].nat, from - 1);
-  if (from > 1893) {
+  if (from > 1893 && !scene) {
     for (const s of openSports(g).filter((x) => x !== 'football')) for (const p of recruits(g, shuffle(r, trialEvents(g, s).map((e) => e.id)).slice(0, 4), { who: 'local', days: 1, rep: 1, n: 5, lift: 1.8 }).slice(0, s === 'athletics' ? 4 : 2)) { if (placesLeft(g) <= 0 || placesOf(g, s).used >= placesOf(g, s).of || (p.a.far && boarders(g) >= beds(g))) continue; p.a.since = g.t; p.a.led = true; g.athletes.push(p.a); addMark(g, p.a, p.a.ev, dayRating(g, p.a) - 1.5, 'Trials', false); }
     g.coaches = [makeCoach(g, r, 0.6, 0), makeCoach(g, r, 0.3, 4)]; assignBest(g, g.athletes); fillClubs(g);
   }
   g.modals.push({ k: 'welcome' });
-  startCycle(g);
+  startCycle(g); if (scene) sceneCrew(g, scene);
   return g;
 }
 /** Everything added since the first versions, with neutral values. */
@@ -126,7 +130,7 @@ function turn(g: Game): void {
   for (const a of g.athletes) { if (g.auto[a.sport] && !a.team) delegate(g, a); else if (a.led && !a.team) delegate(g, a); if (g.duty.medic && g.staff.medic && a.fat > 60 && !a.team) { a.load = 1; if (a.fat > 74) a.comp = 0; } }
   if (g.coaches.length) assignBest(g, g.athletes.filter((a) => a.coach === undefined && g.auto[a.sport]));
   for (const a of g.athletes) trainMonth(g, a);
-  for (const b of g.buildings) if (b.wip > 0 && --b.wip === 0) { b.lv++; toast(g, `${BUILDINGS[b.b].name} ${b.lv === 1 ? 'is open' : `now at level ${b.lv}`}.`, 'good'); foundTeams(g); }
+  for (const b of g.buildings) if (b.wip > 0 && --b.wip === 0) { b.lv++; if (b.adds) { b[b.adds] = (b[b.adds] ?? 0) + 1; b.adds = undefined; } toast(g, `${BUILDINGS[b.b].name} ${b.lv === 1 ? 'is open' : `now at level ${b.lv}`}.`, 'good'); foundTeams(g); }
   g.t++;
   const y = yearOf(g), m = monthOf(g), r = R(g), war = isWar(y, m), G = gamesT(g.next);
   smallMeets(g);
@@ -316,7 +320,7 @@ export const forks = (b: Building) => BUILDINGS[b.b].group === 'venue' && !!BUIL
 export function upgrade(g: Game, id: number, how: 'big' | 'fine' = 'fine'): string | null {
   const b = g.buildings.find((x) => x.id === id)!, why = upgradeWhy(g, b);
   if (why) return why;
-  if (forks(b)) b[how] = (b[how] ?? 0) + 1;
+  if (forks(b)) b.adds = how;
   g.money -= upgradePrice(g, b); b.wip = buildTime(b.b, b.lv + 1);
   return null;
 }
@@ -417,7 +421,7 @@ export function sign(g: Game, p: Prospect): string | null {
   if (g.athletes.some((a) => a.id === p.a.id)) return 'Already on campus';
   if (ageOf(g, p.a) < 18 && g.side?.k === 'school') g.side.done++;
   for (const l of Object.values(g.clubs)) { const i = l.findIndex((q) => q.id === p.a.id); if (i >= 0) l.splice(i, 1); }
-  g.money -= p.fee; p.a.since = g.t; g.athletes.push(p.a); forget(g, p);
+  g.money -= p.fee; p.a.since = g.t; g.athletes.push(p.a); sceneJoin(g, p.a); forget(g, p);
   addMark(g, p.a, p.a.ev, p.day ?? dayRating(g, p.a) - 1.5, 'trials', false);
   return null;
 }
@@ -635,6 +639,7 @@ export function closeGames(g: Game): void {
   dealsGames(g, m[0] + m[1] + m[2]);
   g.modals.push({ k: 'review', y: S.y });
   g.games = null;
+  sceneGames(g, S.y);
   worldAnswers(g);
   endCycle(g);
 }

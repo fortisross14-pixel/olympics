@@ -1,5 +1,5 @@
 import { country } from '../data/countries';
-import { BUILDINGS, standardLevel } from '../data/buildings';
+import { BUILDINGS, LEVEL_NAME, standardLevel } from '../data/buildings';
 import { gamesT, hostOf, isWar, methodOf, type Method } from '../data/methods';
 import { waysOf } from '../data/institution';
 import { COMBAT, SPORTS, eventOf, eventsSoon, goldLevel, nextGames, type EventDef, type SportId } from '../data/sports';
@@ -34,6 +34,11 @@ export function touching(g: Game, b: Building, id: string): number {
 }
 /** 1 = up to today's standard; lower when outdated, higher when ahead of its time. */
 export const quality = (g: Game, b: Building) => clamp((1 + (b.lv - standardLevel(yearOf(g))) * 0.24 + (b.fine ?? 0) * 0.06) * (b.wip > 0 && b.lv > 0 ? 0.85 : 1) * (linked(g, b) ? 1.05 : 1), 0.35, 1.6);
+/** The same, part by part, for the building's own page. */
+export function qualityParts(g: Game, b: Building): Array<{ t: string; v: number }> {
+  const age = b.lv - standardLevel(yearOf(g)), o = [{ t: age < 0 ? `Built for ${LEVEL_NAME[b.lv].toLowerCase()} standards` : age > 0 ? 'Ahead of its time' : 'Up to the standard of the day', v: Math.round(age * 24) }];
+  if (b.fine) o.push({ t: 'Finer equipment', v: b.fine * 6 }); if (linked(g, b)) o.push({ t: 'Road to the gate', v: 5 }); if (b.wip > 0 && b.lv > 0) o.push({ t: 'Building works', v: -15 }); return o;
+}
 /** How far a long-term programme has come, 0 to 1. */
 export const progress = (g: Game, id: string) => g.progs[id]?.v ?? 0;
 export const beds = (g: Game) => g.buildings.reduce((s, b) => s + (b.b === 'dorm' && b.lv > 0 ? 2 + b.lv * 2 : 0), 0);

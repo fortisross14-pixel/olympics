@@ -22,6 +22,7 @@ import { Scout } from './trials';
 import { Applicant } from './coaches';
 import { Agreement } from './pact';
 import { NatResult } from './nationals';
+import { Brief, SceneEnd } from './scenes';
 import { inWords } from './training';
 
 const shift = () => act((g) => { g.modals.shift(); });
@@ -46,9 +47,11 @@ export function ModalView({ g }: { g: Game }) {
     case 'review': return <Review g={g} y={m.y} />;
     case 'method': return <Method g={g} ids={m.ids} />;
     case 'end': return <End g={g} />;
+    case 'scene': return <SceneEnd g={g} />;
   }
 }
 function Welcome({ g }: { g: Game }) {
+  if (g.sc) return <Brief g={g} />;
   if (g.from !== 1893) return <Card title={g.from} foot={<Btn kind="main" on={shift}>Take the keys</Btn>}><p className="lead">{natName(g.nat, g.from)} hands you a worn campus, {g.athletes.filter((a) => !a.team).length} athletes and a budget. {hostOf(g.next).city} is {Math.round(G.monthsToGames(g) / 12)} years away.</p><p className="lead">Start in the office. It shows what needs you.</p></Card>;
   return <Card title="1893" foot={<Btn kind="main" on={shift}>Take the keys</Btn>}><p className="lead">A French baron wants to bring back the Olympic Games. {country(g.nat).name} has given you an empty field, a small gym, some money and three years.</p><p className="lead">No track. No athletes. Start with the track.</p></Card>;
 }
