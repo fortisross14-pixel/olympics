@@ -1,0 +1,6 @@
+{
+  "male_long": { "lips": 0.275 },
+  "male_round": { "full": 0.8 },
+  "female_angular": { "lips": 0.3, "pout": 1 },
+  "female_round": { "full": 0.8, "lips": 0.285, "pout": 0.4 }
+}

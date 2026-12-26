@@ -180,17 +180,26 @@ function faceTexture(k: Look): THREE.CanvasTexture {
 
 const noise3 = (x: number, y: number, z: number) => Math.sin(x * 1.7 + Math.sin(y * 2.3) * 1.3) * Math.sin(y * 1.9 + Math.sin(z * 2.1) * 1.2) * Math.sin(z * 1.8 + Math.sin(x * 2.6));
 
+/** The hairline round the head, from the forehead (0) over the ear (1.6) to the nape (3.14). */
+const LINES: Record<'M' | 'W' | 'long', number[][]> = {
+  M: [[-0.5, 0.63], [0, 0.6], [0.5, 0.62], [0.82, 0.46], [1.08, 0.18], [1.3, -0.06], [1.44, -0.12], [1.6, 0.08], [1.95, 0.1], [2.4, -0.4], [2.7, -0.5], [3.2, -0.5], [3.7, -0.5]],
+  W: [[-0.5, 0.6], [0, 0.63], [0.5, 0.58], [0.85, 0.4], [1.15, 0.16], [1.4, 0.04], [1.6, 0.1], [1.95, 0.08], [2.4, -0.36], [2.7, -0.46], [3.2, -0.48], [3.7, -0.48]],
+  long: [[-0.5, 0.6], [0, 0.63], [0.45, 0.58], [0.75, 0.42], [0.98, 0.12], [1.12, -0.25], [1.25, -0.52], [1.45, -0.62], [2, -0.62], [3.2, -0.62], [3.7, -0.62]],
+};
+function along(l: number[][], a: number): number { let i = 1; while (i < l.length - 3 && a > l[i + 1][0]) i++; const [p, q, r, s] = [l[i - 1], l[i], l[i + 1], l[i + 2]], h = r[0] - q[0], t = clamp((a - q[0]) / h, 0, 1), m0 = ((r[1] - p[1]) / (r[0] - p[0])) * h, m1 = ((s[1] - q[1]) / (s[0] - q[0])) * h, u = t * t, w = u * t; return (2 * w - 3 * u + 1) * q[1] + (w - 2 * u + t) * m0 + (3 * u - 2 * w) * r[1] + (w - u) * m1; }
+
 /** Hair thickness (in head units) above the skin at a point of the head; negative hides the shell. */
 export function hairField(s: { look: Look }): (p: THREE.Vector3, front: boolean) => number {
   const k = s.look, st = k.hairStyle, r = rng(k.seed + 5);
   const part = (r() < 0.5 ? -1 : 1) * 0.28, hl = 0.56 + r() * 0.07 + (k.sex === 'W' ? 0.02 : 0);
   const isLong = ['bob', 'long', 'waves'].includes(st), tight = ['bun', 'ponytail', 'braid', 'rows', 'puffs'].includes(st);
+  const w = k.sex === 'W', style = r(), fringe = w && ((st === 'bob' && style < 0.6) || (st === 'long' && style < 0.35) || (st === 'pixie' && style < 0.5)), parted = w && !fringe && !['afro', 'rows', 'puffs'].includes(st), middle = style > 0.7 ? 0 : part * 0.8;
   return (p) => {
     const ax = Math.abs(p.x), a = Math.atan2(ax, p.z);
     // height of the hairline round the head: forehead, temple, over the ear, nape
-    let line = a < 0.55 ? hl - 0.03 * Math.cos(a * 5) : a < 1.05 ? lerp(hl, 0.34, (a - 0.55) / 0.5) : a < 1.42 ? lerp(0.34, k.sex === 'M' ? -0.1 : 0.05, (a - 1.05) / 0.37) : a < 1.95 ? lerp(k.sex === 'M' ? -0.1 : 0.05, 0.12, (a - 1.42) / 0.15 > 1 ? 1 : (a - 1.42) / 0.15) : lerp(0.12, -0.5, clamp((a - 1.95) / 0.5, 0, 1));
+    let line = along(LINES[isLong ? 'long' : k.sex], a) + (a < 1 ? (hl - 0.6) * smooth(1, 0.6, a) : 0);
+    if (fringe) line = Math.min(line, lerp(0.33 + 0.02 * Math.sin(p.x * 26), line, smooth(0.5, 0.85, a)));
     if (st === 'receding') line = a < 1.1 ? lerp(hl + 0.32, 0.4, (a / 1.1) ** 2) + 0.12 * G(a, 0.75, 0.25) : line;
-    if (isLong && a > 1.15) line = -0.62;
     const inside = smooth(line - 0.03, line + 0.1, p.y);
     if (inside <= 0) return -0.06;
     const topness = smooth(0.35, 0.95, p.y), frontness = clamp(p.z / 0.65, 0, 1);
@@ -215,8 +224,7 @@ export function hairField(s: { look: Look }): (p: THREE.Vector3, front: boolean)
       case 'long': t = 0.09 + 0.04 * topness + 0.06 * smooth(0.2, -0.5, p.y) + 0.008 * Math.sin(a * 40); break;
       default: t = 0.05 + 0.03 * topness + (tight ? 0.007 * Math.sin(p.x * 40 + p.z * 6) : 0);
     }
-    // curtain of longer hair opens round the face
-    if (isLong && p.y < line + 0.2 && a > 1.1 && a < 1.3) t *= smooth(1.1, 1.3, a);
+    if (parted) { const d = Math.abs(p.x - middle), up = smooth(0.3, 0.6, p.y) * smooth(-0.35, 0.05, p.z); t += (0.035 * smooth(0, 0.2, d) - 0.05 * G(d, 0, 0.028)) * up + 0.006 * Math.sin(p.y * 26 + ax * 16 + p.z * 8) * up; }
     return lerp(-0.06, t, inside);
   };
 }
