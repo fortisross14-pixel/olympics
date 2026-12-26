@@ -135,7 +135,7 @@ export interface Game {
   pool: Coach[];
   /** what the nation is naturally good at */ gifts: Gifts;
   /** research done */ methods: string[]; study: Study[]; /** ideas brought home from the Games: half price */ ideas: string[];
-  /** dates in the diary: trials and interviews */ jobs: Job[]; /** national championships in the diary, and the weeks of those already held */ nats: Nat[]; natLog: number[]; pact: Pact; /** paid by the committee if the target is met */ purse: number; trialLog: Record<string, number>; wanted: Wanted[];
+  /** dates in the diary: trials and interviews */ jobs: Job[]; /** national championships in the diary, and the weeks of those already held */ nats: Nat[]; natLog: number[]; pact: Pact; /** kept aside for the trip to the Games: nothing else can spend it */ trip?: number; /** paid by the committee if the target is met */ purse: number; trialLog: Record<string, number>; wanted: Wanted[];
   /** state of the random numbers, saved so that a reload never changes what happens next */ rs: number;
   /** 1 relaxed, 2 normal, 3 demanding */ hard: 1 | 2 | 3; /** first year of this game */ from: number;
   /** the season: who goes where, by meeting; standing orders by kind; which ones to attend in person; hosting the nationals */

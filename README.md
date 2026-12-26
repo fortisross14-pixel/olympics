@@ -17,6 +17,10 @@ It can be installed as an app from its first screen and then opens without inter
 - **An agreement opens every four years.** The committee sets how many athletes, which sports and what target. Good results widen it.
 - **You organise the nationals, sport by sport.** Only the top three go on.
 - **Training is a place.** Pull an athlete onto a building to choose their work.
+- **Three challenges** with a deadline and a bronze, silver or gold grade, or play freely with your own country.
+- **The campus has rules.** Venues have a set number of places, annexes work only beside their venue, the canteen, clinic and laboratory care for only so many people, and building gangs take works in turn. Map views show what is short.
+- **Money for the trip can be kept aside** so that nothing else spends it.
+- **Five places in the menu:** Build, Team, Calendar, Committee and World.
 - **Research needs an office** and reaches at most twenty years from today. Going early costs more and takes longer; waiting makes it cheap.
 - **Every sport wins differently.** Athletics is about your best mark, tennis about the world ranking, others about peaking in the right year, reading a rival or picking the right weight.
 - **Coaches are specialists.** Each has eight strengths, from speed to tactics, and room for only a few athletes. Match them to what each event asks for, or let them run a whole sport.

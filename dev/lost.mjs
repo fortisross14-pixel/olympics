@@ -8,7 +8,7 @@ const kill = async (p) => { await p.evaluate(() => { window.killed = true; }); a
 const start = async (p) => { await p.getByRole('button', { name: /^Your own country/ }).click(); await p.getByRole('button', { name: /^Lead/ }).click(); await p.getByRole('button', { name: /^Start/ }).click(); await p.getByRole('button', { name: 'Take the keys' }).click(); await p.getByRole('button', { name: /^Wrestling/ }).click(); await p.getByRole('button', { name: 'Shake hands' }).click(); };
 const coins = async (p) => +(await p.locator('.fund b').innerText()).replace(/\D/g, '');
 /** Something that costs money: a notice for a coach, which can be sent and called off. */
-const spend = async (p) => { await p.locator('.tabs button', { hasText: 'Coaches' }).click(); await p.getByText('Find a coach', { exact: true }).first().click(); await p.getByRole('button', { name: 'Send the notice' }).click(); await p.waitForTimeout(300); return coins(p); };
+const spend = async (p) => { await p.locator('.tabs button', { hasText: 'Team' }).click(); await p.locator('.subs button', { hasText: 'Coaches' }).click(); await p.getByText('Find a coach', { exact: true }).first().click(); await p.getByRole('button', { name: 'Send the notice' }).click(); await p.waitForTimeout(300); return coins(p); };
 /** Open the page again and say what a player finds. */
 const back = async (p, wait = 9000) => { await p.goto(URL); try { await p.locator('.shelf .resume').first().click({ timeout: wait }); await p.locator('.fund').waitFor(); return await coins(p); } catch { return 'NO GAME: ' + (await p.locator('main').innerText()).replace(/\n+/g, ' | ').slice(0, 160); } };
 const T = {

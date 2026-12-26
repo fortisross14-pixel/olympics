@@ -20,6 +20,8 @@ export function whereOf(g: Game, a: Athlete): Building | undefined {
   if (a.block === 'rest') return QUIET.map((id) => g.buildings.find((b) => b.b === id && b.lv > 0)).find(Boolean) ?? own; return own;
 }
 export const hereNow = (g: Game, b: Building): Athlete[] => g.athletes.filter((a) => a.block !== 'rest' && a.inj <= 0 && whereOf(g, a)?.id === b.id);
+/** The same for the whole campus at once: how many train in each building. */
+export function crowd(g: Game): Map<number, number> { const m = new Map<number, number>(); for (const a of g.athletes) if (a.block !== 'rest' && a.inj <= 0) { const w = whereOf(g, a); if (w) m.set(w.id, (m.get(w.id) ?? 0) + 1); } return m; }
 /** Why nobody can be put here, in a few words. */
 export function dropWhy(g: Game, a: Athlete, b: Building): string | null {
   if (a.team) return 'The team trains on its pitch'; if (g.auto[a.sport]) return `The coaches run ${SPORTS[a.sport].name.toLowerCase()}`; if (b.lv < 1) return 'Not open yet'; if (worksAt(g, a, b).length) return null;

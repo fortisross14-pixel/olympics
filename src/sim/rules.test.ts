@@ -140,3 +140,7 @@ test('builders take works in turn, and an upgrade adds nothing before it is done
   const g = yard(), k = G.gangs(g), l = [...Array(k + 1)].map(() => { const p = G.autoSpot(g, 'dorm')!; G.build(g, 'dorm', ...p); return g.buildings[g.buildings.length - 1]; }); expect(G.waiting(g, l[k])).toBe(true); expect(G.waiting(g, l[0])).toBe(false);
   const h = yard(), t = up(h, 'track'); G.connect(h, t.id); h.methods = [...new Set([...h.methods, 'plans2', 'plans3'])]; const was = G.seats(h, t); expect(G.upgrade(h, t.id, 'big')).toBeNull(); expect(G.seats(h, t)).toBe(was);
 });
+test('money kept for the trip cannot be spent, and comes back in time', () => {
+  const g = G.newGame('USA'); g.modals = []; g.money = 200; const need = G.tripNeed(g); expect(G.keepTrip(g)).toBeNull(); expect(g.trip).toBe(need); expect(g.money).toBe(200 - need); G.keepTrip(g, 0); expect(g.money).toBe(200); expect(g.trip).toBeUndefined();
+  G.keepTrip(g, 50); while (!g.modals.some((m) => m.k === 'select')) { g.modals = g.modals.filter((m) => m.k === 'select'); G.week(g); } expect(g.trip).toBeUndefined();
+});

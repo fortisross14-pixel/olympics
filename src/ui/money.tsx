@@ -6,7 +6,8 @@ import * as G from '../sim/game';
 import type { Game } from '../sim/types';
 import { MONTHS, yearOf } from '../sim/world';
 import { act } from '../store';
-import { Btn, Coin, Line, Seg } from './bits';
+import { Btn, Coin, Icon, Line, Seg } from './bits';
+import { hostOf, isWar } from '../data/methods';
 import { Side } from './side';
 
 export const until = (t: number) => `${MONTHS[t % 12].slice(0, 3)} ${1893 + Math.floor(t / 12)}`;
@@ -16,6 +17,7 @@ export function MoneyPanel({ g, tab }: { g: Game; tab?: 'budget' | 'backers' | '
   return <Side title="Money"><div className="purse"><p className="num"><Coin v={g.money} /></p><p className={L.net < 0 ? 'no' : 'good'}><Coin v={L.net} plus /> a month{L.net < 0 && g.money > 0 ? `, lasts ${Math.max(0, Math.floor(g.money / -L.net))} months` : ''}</p></div>
     {g.admin > g.t && <p className="note bad">The state runs the books until {until(g.admin)}. Nothing new can be started.</p>}
     {g.loan && <p className="note">State loan: <Coin v={g.loan.monthly} /> a month until {until(g.t + g.loan.left)}.</p>}
+    {!isWar(yearOf(g), g.t % 12) && g.athletes.length > 0 && <div className={`tripbox ${g.trip ? 'on' : ''}`}><Icon n={g.trip ? 'lock' : 'season'} s={26} /><span className="who"><b>{g.trip ? <><Coin v={g.trip} /> kept for {hostOf(g.next).city}</> : <>The trip to {hostOf(g.next).city}: about <Coin v={G.tripNeed(g)} /></>}</b><small>{g.trip ? (g.trip < G.tripNeed(g) ? `Everybody would cost ${G.tripNeed(g)}` : 'Enough for everybody') : 'If all your athletes go'}</small></span>{g.trip ? <>{g.trip < G.tripNeed(g) && <Btn off={g.money < 1} on={() => setErr(act((x) => G.keepTrip(x)))}>Top up</Btn>}<Btn kind="quiet" on={() => setErr(act((x) => G.keepTrip(x, 0)))}>Take it back</Btn></> : <Btn kind="main" sound="coin" off={g.money < 1} on={() => setErr(act((x) => G.keepTrip(x)))}>Keep it aside</Btn>}</div>}
     <Seg label="Money" v={t} set={setT} opts={[{ v: 'budget', l: 'Budget' }, { v: 'backers', l: `Backers ${g.deals.length}/${slots}` }, { v: 'programmes', l: 'Programmes' }]} />
     {err && <p className="note bad" role="alert">{err}</p>}
     {t === 'budget' && <><h3>Coming in <Coin v={sum(L.in)} /></h3><ul className="ledger">{L.in.map((x) => row(x, 'in'))}</ul><h3>Going out <Coin v={sum(L.out)} /></h3><ul className="ledger">{L.out.map((x) => row(x, 'out'))}</ul>

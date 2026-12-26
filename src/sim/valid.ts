@@ -20,6 +20,7 @@ export function faults(g: Game): string | null {
   for (const n of g.nats) if (!SPORTS[n.sport] || !num(n.due) || !list(n.evs) || n.evs.some((e) => !EV.has(e))) return 'championship';
   for (const b of g.buildings) if (!BUILDINGS[b.b] || ![b.id, b.x, b.z, b.lv, b.wip].every(num)) return 'building';
   if (g.sc && (!sceneOf(g.sc.id) || !list(g.sc.young))) g.sc = undefined; // the campus is worth more than its challenge
+  if (g.trip !== undefined && !num(g.trip)) g.trip = undefined;
   const ids = new Set<number>();
   for (const a of g.athletes) {
     if (!SPORTS[a.sport] || !EV.has(a.ev) || typeof a.name !== 'string' || ids.has(a.id)) return 'athlete'; ids.add(a.id);

@@ -5,7 +5,7 @@ import { SIGN, TONE } from '../data/tones';
 import { LOADS, blockOf, type BlockId } from '../data/training';
 import { ahead, beds, boarders, choose, touching } from '../sim/athletes';
 import * as G from '../sim/game';
-import { bestAt, better, dropWhy, hereNow, whereOf, worksAt, worksFor } from '../sim/place';
+import { bestAt, better, crowd, dropWhy, whereOf, worksAt, worksFor } from '../sim/place';
 import type { Athlete, Building, Game, Load } from '../sim/types';
 import { yearOf } from '../sim/world';
 import { S, act, ui, type Panel } from '../store';
@@ -31,12 +31,13 @@ export function Bubbles({ g }: { g: Game }) {
   }, [g, g.t]);
   const who = c ? g.athletes.find((a) => a.id === c.id) : undefined, W = useMemo(() => (who ? worksFor(g, who) : null), [who, g.t]); // eslint-disable-line
   const std = standardLevel(yearOf(g)), houses = g.buildings.filter((b) => BUILDINGS[b.b].group !== 'looks'), bed = who && whereOf(g, { ...who, block: 'rest' });
+  const busy = crowd(g), homes = new Map<number, number>(); for (const a of g.athletes) { const h = a.team ? undefined : G.homeFor(g, a); if (h) homes.set(h.id, (homes.get(h.id) ?? 0) + 1); }
   return <div className={`bubbles ${c ? 'carrying' : ''}`} ref={box}>
     {houses.map((b) => {
       const d = BUILDINGS[b.b];
       if (who && W) { const on = c!.over === b.id, w0 = bestAt(g, who, b, W), w = w0 === 'rest' && !on && b.id !== bed?.id ? null : w0, why = dropWhy(g, who, b); return <div key={b.id} data-at="b" data-id={b.id} className={`bub offer ${w && !why ? 'yes' : 'no'} ${on ? 'on' : ''}`}><span className="pop" style={{ ['--tone' as string]: w && !why ? W[w].color : '#8a949a' }}><i className="ico"><Icon n={w && !why ? WORK[w] : SIGN[b.b]} s={26} /></i>{w && !why ? <em>{W[w].name}{w === 'rest' ? null : <Arrows n={W[w].arrows} />}</em> : on ? <em>{why}</em> : null}</span></div>; }
       const L = S.ui.lens; if (L) { const x = look(g, b, L); return <button type="button" key={b.id} data-at="b" data-id={b.id} className={`bub lens ${x?.c ?? 'dim'}`} aria-label={`${d.name}${x ? `: ${x.t}` : ''}`} onClick={() => { sfx.click(); ui({ panel: { k: 'building', id: b.id } }); }}><span className="pop"><i className="ico"><Icon n={SIGN[b.b]} s={x ? 24 : 18} /></i>{x && <em>{x.t}</em>}</span></button>; }
-      const n = d.sports ? hereNow(g, b).length : 0, used = d.room ? g.athletes.filter((a) => !a.team && G.homeFor(g, a)?.id === b.id).length : 0, full = !!d.room && b.lv > 0 && used > G.seats(g, b), idle = b.lv > 0 && !!d.joins && !G.wingOf(g, b), hold = G.waiting(g, b), dry = b.lv > 0 && !G.linked(g, b), old = b.lv > 0 && d.max > 1 && b.lv < std && b.wip === 0;
+      const n = d.sports ? busy.get(b.id) ?? 0 : 0, used = d.room ? homes.get(b.id) ?? 0 : 0, full = !!d.room && b.lv > 0 && used > G.seats(g, b), idle = b.lv > 0 && !!d.joins && !G.wingOf(g, b), hold = G.waiting(g, b), dry = b.lv > 0 && !G.linked(g, b), old = b.lv > 0 && d.max > 1 && b.lv < std && b.wip === 0;
       return <button type="button" key={b.id} data-at="b" data-id={b.id} className="bub" aria-label={`${d.name}${b.wip ? `, ${b.wip} months of building work` : ''}${n ? `, ${n} training` : ''}${dry ? ', no road' : ''}`} onClick={() => { sfx.click(); ui({ panel: { k: 'building', id: b.id } }); }}><span className="pop" style={{ ['--tone' as string]: TONE[b.b] }}><i className="ico"><Icon n={SIGN[b.b]} s={26} /></i>{b.wip > 0 ? <em className="wip"><Icon n={hold ? 'clock' : 'b-crane'} s={18} />{hold ? 'waits' : `${b.wip} mo`}</em> : n > 0 ? <em className={full ? 'full' : ''}>{n}</em> : null}{(dry || idle) && <u className="bad" title={dry ? 'No road' : 'Too far from its venue'}><Icon n="road" s={16} /></u>}{old && <u className="old" title="Out of date"><Icon n="up" s={16} /></u>}</span></button>;
     })}
     {!c && g.athletes.filter((a) => !a.team).map((a) => { const m = mood(g, a); return m ? <button type="button" key={`a${a.id}`} data-at="p" data-id={a.id} className={`emo ${m.c}`} title={`${a.name}: ${m.t}`} aria-label={`${a.name}: ${m.t}`} onClick={() => { sfx.click(); ui({ panel: { k: 'athlete', id: a.id, tab: m.go } as Panel }); }}><span><Icon n={m.i} s={20} /></span></button> : null; })}

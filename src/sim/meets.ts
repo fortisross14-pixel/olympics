@@ -150,6 +150,10 @@ export function suggest(g: Game, y: number): Entry[] {
   return l;
 }
 export const teamCost = (g: Game, entries: Entry[], y = g.next) => seats(g, party(g, entries)) * travelCost(g, y);
+/** What the trip would cost if everybody went. */
+export const tripNeed = (g: Game) => Math.max(1, g.athletes.reduce((n, a) => n + (a.team ? 4 : 1), 0)) * travelCost(g, g.next);
+/** Put money aside for the trip, or take all of it back with 0. */
+export function keepTrip(g: Game, to = tripNeed(g)): string | null { g.money += g.trip ?? 0; g.trip = undefined; if (!to) return null; const n = Math.min(to, Math.floor(g.money)); if (n < 1) return 'Not enough money'; g.money -= n; g.trip = n; return null; }
 /** The best team the travel money allows. */
 export function affordable(g: Game, y: number, floor = -99): Entry[] {
   const all = suggest(g, y), rate = (id: number) => dayRating(g, g.athletes.find((a) => a.id === id)!, y); let ids = [...new Set(all.flatMap((e) => e.ids))].sort((a, b) => rate(b) - rate(a)).filter((id) => rate(id) > floor);

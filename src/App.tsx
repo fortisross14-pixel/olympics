@@ -22,6 +22,7 @@ import { GamesView } from './ui/games';
 import { ModalView } from './ui/modals';
 import { PanelView } from './ui/panels';
 import { Start } from './ui/start';
+import { PLACES, openPlace, placeOf, waits } from './ui/side';
 import { Lines } from './ui/scenes';
 
 let campus: Campus | null = null;
@@ -76,7 +77,7 @@ function Top({ g }: { g: Game }) {
     <span className="date" aria-label={`${MONTHS[m]} ${y}`}><span className="plate mo">{MONTHS[m].slice(0, 3)}</span>{String(y).split('').map((d, i) => <span key={i} className="plate">{d}</span>)}</span>
     <div className="lane" title={`The ${g.next} Games in ${h.city}`}><div className="track">{yrs.map((q) => <i key={q} style={{ left: `${(((q - 1893) * 12 - from) / (to - from)) * 100}%` }}><small>{q}</small></i>)}<b ref={bar} className="run" /></div></div>
     <span className="host"><Flag c={h.nat} w={30} /><span><b>{h.city}</b><small>{war ? 'War' : left <= 0 ? 'Now' : left < 12 ? `${left} month${left === 1 ? '' : 's'} to go` : `${Math.floor(left / 12)} year${left >= 24 ? 's' : ''}${left % 12 ? ` ${left % 12} mo` : ''} to go`}</small></span></span>
-    <button type="button" className="fund" onClick={() => { sfx.click(); ui({ panel: { k: 'money' } }); }}><b><Coin v={g.money} /></b><small className={L.net < 0 ? 'neg' : ''}><Coin v={L.net} plus /> a month</small></button>
+    <button type="button" className="fund" onClick={() => { sfx.click(); ui({ panel: { k: 'money' } }); }}><b><Coin v={g.money} /></b><small className={L.net < 0 ? 'neg' : ''}><Coin v={L.net} plus /> a month</small></button>{!!g.trip && <button type="button" className="fund kept" title="Kept aside for the trip" onClick={() => { sfx.click(); ui({ panel: { k: 'money' } }); }}><b><Icon n="lock" s={16} />{Math.round(g.trip)}</b><small>for the trip</small></button>}
     <span className="trust" title="How much the committee believes in you. It sets the size of the state grant."><small>Trust</small><i><b style={{ width: `${g.trust}%` }} /></i><em>{Math.round(g.trust)}</em></span>
     <button type="button" className="ib" onClick={() => ui({ menu: true })} aria-label="Menu"><Icon n="menu" /></button></header>;
 }
@@ -108,11 +109,10 @@ function phase(g: Game): string {
   const m = G.monthsToGames(g); return m <= 2 ? `${g.next}: the Games are here` : m <= 12 ? `${g.next}: the year of the Games` : m <= 24 ? `${g.next}: earn the places` : m <= 36 ? `${g.next}: compete and compare` : `${g.next}: build and recruit`;
 }
 function Dock({ g }: { g: Game }) {
-  const p = S.ui.panel?.k, sp = S.ui.speed, group: Record<string, string> = { nationals: 'season', athlete: 'squad', sport: 'sports' }, cur = p ? group[p] ?? p : '';
-  const it: Array<['office' | 'build' | 'season' | 'trials' | 'squad' | 'coaches' | 'sports' | 'research' | 'world', string]> = [['office', 'Office'], ['build', 'Build'], ['season', 'Season'], ['trials', 'Trials'], ['squad', 'Athletes'], ['coaches', 'Coaches'], ['sports', 'Sports'], ['research', 'Research'], ['world', 'World']];
+  const cur = placeOf(S.ui.panel?.k)?.id, sp = S.ui.speed;
   // a dot means: something here is waiting for you
-  const jobs = todo(g), dot: Record<string, string | false> = { office: jobs.some((x) => x.tone === 'bad') && 'Something is wrong', coaches: g.athletes.length > 0 && g.athletes.some((a) => a.coach === undefined) && g.coaches.some((c) => G.usedBy(g, c) < G.roomOf(c)) && 'Someone has no coach', trials: g.wanted.some((w) => !G.signWhy(g, w.p)) ? 'Someone is ready to join' : !g.jobs.length && G.placesLeft(g) > 0 && g.t - Math.max(-6, ...Object.values(g.trialLog)) > 20 && 'No trials for a long time', research: G.canStudy(g) && !g.study.length && G.projects(g).some((m) => !G.studyWhy(g, m)) && 'Nobody is researching' };
-  return <nav className="dock"><div className="tabs">{it.map(([k, n]) => <button type="button" key={k} className={cur === k ? 'on' : ''} aria-pressed={cur === k} onClick={() => { sfx.click(); ui({ panel: cur === k ? null : ({ k } as Panel), placing: null, brush: null }); }}><Icon n={k} s={26} />{n}{dot[k] && <i className="dot" title={dot[k] as string} />}</button>)}</div>
+  const jobs = todo(g), dot = (waits.dot = { office: jobs.some((x) => x.tone === 'bad') && 'Something is wrong', coaches: g.athletes.length > 0 && g.athletes.some((a) => a.coach === undefined) && g.coaches.some((c) => G.usedBy(g, c) < G.roomOf(c)) && 'Someone has no coach', trials: g.wanted.some((w) => !G.signWhy(g, w.p)) ? 'Someone is ready to join' : !g.jobs.length && G.placesLeft(g) > 0 && g.t - Math.max(-6, ...Object.values(g.trialLog)) > 20 && 'No trials for a long time', research: G.canStudy(g) && !g.study.length && G.projects(g).some((m) => !G.studyWhy(g, m)) && 'Nobody is researching' } as typeof waits.dot);
+  return <nav className="dock"><div className="tabs">{PLACES.map((q) => { const hit = q.tabs.find((t) => dot[t[0]]); return <button type="button" key={q.id} className={cur === q.id ? 'on' : ''} aria-pressed={cur === q.id} onClick={() => { sfx.click(); if (cur === q.id) ui({ panel: null }); else openPlace(q, hit?.[0]); }}><Icon n={q.icon} s={28} />{q.name}{hit && <i className="dot" title={dot[hit[0]] as string} />}</button>; })}</div>
     <div className="time"><button type="button" className={`go ${sp ? 'going' : ''}`} onClick={() => { sfx.click(); setSpeed(sp ? 0 : S.ui.last); }} aria-label={sp ? 'Pause' : 'Play'}><Icon n={sp ? 'pause' : 'play'} s={30} /></button><div className="speeds" role="radiogroup" aria-label="Speed">{([1, 2, 3] as const).map((n) => <button type="button" key={n} role="radio" aria-checked={sp === n} className={sp === n ? 'on' : ''} onClick={() => { sfx.click(); setSpeed(n); }} aria-label={`Speed ${n}`}>{'›'.repeat(n)}</button>)}<button type="button" onClick={() => { sfx.click(); skipAhead(); }} aria-label="Straight to the next decision" title="Straight to the next decision (N)"><Icon n="next" s={24} /></button></div></div></nav>;
 }
 /** The bar under the building that is being placed: big enough for thumbs, and it never moves. */

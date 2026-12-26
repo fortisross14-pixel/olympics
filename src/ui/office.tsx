@@ -20,7 +20,7 @@ export function forecastOf(g: Game) {
 export function OfficePanel({ g }: { g: Game }) {
   const l = todo(g), F = g.athletes.length ? forecastOf(g) : null, ms = G.upcoming(g, 3), plan = G.upcoming(g, 9).map((m) => ({ t: m.t, cost: m.kind === 'tour' ? 0 : G.meetCost(g, m, G.goers(g, m).map((a) => a.id)) })), money = G.outlookMoney(g, 24, plan), low = Math.min(...money.map((x) => x[1])), id = identity(g), four = g.goal?.kind === 'finish', news = [...g.toasts].reverse().slice(0, 14), last = g.toasts.at(-1)?.id ?? 0;
   useEffect(() => { if (last > g.read) { g.read = last; } }, [last, g]);
-  return <Side wide title="Office" tools={id && <span className="tool ident" title={id.why}>{id.name}</span>}><div className="cols">
+  return <Side wide title="The committee" tools={id && <span className="tool ident" title={id.why}>{id.name}</span>}><div className="cols">
     <div>
       <h3>To do</h3>
       {l.length ? <ul className="todo">{l.map((x) => <li key={x.t}><button type="button" className={x.tone} onClick={() => goTo(x.go)}><span><b>{x.t}</b>{x.s && <small>{x.s}</small>}</span><Icon n="up" s={18} /></button></li>)}</ul> : <p className="lead">All quiet. Let time run.</p>}

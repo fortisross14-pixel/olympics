@@ -11,7 +11,7 @@ import { assign, assignBest, craftFrom } from './coaching';
 import { recordable, revive } from './contest';
 import { ageOf, around, askMet, eventOffset, beds, boarders, coachFee, compOf, costScale, dayRating, delegate, eligible, homeOf, levelOf, lift, liftCap, makeCoach, placesOf, wingOf, note, progress, recruits, setEvent, sizeOf, starsFor, trialEvents, trialKey, makeTeam, modSum, openSports, pair, quality, toast, trainMonth, setBlock, suggestBlock } from './athletes';
 import { addMark, project, qualWhy, qualified, secondOf, seats } from './marks';
-import { closeMeet, fillClubs, finishEvent, holdMeets, playOut, simGames, startEvent, suggest } from './meets';
+import { closeMeet, keepTrip, fillClubs, finishEvent, holdMeets, playOut, simGames, startEvent, suggest } from './meets';
 import { administration, count, dealsGames, dealsYear, debt, frozen, ledger, newOffers, progsMonth, takeLoan, takeOffer } from './money';
 import { TRUST, agreed, deskCount, leastPlaces, makePact, offersFor, pactSports, peopleOf, placesLeft, sportsFor } from './pact';
 import { coachesHold } from './nationals';
@@ -77,7 +77,7 @@ export function newGame(nat: string, seed = Math.floor(Math.random() * 1e9), gif
 const extras = (seed: number, from: number, hard: 1 | 2 | 3) => ({ wk: 0, jobs: [] as Game['jobs'], roads: [] as number[], rs: (seed * 2654435 + 97) >>> 0, hard, from, plans: {}, habit: {}, watch: {}, nats: [], natLog: [], purse: 0, pact: { k: 1, places: 0, max: 0, sports: [], coaches: 2, asked: [] } as Game['pact'], clubs: {}, circuit: [], deals: [], offers: [], loan: null, loans: -999, admin: 0, progs: {}, fund: {}, staff: {}, duty: {}, nations: {}, chase: {}, side: null, years: [], read: 0, recent: [] as string[] });
 
 export function startCycle(g: Game, next = g.next): void {
-  g.next = next; g.side = null; g.plans = {}; g.purse = 0;
+  keepTrip(g, 0); g.next = next; g.side = null; g.plans = {}; g.purse = 0;
   for (const a of g.athletes) { a.qs = {}; a.tix = {}; a.inq = {}; }
   g.route = Math.floor(R(g)() * 3) as 0 | 1 | 2;
   // no Games, no negotiation: the old agreement runs on
@@ -135,7 +135,7 @@ function turn(g: Game): void {
   const y = yearOf(g), m = monthOf(g), r = R(g), war = isWar(y, m), G = gamesT(g.next);
   smallMeets(g);
   studyMonth(g); wantedMonth(g); moods(g); progsMonth(g);
-  if (g.money < 0) { debt(g); if (g.side?.k === 'solvent') g.side.lost = true; }
+  if (g.money < 0 && g.trip) keepTrip(g, 0); if (g.money < 0) { debt(g); if (g.side?.k === 'solvent') g.side.lost = true; }
   if (run && g.admin <= g.t) toast(g, 'The books are yours again.', 'good');
   if (m === 0) newYear(g);
   if (m === 1 && !war) scoutPlans(g);
@@ -148,7 +148,7 @@ function turn(g: Game): void {
   if (g.t >= G) {
     if (off) cancelled(g, off);
     else if (g.skipGames) { g.history.push({ y: g.next, city: hostOf(g.next).city, table: {}, ev: simGames(g, g.next), off: 'boycott' }); tallyTable(g); g.skipGames = undefined; endCycle(g); }
-    else g.modals.push({ k: 'select' });
+    else { keepTrip(g, 0); g.modals.push({ k: 'select' }); }
   }
 }
 /** Somebody knocks at the gate and asks for a chance, usually somebody good. */
