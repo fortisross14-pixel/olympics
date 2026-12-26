@@ -28,7 +28,7 @@ function profile(pts: Pts): (y: number) => number {
     return (2 * t3 - 3 * t2 + 1) * ys[i] + (t3 - 2 * t2 + t) * h * m[i] + (-2 * t3 + 3 * t2) * ys[i + 1] + (t3 - t2) * h * m[i + 1];
   };
 }
-const G = (x: number, c: number, w: number) => Math.exp(-(((x - c) / w) ** 2));
+export const G = (x: number, c: number, w: number) => Math.exp(-(((x - c) / w) ** 2));
 
 export interface HeadShape {
   W: (y: number) => number; F: (y: number) => number; B: (y: number) => number;
@@ -181,7 +181,7 @@ function faceTexture(k: Look): THREE.CanvasTexture {
 const noise3 = (x: number, y: number, z: number) => Math.sin(x * 1.7 + Math.sin(y * 2.3) * 1.3) * Math.sin(y * 1.9 + Math.sin(z * 2.1) * 1.2) * Math.sin(z * 1.8 + Math.sin(x * 2.6));
 
 /** Hair thickness (in head units) above the skin at a point of the head; negative hides the shell. */
-function hairField(s: HeadShape): (p: THREE.Vector3, front: boolean) => number {
+export function hairField(s: { look: Look }): (p: THREE.Vector3, front: boolean) => number {
   const k = s.look, st = k.hairStyle, r = rng(k.seed + 5);
   const part = (r() < 0.5 ? -1 : 1) * 0.28, hl = 0.56 + r() * 0.07 + (k.sex === 'W' ? 0.02 : 0);
   const isLong = ['bob', 'long', 'waves'].includes(st), tight = ['bun', 'ponytail', 'braid', 'rows', 'puffs'].includes(st);
@@ -221,7 +221,7 @@ function hairField(s: HeadShape): (p: THREE.Vector3, front: boolean) => number {
   };
 }
 
-function beardField(k: Look): ((x: number, y: number, a: number) => number) | null {
+export function beardField(k: Look): ((x: number, y: number, a: number) => number) | null {
   const my = -0.575, mw = 0.2 * k.mouthW, nb = -0.36 * k.noseLen;
   const lf = k.lipFull ** 0.7;
   const open = (x: number, y: number) => smooth(0.75, 1.35, (x / (mw * 1.12)) ** 2 + ((y - my + 0.02) / (0.105 * lf)) ** 2);
@@ -244,9 +244,9 @@ function beardField(k: Look): ((x: number, y: number, a: number) => number) | nu
   }
 }
 
-const eyeMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.18, metalness: 0 });
+export const eyeMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.18, metalness: 0 });
 export const partMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0 });
-const hairMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.02 });
+export const hairMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.02 });
 
 export interface HeadParts { group: THREE.Group; dispose: () => void }
 

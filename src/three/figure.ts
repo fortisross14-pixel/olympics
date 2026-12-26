@@ -3,16 +3,14 @@ import { clamp, smooth } from '../sim/rng';
 import type { Outfit, Rig, Wear } from './body';
 import { buildHead } from './head';
 import type { Look } from './look';
+import { buildFace, type FaceData, type Seat } from './face';
+import { cut, split, type Edge, type P, type Tri } from './cut';
 
 /** A sculpted body, prepared by tools/rig-body.py. Height 1, feet on the ground, facing +z, arms held away. */
 export interface BodyData { pos: number[]; idx: number[]; /** the same points with fewer triangles, for people seen from far away */ low: number[]; k: number[]; w: number[]; arm: number[]; leg: number[]; joints: Record<string, [number, number, number]>; /** helpers that turn half as far as a joint: [name, the part above, the part below] */ half: Array<[string, string, string]>; crotch: number; pit: [number, number]; woman: boolean }
 const NAMES = ['hips', 'chest', 'head', 'armL', 'armR', 'foreL', 'foreR', 'handL', 'handR', 'legL', 'legR', 'shinL', 'shinR', 'footL', 'footR'] as const;
 type Name = (typeof NAMES)[number];
 
-/** One point of the surface with all it needs to be cut, moved and coloured. */
-interface P { x: number; y: number; z: number; nx: number; ny: number; nz: number; arm: number; leg: number; k: number[]; w: number[] }
-/** Positive inside the garment. The surface is cut exactly where it crosses zero, so hems are clean lines. */
-type Edge = (p: P) => number;
 export interface Garment {
   color: string; in: Edge[];
   /** how far it stands off the skin, in body heights */
@@ -26,27 +24,6 @@ export interface Garment {
   /** how much cloth beyond the hem takes part in the smoothing */
   spare?: number;
 }
-type Tri = [P, P, P];
-
-const mix = (a: P, b: P, t: number): P => {
-  const l = (u: number, v: number) => u + (v - u) * t, w = new Map<number, number>();
-  a.k.forEach((k, i) => w.set(k, (w.get(k) ?? 0) + a.w[i] * (1 - t))); b.k.forEach((k, i) => w.set(k, (w.get(k) ?? 0) + b.w[i] * t));
-  const top = [...w].sort((p, q) => q[1] - p[1]).slice(0, 4), sum = top.reduce((n, q) => n + q[1], 0) || 1; while (top.length < 4) top.push([0, 0]);
-  return { x: l(a.x, b.x), y: l(a.y, b.y), z: l(a.z, b.z), nx: l(a.nx, b.nx), ny: l(a.ny, b.ny), nz: l(a.nz, b.nz), arm: l(a.arm, b.arm), leg: l(a.leg, b.leg), k: top.map((q) => q[0]), w: top.map((q) => q[1] / sum) };
-};
-/** Split the surface along an edge: the part inside, and the part outside. Both share the points on the line. */
-function split(l: Tri[], f: Edge): [Tri[], Tri[]] {
-  const yes: Tri[] = [], no: Tri[] = [], made = new Map<P, Map<P, P>>(), val = new Map<P, number>();
-  const at = (p: P) => { let v = val.get(p); if (v === undefined) val.set(p, (v = f(p) || 1e-9)); return v; };
-  const between = (a: P, b: P) => { let q = made.get(a)?.get(b); if (!q) { const fa = at(a), fb = at(b); q = mix(a, b, clamp(fa / (fa - fb), 0.02, 0.98)); for (const [u, v] of [[a, b], [b, a]]) { let m = made.get(u); if (!m) made.set(u, (m = new Map())); m.set(v, q); } } return q; };
-  for (const t of l) {
-    const v = t.map(at), n = v.filter((q) => q > 0).length; if (n === 3) { yes.push(t); continue; } if (!n) { no.push(t); continue; }
-    const Y: P[] = [], N: P[] = []; for (let i = 0; i < 3; i++) { const j = (i + 1) % 3; (v[i] > 0 ? Y : N).push(t[i]); if (v[i] > 0 !== v[j] > 0) { const q = between(t[i], t[j]); Y.push(q); N.push(q); } }
-    for (const [poly, out] of [[Y, yes], [N, no]] as const) for (let i = 2; i < poly.length; i++) out.push([poly[0], poly[i - 1], poly[i]]);
-  }
-  return [yes, no];
-}
-const cut = (l: Tri[], f: Edge) => split(l, f)[0];
 /** How wide the trunk, the arms and the legs are along their length, and how wide cloth hanging over them would be. */
 interface Girth { at: (t: number) => { x: number; z: number; r: number; hang: number } }
 interface Shape { tris: [Tri[], Tri[]]; arm: Girth; leg: Girth; trunk: (y: number) => { z: number; w: number; f: number; b: number; W: number; F: number; B: number } }
@@ -123,7 +100,7 @@ class Half extends THREE.Bone {
 }
 const DOWN = new THREE.Vector3(0, -1, 0);
 const clothMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide });
-export function buildFigure(d: BodyData, k: Look, kit: Kit, detail: 0 | 1 | 2 = 2): Rig {
+export function buildFigure(d: BodyData, k: Look, kit: Kit, detail: 0 | 1 | 2 = 2, face?: FaceData): Rig {
   const H = k.height, S = shapeOf(d), J = (n: Name) => new THREE.Vector3(...d.joints[n]), bone = Object.fromEntries(NAMES.map((n) => [n, new THREE.Bone()])) as Record<Name, THREE.Bone>;
   // --- joints at rest: standing, arms and legs straight down, like the athletes the game already animates ---
   const len = (a: Name, b: Name) => J(a).distanceTo(J(b)), foot = J('footL').y, hipY = foot + len('shinL', 'footL') + len('legL', 'shinL');
@@ -141,10 +118,10 @@ export function buildFigure(d: BodyData, k: Look, kit: Kit, detail: 0 | 1 | 2 = 
   for (const [, up, low] of d.half) { const a = NAMES.indexOf(up as Name), b = NAMES.indexOf(low as Name), h = new Half(all[b], turn[a].clone().invert().multiply(turn[b]).invert(), low.startsWith('arm') ? away[low.slice(-1) as 'L' | 'R'].quaternion : new THREE.Quaternion()); h.position.copy(low.startsWith('arm') ? away[low.slice(-1) as 'L' | 'R'].position : all[b].position); all[a].add(h); all.push(h); bind.push(new THREE.Matrix4().compose(J(low as Name).multiplyScalar(H), turn[a], one).invert()); }
   const root = new THREE.Group(); root.add(bone.hips); const sk = new THREE.Skeleton(all, bind), unit = new THREE.Matrix4().makeScale(H, H, H), out = new Sewn(), low = detail === 0, { clothes } = kit, shoes = kit.shoes;
   // --- the body up to the neck, tucked in under the cloth and left out where nothing of it shows ---
-  const nk = d.joints.head, neck: Edge = (p) => nk[1] + 0.036 - p.y + 0.35 * (nk[2] - p.z), base = cut(S.tris[low ? 1 : 0], neck), inside = (c: Garment, p: P) => { let m = 1; for (const f of c.in) { m = Math.min(m, f(p)); if (m < -0.1) return m; } return m; };
+  const nk = d.joints.head, neck: Edge = (p) => nk[1] + (face ? 0.044 : 0.036) - p.y + 0.35 * (nk[2] - p.z), base = cut(S.tris[low ? 1 : 0], neck), inside = (c: Garment, p: P) => { let m = 1; for (const f of c.in) { m = Math.min(m, f(p)); if (m < -0.1) return m; } return m; };
   const under = (p: P, from: number) => { let m = -1; for (let i = from; i < clothes.length; i++) m = Math.max(m, inside(clothes[i], p)); if (kit.skirt && p.arm < 0) m = Math.max(m, Math.min(d.joints.hips[1] - p.y, (kit.skirt.to * 2 - 0.06 - p.leg) * 0.24)); return m; };
   const tuck = (from: number) => (p: P) => Math.max(0.008 * smooth(0.001, 0.012, under(p, from)), shoes ? 0.016 * smooth(2.0, 2.14, p.leg) : 0), shown = (l: Tri[], from: number) => l.filter((t) => !t.every((p) => under(p, from) > 0.02 || (shoes && p.leg > 2.2) || (kit.gloves && p.arm > 1.98)));
-  lay(out, [[shown(base, 0), k.skin]], 0, tuck(0));
+  lay(out, [[shown(base, 0), k.skin]], 0, (p) => tuck(0)(p) + (face ? 0.011 * smooth(0.02, 0.002, neck(p)) : 0)); // the top of the neck slips inside the head
   clothes.forEach((c, i) => {
     let l = shown(base, i + 1).filter((t) => !t.every((p) => inside(c, p) < -(c.spare ?? 0.016))); if (!l.length) return; l = weave(l, c.off, c.hang ? 0.35 : 0.75, Math.round((c.calm ?? 0) * (low ? 0.4 : 1)), c.hang ? (p) => drape(S, d, p, c.hang!) : null); for (const f of c.in) l = cut(l, f);
     const parts: Array<[Tri[], string]> = []; for (const m of c.marks ?? []) { let yes = l; const no: Tri[] = []; for (const f of m.in) { const [a, b] = split(yes, f); yes = a; no.push(...b); } parts.push([yes, m.color]); l = no; } parts.unshift([l, c.color]);
@@ -157,7 +134,9 @@ export function buildFigure(d: BodyData, k: Look, kit: Kit, detail: 0 | 1 | 2 = 
   if (kit.skirt) skirt(out, S, d, kit.skirt, low);
   const m = new THREE.SkinnedMesh(out.build(), clothMat); m.bind(sk, unit); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; root.add(m);
   // --- head: still the game's own, until the sculpted faces arrive ---
-  const R = 0.137 * (1 + (H / 1.78 - 1) * 0.4), hd = buildHead(k, detail); hd.scale.setScalar(R); hd.position.set(0, R * 0.93 + 0.032 * H, R * 0.16); bone.head.add(hd);
+  const R = (face ? 0.131 : 0.137) * (1 + (H / 1.78 - 1) * 0.4), hz = face ? 0.2 : 0.16; let seat: Seat | undefined;
+  if (face) { seat = { w: 0, f: -9, b: 9 }; for (const t of S.tris[0]) for (const p of t) if (p.arm < 0 && Math.abs(p.y - nk[1] - 0.027) < 0.007) { const z = ((p.z - nk[2]) * H) / R - hz; seat.w = Math.max(seat.w, (Math.abs(p.x) * H) / R); seat.f = Math.max(seat.f, z); seat.b = Math.min(seat.b, z); } }
+  const hd = face ? buildFace(face, k, detail, seat) : buildHead(k, detail); hd.scale.setScalar(R); hd.position.set(0, R * 0.93 + 0.032 * H, R * hz); bone.head.add(hd);
   return { root, ...(bone as unknown as Omit<Rig, 'root' | 'hipY' | 'scale' | 'look'>), hipY: hipY * H, scale: 1, look: k };
 }
 
@@ -214,7 +193,7 @@ export function dress(d: BodyData, wear: Wear): Kit {
   const belt = (color: string, y = waist + 0.004, h = 0.013, off = 0.013, hang = 0.6): Garment => ({ color, off, calm: 12, hang, spare: 0.07, in: [noArm, ...band(y - h, y + h)] });
   const suitW = (color: string, sleeve = false, marks?: Garment['marks']): Garment => ({ color, off: 0.003, calm: 2, marks, in: sleeve ? [armTo(1.94), (p) => (p.arm > 0 ? 1 : legLine(d, 0.75)(p)), collar(d, 0.052, 0.045)] : [noArm, collar(d, 0.056, 0.075, 0.07, 1), sleeveless(d, 0.6), legLine(d, 0.75)] });
   const jacket = (color: string, open: number, lapel: string, hem = d.crotch + 0.012): Garment[] => [{ color, off: (p) => (p.arm > 0.02 ? 0.0125 : 0.0165) + 0.004 * smooth(0, 0.25, p.leg), calm: 14, hang: 1, in: [aboveT(hem), armTo(1.97), collar(d, 0.04, 0.012, 0.004), vee(open, 0.24)], marks: [{ color: lapel, in: [noArm, (p) => p.y - open + 0.012, (p) => Math.min(0.016 - vee(open, 0.24)(p), p.z - 0.004)] }] }];
-  const shirt = (color: string): Garment => ({ color, off: 0.0055, calm: 8, in: [above(waist), armTo(2.06), collar(d, 0.034, 0.006, 0.001)] }), tie = (color: string): Garment => ({ color, off: 0.011, calm: 6, in: [above(waist + 0.06), (p) => p.z - 0.015, (p) => 0.0115 - Math.abs(p.x) - 0.004 * smooth(d.joints.head[1] - 0.05, d.joints.head[1] - 0.02, p.y), below(d.joints.head[1] - 0.004)] });
+  const shirt = (color: string): Garment => ({ color, off: 0.0055, calm: 8, in: [above(waist), armTo(2.06), collar(d, 0.036, 0.006, 0.001)] }), tie = (color: string): Garment => ({ color, off: 0.011, calm: 6, in: [above(waist + 0.06), (p) => p.z - 0.015, (p) => 0.0115 - Math.abs(p.x) - 0.004 * smooth(d.joints.head[1] - 0.05, d.joints.head[1] - 0.02, p.y), below(d.joints.head[1] - 0.004)] });
   const pair = (color: string, sole = '#f2f0ea') => ({ color, sole });
   switch (o) {
     case 'track': return old ? { shoes: pair('#4a3020', '#241a14'), clothes: [socks(1.55, dark), tee(white, 0.55, [stripe(main)]), shorts(main, 0.86)] }
