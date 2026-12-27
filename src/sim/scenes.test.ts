@@ -1,21 +1,23 @@
 import { expect, test } from 'vitest';
 import { SCENES } from '../data/scenes';
-import { giftsFor } from '../data/gifts';
-import { SPORTS, eventOf, type SportId } from '../data/sports';
-import { botPlay, type Policy } from './bot';
+import { BUILDINGS } from '../data/buildings';
+import { SPORTS, eventOf } from '../data/sports';
 import * as G from './game';
+import { passes, start } from './scenes.check';
 import { readSave } from './valid';
 
-const start = (i: number, seed: number) => { const s = SCENES[i]; return G.newGame(s.nat, seed, giftsFor(s.nat), { from: s.from, scene: s }); };
-const VENUES = [['gym'], ['tennis', 'gym'], ['combat']] as const;
 test('every challenge starts with what its card says', () => {
-  SCENES.forEach((s, i) => {
-    const g = start(i, 5); expect(g.sc!.id).toBe(s.id); expect(g.athletes.length).toBe(s.crew.filter((h) => !h.waits).length); expect(g.wanted.length).toBe(s.crew.filter((h) => h.waits).length); expect(g.coaches.length).toBe(s.coach.length);
-    for (const b of g.buildings) expect(G.linked(g, b)).toBe(true); for (const h of s.crew) expect(eventOf(h.ev).from).toBeLessThanOrEqual(s.last); for (const x of s.sports ?? []) expect(SPORTS[x]).toBeTruthy();
+  for (const s of SCENES) {
+    const g = start(s.id, 5); expect(g.sc!.id).toBe(s.id); expect(s.goals.length).toBe(3); expect(G.landOf(g)).toBeTruthy();
+    if (!s.any) { const here = s.crew.filter((h) => !h.waits).length; if (s.fill) expect(g.athletes.length).toBeGreaterThan(here + 5); else expect(g.athletes.length).toBe(here); expect(g.wanted.length).toBe(s.crew.length - here); expect(g.coaches.length).toBe(s.coach.length); expect(g.buildings.length).toBe(s.put.length + (s.more?.length ?? 0)); }
+    if (s.sports) { expect(g.athletes.length).toBeLessThanOrEqual(g.pact.places); expect(g.coaches.length).toBeLessThanOrEqual(g.pact.coaches); expect(g.athletes.filter((a) => a.coach === undefined)).toEqual([]); }
+    for (const b of g.buildings) { const p = G.sizeOf(b), at = `${s.id} ${b.b}`; expect(b.x + p.w <= G.landOf(g).w && b.z + p.d <= G.landOf(g).d, at).toBe(true); expect(b.lv, at).toBeLessThanOrEqual(BUILDINGS[b.b].max); expect(G.linked(g, b), at).toBe(true); for (const o of g.buildings) if (o.id > b.id) { const q = G.sizeOf(o); expect(b.x < o.x + q.w && b.x + p.w > o.x && b.z < o.z + q.d && b.z + p.d > o.z, `${at} on ${o.b}`).toBe(false); } }
+    for (const h of s.crew) expect(eventOf(h.ev).from).toBeLessThanOrEqual(s.last); for (const x of s.sports ?? []) expect(SPORTS[x]).toBeTruthy();
     expect(G.gradeOf(G.sceneLines(g))).toBe(0); expect(readSave(JSON.stringify(g)).ok).toBe(true);
-  });
+  }
 });
-SCENES.forEach((s, i) => test(`challenge ${s.id}`, () => {
-  const rate = (policy: Policy, N: number, first?: SportId[]) => { const n = [0, 0, 0, 0]; let money = 0; for (let k = 0; k < N; k++) { const g = start(i, 100 + k * 31); botPlay(g, { venues: [...VENUES[i]], policy, dry: true, first }, s.last + 1); expect(g.sc!.end, 'graded').toBeTruthy(); n[g.sc!.grade!]++; money += g.money; } console.log(`SCENE ${s.id} ${policy}: none ${n[0]}, bronze ${n[1]}, silver ${n[2]}, gold ${n[3]} of ${N}, money ${Math.round(money / N)}`); return (N - n[0]) / N; };
-  const good = rate('sensible', 40, i === 1 ? ['tennis'] : undefined), poor = rate('novice', 40); expect(good).toBeGreaterThan([0.75, 0.35, 0.4][i]); expect(good).toBeGreaterThan(poor - 0.03);
-}, 100000));
+test('the legacy can be played with any country', () => { const g = start('legacy', 3, 'KEN'); expect(g.nat).toBe('KEN'); expect(g.athletes).toEqual([]); expect(g.modals.some((m) => m.k === 'cycle')).toBe(true); expect(G.sceneLines(g).map((l) => l.of)).toEqual([200, 10, 10]); });
+passes('first-medal', { N: 40, least: 0.75 });
+passes('against-odds', { N: 40, least: 0.35, venues: ['tennis', 'gym'], first: ['tennis'] });
+passes('nation-of-swords', { N: 40, least: 0.4 });
+passes('across-the-ocean', { N: 16, least: 0.6 });

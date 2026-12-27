@@ -22,6 +22,7 @@ import { Scout } from './trials';
 import { Applicant } from './coaches';
 import { Agreement } from './pact';
 import { NatResult } from './nationals';
+import { Meeting } from './board';
 import { Brief, SceneEnd } from './scenes';
 import { inWords } from './training';
 
@@ -33,6 +34,7 @@ export function ModalView({ g }: { g: Game }) {
   switch (m.k) {
     case 'welcome': return <Welcome g={g} />;
     case 'cycle': return <Agreement key={m.year} g={g} m={m} />;
+    case 'board': return <Meeting key={g.t} g={g} m={m} />;
     case 'crisis': return <Crisis g={g} />;
     case 'news': return <Card title={m.title} tone={m.tone} foot={<Btn kind="main" on={shift}>Continue</Btn>}><p className="lead">{m.text}</p></Card>;
     case 'scout': return <Scout g={g} list={m.list} title={m.title} show={m.show} />;

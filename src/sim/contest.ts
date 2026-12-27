@@ -1,3 +1,4 @@
+import { sceneOf } from '../data/scenes';
 import { COMBAT, SPORTS, eventOf, goldLevel, type EventDef, type Tactic } from '../data/sports';
 import { hostOf } from '../data/methods';
 import { dayRating, eventOffset, rateParts } from './athletes';
@@ -33,8 +34,8 @@ export function makeContest(g: Game, ev: EventDef, ids: number[], o: { big: numb
     list.push({ key: a.id, name: a.team ? a.name : p ? `${short(a.name)} and ${short(p.name)}` : a.name, nat: g.nat, seed: a.seed, sex: a.sex, born: a.born, me: true, ath: a.id, mate: p ? { seed: p.seed, born: p.born } : undefined,
       r: dayRating(g, a, o.venue ?? year) + eventOffset(a, ev) , nerve: a.nerve, big: a.trait === 'bigday' ? 2.4 : a.trait === 'nervy' ? -2.4 : 0, g: a.g, marks: [], best: null, total: 0, place: 0, dmg: 0, habit: a.seed % 3, seedNo: 0, why: rateParts(g, a, o.venue ?? year) });
   }
-  const per: Record<string, number> = {};
-  const riv = ((o.clubs ? g.clubs[ev.id] : g.rivals[ev.id]) ?? []).map((q) => ({ q, v: rivalNow(q, ev.sport, y) + gauss(r) * 0.9 + (o.clubs ? 0 : [0, -1.3, 0, 1.3][g.hard]) })).sort((a, b) => b.v - a.v);
+  const per: Record<string, number> = {}, foes = (g.sc && !g.sc.end && sceneOf(g.sc.id)?.foes) || 0;
+  const riv = ((o.clubs ? g.clubs[ev.id] : g.rivals[ev.id]) ?? []).map((q) => ({ q, v: rivalNow(q, ev.sport, y) + gauss(r) * 0.9 + (o.clubs ? 0 : [0, -1.3, 0, 1.3][g.hard] + foes) })).sort((a, b) => b.v - a.v);
   const skip = o.big === 2 && year === 1980 ? ['USA', 'GER', 'JPN', 'CAN', 'KEN'] : o.big === 2 && year === 1984 ? ['RUS', 'HUN', 'BUL', 'POL', 'CUB', 'CZE'] : [];
   for (const { q, v } of riv) {
     if (list.length >= 8) break;

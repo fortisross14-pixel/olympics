@@ -30,6 +30,7 @@ export function answer(g: Game, st: BotStyle, log?: (g: Game) => void): void {
       g.modals.shift();
     } else if (m.k === 'select') { g.modals.shift(); const e = G.affordable(g, g.next, goldLevel(g.next) - (pol === 'novice' ? 30 : 13)), why = G.openGames(g, e); if (why) throw new Error(`team refused: ${why}`); }
     else if (m.k === 'card') { const c = CARDS.find((x) => x.id === m.id)!, r = R(g), gentle = (k: 'a' | 'b') => (c[k].fx.skip || c[k].fx.risk?.[1].ban ? -5 : 0) + (c[k].fx.money ?? 0) * 0.02 + (c[k].fx.morale ?? 0) * 0.05; g.modals.shift(); const k = pol === 'novice' || pol === 'reckless' ? (r() < 0.5 ? 'a' : 'b') : gentle('a') >= gentle('b') ? 'a' : 'b'; G.applyFx(g, c[k].fx, g.athletes.find((a) => a.id === m.ath)); }
+    else if (m.k === 'board') { const care = ['rooms', 'fund', 'hall', 'works', 'camp', 'guest', 'masseur', 'heir', 'visit', 'watch', 'host', 'women', 'school', 'dinner', 'sundays', 'titles', 'pledge', 'home'], l = m.list.map((x, i) => ({ x, i })).filter((q) => !G.motionWhy(g, q.x) && (pol === 'reckless' || q.x.cost < g.money * 0.6)), c = pol === 'novice' || pol === 'reckless' ? l[Math.floor(R(g)() * (l.length + 1))] : l.sort((p, q) => care.indexOf(p.x.id) - care.indexOf(q.x.id))[0]; if (!c || G.backMotion(g, c.i)) G.closeBoard(g); }
     else if (m.k === 'method') { G.bringHome(g, m.ids[0]); g.modals.shift(); }
     else if (m.k === 'cycle') sign(g, st, pol);
     else if (m.k === 'crisis') { g.modals.shift(); if (G.takeLoan(g)) G.administration(g); }

@@ -89,14 +89,21 @@ export interface Legend { id: number; seed: number; name: string; sex: 'M' | 'W'
 export interface CardChoice { label: string; result: string; fx: Fx }
 export interface Fx { money?: number; trust?: number; morale?: number; skill?: number; injury?: number; nerve?: number; fat?: number; prospect?: number; ban?: number; leave?: boolean; monthly?: number; form?: number; fame?: number; risk?: [number, Fx, string]; skip?: boolean; pot?: number }
 /** A challenge under way: who came as a youngster, and once it is over the grade and how each condition ended. */
-export interface SceneState { id: string; young: number[]; end?: Array<{ got: number; of: number; ok: boolean }>; grade?: 0 | 1 | 2 | 3; y?: number }
+export interface SceneState { id: string; young: number[]; /** discoveries at the start */ know?: number; end?: Array<{ got: number; of: number; ok: boolean }>; grade?: 0 | 1 | 2 | 3; y?: number }
 /** The agreement with the committee for one cycle. */
 export interface Pact { k: 0 | 1 | 2; places: number; /** how many sports it covers */ max: number; sports: SportId[]; coaches: number; /** favours already asked for */ asked: Array<'place' | 'sport'>; /** was the target met? */ met?: boolean }
 /** One of the three agreements on the table. */
 export interface Offer { k: 0 | 1 | 2; places: number; sports: number; goal: Goal; cash: number; /** paid if the target is met */ prize: number }
 /** One event of a national championship, for the report. */
 export interface NatRow { ev: string; pod: Podium[]; mine: Array<{ id: number; place: number; mark?: string; pb?: boolean }> }
+/** The committee table: proposals, and the decisions that are running. */
+export type Seat = 'money' | 'works' | 'care' | 'youth' | 'sport';
+export type MotionId = 'rooms' | 'hall' | 'works' | 'masseur' | 'home' | 'guest' | 'camp' | 'watch' | 'heir' | 'school' | 'women' | 'pledge' | 'titles' | 'sundays' | 'fund' | 'host' | 'visit' | 'dinner';
+export interface Motion { id: MotionId; seat: Seat; /** coins now */ cost: number; /** coins a month; below zero it brings money in */ per: number; months: number; /** beds, places, or what has to be done */ n: number; /** coins received now */ gain?: number; s?: SportId; ev?: string; /** an athlete, and another one */ a?: number; o?: number; /** a building */ b?: number; /** a research project */ m?: string }
+export interface Deed extends Motion { uid: number; from: number; until: number; got: number }
+export interface Board { on: Deed[]; /** what was proposed at the last two meetings */ last: MotionId[][] }
 export type Modal =
+  | { k: 'board'; list: Motion[] }
   | { k: 'welcome' }
   | { k: 'cycle'; goal: Goal; year: number; sides?: Side[]; offers?: Offer[]; lines?: Array<[string, number]> }
   | { k: 'nat'; name: string; y: number; rows: NatRow[]; gate: number; cost: number; sport: SportId }
@@ -126,7 +133,7 @@ export type MeetPlan = 'all' | 'best' | 'need' | 'none' | number[];
 export interface Winners { key: string; name: string; y: number; city: string; pod: Record<string, Podium[]> }
 
 export interface Game {
-  v: number; seed: number; tick: number; nat: string; /** the challenge being played */ sc?: SceneState;
+  v: number; seed: number; tick: number; nat: string; board: Board; /** the challenge being played */ sc?: SceneState;
   /** months since January 1893 */
   t: number; /** week of the month, 0 to 3 */ wk: number;
   money: number; trust: number; fame: number;

@@ -1,4 +1,5 @@
 import { country, natName } from '../data/countries';
+import { sceneOf } from '../data/scenes';
 import { CANCELLED, gamesT, hostOf, isWar, windowT } from '../data/methods';
 import { GROUPS, MEETS, meetsOf, type Meet } from '../data/season';
 import { PLACE, type Nat } from '../data/nationals';
@@ -9,6 +10,7 @@ import { ageOf, around, costScale, dayRating, eventOffset, guess, makeAthlete, m
 import { bestMark, makeContest, perfRating, recordable, runAll, type Contest } from './contest';
 import { mixOf } from '../data/training';
 import { addMark, canEnter, entryWhy, hasTicket, party, perEvent, qualified, seats, secondOf, stage, teamFrom, tell } from './marks';
+import { boardCount } from './deeds';
 import { count } from './money';
 import { clamp, gauss, hash } from './rng';
 import type { Athlete, Entry, Game, GamesState, MeetKind, MeetPlan, Modal, NatRow, Podium, Prospect, Rival } from './types';
@@ -139,7 +141,7 @@ function clubTalk(g: Game, S: GamesState): void {
 }
 
 // ---------- the Games ----------
-export const travelCost = (g: Game, y: number) => Math.round((hostOf(y).nat === g.nat ? 4 : 15) * (y === 1896 ? 1.7 : y === 1904 || y === 1932 || y === 1956 ? 1.7 : 1) * costScale(y) * (1 + modSum(g, 'travel')));
+export const travelCost = (g: Game, y: number) => Math.round((hostOf(y).nat === g.nat ? 4 : 15) * (y === 1896 ? 1.7 : y === 1904 || y === 1932 || y === 1956 ? 1.7 : 1) * costScale(y) * (1 + modSum(g, 'travel')) * ((g.sc && !g.sc.end && sceneOf(g.sc.id)?.travel) || 1));
 /** The best team. Until the qualifiers are over nobody is ruled out yet, so forecasts may count on everyone. */
 export const undecided = (g: Game, y: number) => g.t < gamesT(y) - (y >= 1924 ? 1 : 0);
 export function suggest(g: Game, y: number): Entry[] {
@@ -223,7 +225,7 @@ export function finishEvent(g: Game, c: Contest): Podium[] {
     }
     if (M?.kind !== 'nat' && e.sport !== 'football') meetRivals(g, a, c, i);
     if (!M) { if (x.place <= 3) { famed(g, [0, 9, 5, 3][x.place]); g.money += medalPrize(y, x.place, S.res.table[g.nat]); } if (x.place <= 8 && ageOf(g, a) <= 21 && g.side?.k === 'young') g.side.done++; }
-    else if (x.place <= 3) { S.prize = (S.prize ?? 0) + (D!.prize[x.place - 1] * costScale(now)) / (1 + Math.max(0, g.money) / (900 * costScale(now))); if (M.kind === 'nat') { if (x.place === 1) { g.trust += 0.5; famed(g, 0.6); count(g, 'title'); if (g.side?.k === 'titles') g.side.done++; } } else { famed(g, [0, 1.8, 0.9, 0.5][x.place]); g.trust += [0, 2, 1, 0.5][x.place]; } }
+    else if (x.place <= 3) { S.prize = (S.prize ?? 0) + (D!.prize[x.place - 1] * costScale(now)) / (1 + Math.max(0, g.money) / (900 * costScale(now))); if (M.kind === 'nat') { if (x.place === 1) { g.trust += 0.5; famed(g, 0.6); count(g, 'title'); if (g.side?.k === 'titles') g.side.done++; boardCount(g, 'titles'); } } else { famed(g, [0, 1.8, 0.9, 0.5][x.place]); g.trust += [0, 2, 1, 0.5][x.place]; } }
   });
   return pod;
 }

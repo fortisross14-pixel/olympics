@@ -6,6 +6,7 @@ import { COMBAT, SPORTS, eventOf, eventsSoon, goldLevel, nextGames, type Buildin
 import { BLOCKS, mixOf, type BlockId, type Three } from '../data/training';
 import { giftLift, giftOf } from '../data/gifts';
 import { DAYS, REACH, REPORTS, type Days, type Reach } from '../data/trials';
+import { boardGrowth, boardRest, townPlaces, villageBeds } from './deeds';
 import { grounds, linked } from './ground';
 import { clamp, gauss, pick, weighted, type Rng } from './rng';
 import { sizeOf } from './ground';
@@ -42,7 +43,7 @@ export function qualityParts(g: Game, b: Building): Array<{ t: string; v: number
 const levelQ = (g: Game, id: BuildingId) => g.buildings.reduce((n, b) => (b.b === id && b.lv > 0 ? Math.max(n, quality(g, b)) : n), 0);
 /** How far a long-term programme has come, 0 to 1. */
 export const progress = (g: Game, id: string) => g.progs[id]?.v ?? 0;
-export const beds = (g: Game) => g.buildings.reduce((s, b) => s + (b.b === 'dorm' && b.lv > 0 ? 2 + b.lv * 2 : 0), 0);
+export const beds = (g: Game) => g.buildings.reduce((s, b) => s + (b.b === 'dorm' && b.lv > 0 ? 2 + b.lv * 2 : 0), villageBeds(g));
 export const boarders = (g: Game) => g.athletes.filter((a) => a.far && !a.team).length;
 const near1 = (b: Building, o: Building) => { const s = sizeOf(b), q = sizeOf(o); return Math.max(o.x - (b.x + s.w), b.x - (o.x + q.w), o.z - (b.z + s.d), b.z - (o.z + q.d)) <= 1; };
 /** The venue an annex works for: the nearest thing it may join, one path away at most. */
@@ -59,7 +60,7 @@ export function seats(g: Game, b: Building): number {
 }
 /** How many athletes a sport's venues can train, and how many there are. Sports in one hall share the places. */
 export function placesOf(g: Game, s: SportId): { of: number; used: number } {
-  const id = SPORTS[s].home; return { of: g.buildings.reduce((n, b) => n + (b.b === id ? seats(g, b) : 0), 0), used: g.athletes.filter((a) => !a.team && SPORTS[a.sport].home === id).length };
+  const id = SPORTS[s].home; const own = g.buildings.reduce((n, b) => n + (b.b === id ? seats(g, b) : 0), 0); return { of: own ? Math.max(1, own + townPlaces(g, id)) : 0, used: g.athletes.filter((a) => !a.team && SPORTS[a.sport].home === id).length };
 }
 /** Which of several venues of a kind an athlete uses: where they were put, or the best one with a place left. */
 export function homeFor(g: Game, a: Athlete): Building | undefined {
@@ -298,7 +299,7 @@ export function doses(a: Athlete): Three {
 export function forecast(g: Game, a: Athlete, v = venueFx(g, a)): Month {
   const d = SPORTS[a.sport], w = mixOf(eventOf(a.ev)), age = decYear(g) - a.born, hurt = a.inj > 0, load = effort(a), comp = compOf(a), idle = load === 0, s = idle ? ([0, 0, 0] as Three) : doses(a);
   // tiredness: hard work, travel, age; a canteen, a clinic and a good coach take the edge off
-  const rest = 8 * v.canteen + 5 * v.clinic - sum(g, 'fatigue') + (a.trait === 'lazy' ? 6 : 0) + (a.trait === 'tough' ? 4 : 0), cut = a.sport === 'judo' && a.lever === 'cut';
+  const rest = 8 * v.canteen + 5 * v.clinic - sum(g, 'fatigue') + boardRest(g) + (a.trait === 'lazy' ? 6 : 0) + (a.trait === 'tough' ? 4 : 0), cut = a.sport === 'judo' && a.lever === 'cut';
   const fat = clamp([0, 14, 36, 62, 88][load] + (hurt ? 0 : [0, 6, 14][comp]) + (cut ? 24 : 0) + Math.max(0, age - 29) * 1.1 + Math.max(0, 18 - age) * 2.5 - rest, 0, 100);
   // happiness: an easier life, and doing what they like
   const on = BLOCKS.find((b) => b.id === a.block)!.on, like = a.likes < 3 ? (on === a.likes ? 1 : on >= 0 ? -0.4 : 0) : a.likes === 3 ? (load <= 1 ? 1 : load >= 3 ? -1 : 0) : comp === 2 ? 1 : comp === 0 ? -1 : 0;
@@ -310,6 +311,7 @@ export function forecast(g: Game, a: Athlete, v = venueFx(g, a)): Month {
   let boost = 1;
   for (const m of mods(g)) if (m.growth && (!m.sports || m.sports.includes(a.sport))) boost += m.growth;
   if (age < 20) boost += 0.12 * levelQ(g, 'academy');
+  boost += boardGrowth(g, a);
   const sharp = a.sport === 'wrestling' ? 0.72 + a.g * 0.0055 : a.sport === 'archery' ? (a.lever === 'calm' ? 1.1 : 0.85) : 1;
   const eff = [0, 0.6, 1, 1.5, 1.9][load] * coachEffect(g, a) * ageF * boost * sharp * (a.trait === 'worker' ? 1.15 : a.trait === 'lazy' ? 0.88 : 1) * (g.auto[a.sport] ? 0.88 : a.led ? 0.91 : 1) * fundOf(g, a.sport).gain * (0.7 + a.mor / 200) * clamp(1 - (a.fat - 48) * 0.013, 0.45, 1);
   const hall = g.buildings.filter((b) => b.b === 'gym' && b.lv > 0).sort((p, q) => q.lv - p.lv)[0], run = trackOf(g), place = [hall ? quality(g, hall) : 0.45, ENDURE.includes(a.sport) || !run ? v.q * (ENDURE.includes(a.sport) ? 1 : 0.9) : quality(g, run), v.q ** 0.6 * (1 + 0.16 * v.lab + v.wing)];
