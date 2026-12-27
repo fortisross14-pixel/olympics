@@ -16,10 +16,12 @@ export function faults(g: Game): string | null {
   if (!COUNTRIES.some((c) => c.code === g.nat)) return 'country';
   for (const k of ['seed', 'tick', 't', 'money', 'trust', 'fame', 'land', 'next', 'rs', 'hard', 'from', 'admin', 'read', 'wk', 'purse'] as const) if (!num(g[k])) return k;
   for (const k of ['buildings', 'athletes', 'coaches', 'pool', 'methods', 'study', 'ideas', 'wanted', 'monthly', 'history', 'legends', 'modals', 'toasts', 'seen', 'book', 'tips', 'deals', 'offers', 'circuit', 'years', 'recent', 'roads', 'jobs', 'nats', 'natLog'] as const) if (!list(g[k])) return k;
-  for (const k of ['gifts', 'auto', 'rivals', 'records', 'ours', 'trialLog', 'plans', 'habit', 'watch', 'clubs', 'progs', 'fund', 'staff', 'duty', 'nations', 'chase', 'pact', 'board'] as const) if (!obj(g[k])) return k;
+  for (const k of ['gifts', 'auto', 'rivals', 'records', 'ours', 'trialLog', 'plans', 'habit', 'watch', 'clubs', 'progs', 'fund', 'staff', 'duty', 'nations', 'chase', 'pact', 'board', 'plan'] as const) if (!obj(g[k])) return k;
   if (![g.pact.places, g.pact.max, g.pact.coaches].every(num) || !list(g.pact.sports) || g.pact.sports.some((s) => !SPORTS[s]) || !list(g.pact.asked)) return 'agreement';
   for (const n of g.nats) if (!SPORTS[n.sport] || !num(n.due) || !list(n.evs) || n.evs.some((e) => !EV.has(e))) return 'championship';
   for (const b of g.buildings) if (!BUILDINGS[b.b] || ![b.id, b.x, b.z, b.lv, b.wip].every(num)) return 'building';
+  for (const k of ['sport', 'youth', 'lab', 'care'] as const) if (![0, 1, 2].includes(g.plan[k])) g.plan[k] = 1;
+  g.tier = num(g.tier) ? Math.min(5, Math.max(1, Math.round(g.tier))) : 1; for (const b of g.buildings) if (b.cond !== undefined && !num(b.cond)) b.cond = undefined;
   if (!list(g.board.on) || !list(g.board.last) || g.board.on.some((d) => !motionIds.includes(d.id) || ![d.until, d.per, d.n].every(num))) g.board = { on: [], last: [] };
   if (g.sc && (!sceneOf(g.sc.id) || !list(g.sc.young))) g.sc = undefined; // the campus is worth more than its challenge
   if (g.trip !== undefined && !num(g.trip)) g.trip = undefined;

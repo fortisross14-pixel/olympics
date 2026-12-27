@@ -1,3 +1,4 @@
+import { sizeOfPlan } from '../data/care';
 import { CRAFT, type Craft } from '../data/coaching';
 import { SPORTS, SPORT_LIST, eventLabel, eventOf, goldLevel, type SportId } from '../data/sports';
 import { DAYS, NOTICE, REACH, REPORTS, TALKS, TALK_PEOPLE, type Days, type Job, type Reach, type Spec } from '../data/trials';
@@ -20,7 +21,8 @@ export const maxEvents = (s: Pick<Spec, 'days'>) => DAYS[s.days].events;
 export function bill(g: Game, s: Spec): Array<[string, number]> {
   const k = costScale(yearOf(g)), D = DAYS[s.days], c = (v: number) => Math.round(v * k);
   if (s.k === 'coach') return ([['Notice in the papers', c(5)], [D.name, c([3, 6, 11][s.days])], [TALKS[s.rep].name, c(TALKS[s.rep].cost)]] as Array<[string, number]>).filter((x) => x[1]);
-  return ([[REACH[s.who].name, c(REACH[s.who].cost * D.cost)], [`${s.evs.length} events`, c(Math.max(0, s.evs.length - 1) * 3 * D.cost)], [REPORTS[s.rep].name, c(REPORTS[s.rep].cost * (0.7 + s.days * 0.3))]] as Array<[string, number]>).filter((x) => x[1]);
+  const f = sizeOfPlan('youth', g.plan.youth).cost;
+  return ([[REACH[s.who].name, c(f * REACH[s.who].cost * D.cost)], [`${s.evs.length} events`, c(f * Math.max(0, s.evs.length - 1) * 3 * D.cost)], [REPORTS[s.rep].name, c(f * REPORTS[s.rep].cost * (0.7 + s.days * 0.3))]] as Array<[string, number]>).filter((x) => x[1]);
 }
 export const jobCost = (g: Game, s: Spec) => bill(g, s).reduce((n, x) => n + x[1], 0);
 const heard = (s: Spec) => NOTICE.reduce((n, x) => (s.wait >= x.w ? x.crowd : n), 0.6);
@@ -87,7 +89,7 @@ export function weakest(g: Game): string | undefined {
 export function coachesRecruit(g: Game): void {
   for (const d of SPORT_LIST) {
     const s: SportId = d.id; if (!g.auto[s] || s === 'football' || !g.coaches.length) continue;
-    const mine = g.athletes.filter((a) => a.sport === s), evs = trialEvents(g, s), q = placesOf(g, s), fee = Math.round(8 * costScale(yearOf(g)));
+    const mine = g.athletes.filter((a) => a.sport === s), evs = trialEvents(g, s), q = placesOf(g, s), fee = Math.round(8 * costScale(yearOf(g)) * sizeOfPlan('youth', g.plan.youth).cost);
     const missing = evs.filter((e) => { const l = mine.filter((a) => a.ev === e.id && ageOf(g, a) < d.peak[1]); return s === 'rowing' ? l.length < 2 : !l.length; }).map((e) => e.id);
     if (peopleOf(g) >= g.pact.places || !missing.length || q.used >= q.of || g.money < fee * 4) continue;
     g.money -= fee;

@@ -1,3 +1,4 @@
+import { soundOf } from '../data/care';
 import { BUILDINGS, LAND, type BuildingDef } from '../data/buildings';
 import { CARDS } from '../data/cards';
 import { CRAFT, craftOf, fitOf } from '../data/coaching';
@@ -65,6 +66,8 @@ function manage(g: Game, st: BotStyle): void {
   if (g.pact.sports.length < g.pact.max) { const s = G.pactSports(g).find((x) => !g.pact.sports.includes(x)); if (s) G.addSport(g, s); }
   if (pol === 'novice') { for (const a of g.athletes) if (!a.team) { a.led = undefined; a.block = 'all'; a.load = 2; } } else if (pol === 'handson') hands(g); else if (G.people(g) > 16) { for (const s of openSports(g)) g.auto[s] = true; } else for (const a of g.athletes) a.led = true;
   if (g.coaches.length) G.assignBest(g, g.athletes.filter((a) => a.coach === undefined));
+  // somebody new only notices when it hurts
+  { const w = G.worn(g); if (w.length && (pol !== 'novice' || soundOf(w[0]) < 45) && g.money > G.mendCost(g, w[0]) + save * 0.5) G.mend(g, w[0].id); }
   if (pol === 'novice' && g.t % 6) return;
   for (const w of [...g.wanted]) if (!G.signWhy(g, w.p) && g.money > w.p.fee + 15) G.sign(g, w.p);
   if (g.offers.length && g.deals.length < G.dealSlots(g)) { const o = g.offers.filter((d) => d.need.k !== 'host' && (d.need.k !== 'abroad' || y > 1905)).sort((a, b) => b.monthly - a.monthly)[0]; if (o) G.takeOffer(g, o.id); }

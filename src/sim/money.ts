@@ -1,4 +1,5 @@
 import { BUILDINGS } from '../data/buildings';
+import { sizeOfPlan } from '../data/care';
 import { country } from '../data/countries';
 import { PROGRAMMES, backers, waysOf } from '../data/institution';
 import { gamesT, isWar } from '../data/methods';
@@ -16,18 +17,20 @@ export interface Ledger { in: Array<[string, number]>; out: Array<[string, numbe
 const r1 = (x: number) => Math.round(x * 10) / 10;
 export const deskOf = (g: Game) => g.buildings.filter((b) => b.b === 'press' && b.lv).reduce((m, b) => m + quality(g, b), 0);
 export const progCost = (g: Game, id: string) => r1(PROGRAMMES.find((p) => p.id === id)!.cost * costScale(yearOf(g)));
-const upkeepAt = (g: Game, id: BuildingId, lv: number, s: number) => BUILDINGS[id].upkeep * (0.6 + lv * 0.4) * (0.45 + s * 0.3) * (1 + modSum(g, 'upkeep'));
+const upkeepAt = (g: Game, id: BuildingId, lv: number, s: number) => BUILDINGS[id].upkeep * (0.6 + lv * 0.4) * (0.45 + s * 0.3) * (1 + modSum(g, 'upkeep')) * sizeOfPlan('care', g.plan.care).cost;
 /** What a building costs every month. */
 export const upkeepOf = (g: Game, id: BuildingId, lv = 1) => Math.round(upkeepAt(g, id, lv, costScale(yearOf(g))) * 10) / 10;
 /** In some challenges the state pays less and less. */
 function stateShare(g: Game, t: number): number { const l = g.sc && !g.sc.end ? sceneOf(g.sc.id)?.state : undefined; if (!l) return 1; const y = 1893 + t / 12; if (y <= l[0][0]) return l[0][1]; for (let i = 1; i < l.length; i++) if (y <= l[i][0]) return l[i - 1][1] + ((y - l[i - 1][0]) / (l[i][0] - l[i - 1][0])) * (l[i][1] - l[i - 1][1]); return l[l.length - 1][1]; }
+/** Everyone gives less to an institution sitting on a fortune. */
+const richness = (g: Game, money: number) => { const y = yearOf(g); return clamp(1.2 - Math.max(0, money) / (700 * costScale(y) * (1 + (y - 1893) / 80)), 0.12, 1); };
 /** The month's books, now or (for the forecast) with another amount of money and at a later date. */
 export function ledger(g: Game, money = g.money, t = g.t): Ledger {
   const y = yearOf(g), play = country(g.nat).play ?? 2, s = costScale(y), W = waysOf(g.nat);
   const hq = g.buildings.find((b) => b.b === 'hq'), hqQ = hq ? quality(g, hq) : 0.6, war = isWar(y, monthOf(g)) ? 0.8 : 1;
   // everyone gives less to an institution sitting on a fortune
-  const rich = clamp(1.2 - Math.max(0, money) / (700 * s * (1 + (y - 1893) / 80)), 0.12, 1);
-  const grant = [0, 18, 17, 16][play] * [1, 1.15, 1, 0.92][g.hard] * W.money * s * (0.78 + (g.trust / 100) * 0.44) * (0.72 + 0.28 * hqQ) * war * (0.6 + g.pact.places * 0.055) * rich * stateShare(g, t);
+  const rich = richness(g, money);
+  const grant = [0, 18, 17, 16][play] * [1, 1.15, 1, 0.92][g.hard] * W.money * s * (0.78 + (g.trust / 100) * 0.44) * (0.72 + 0.28 * hqQ) * war * (0.6 + g.pact.places * 0.055) * rich * stateShare(g, t) * (g.tier >= 5 ? 1.12 : g.tier >= 2 ? 1.06 : 1);
   const press = deskOf(g), gate = (0.8 + Math.sqrt(g.fame) * 0.85) * W.crowd * s * war * (1 + 0.3 * press) * (1 + (y - 1893) / 130) * rich;
   const spons = y >= 1972 ? press * Math.sqrt(g.fame) * 0.62 * s * clamp((y - 1970) / 14, 0.15, 1) * rich : 0;
   const mus = g.buildings.find((b) => b.b === 'museum' && b.lv), sumOf = (l: Array<{ medals: number[] }>) => l.reduce((n, x) => n + x.medals[0] * 2 + x.medals[1] + x.medals[2], 0);
@@ -62,9 +65,9 @@ export function sportBook(g: Game): Array<{ s: SportId; cost: number; n: number 
 }
 
 // ---------- backers ----------
-export const dealSlots = (g: Game) => 1 + (levelOf(g, 'press') ? 1 : 0) + (g.staff.manager ? 1 : 0);
+export const dealSlots = (g: Game) => 1 + (levelOf(g, 'press') ? 1 : 0) + (g.staff.manager ? 1 : 0) + (g.tier >= 4 ? 1 : 0);
 export function newOffers(g: Game): void {
-  const r = R(g), y = yearOf(g), s = costScale(y), press = deskOf(g), base = (1.6 + Math.sqrt(g.fame) * 0.5 + press * 1.1) * s * (1 + (y - 1893) / 90) * (1 + (g.staff.manager?.q ?? 0) * 0.05) * waysOf(g.nat).crowd;
+  const r = R(g), y = yearOf(g), s = costScale(y), press = deskOf(g), base = (1.6 + Math.sqrt(g.fame) * 0.5 + press * 1.1) * s * (1 + (y - 1893) / 90) * (1 + (g.staff.manager?.q ?? 0) * 0.05) * waysOf(g.nat).crowd * richness(g, g.money);
   const mine = g.athletes.filter((a) => !a.team), needs: Array<[Need, number]> = [[{ k: 'abroad', n: r() < 0.5 ? 1 : 2 }, 1], [{ k: 'title', n: Math.max(1, Math.min(4, Math.round(mine.length / 6))) }, 1.05], [{ k: 'young', n: Math.max(2, Math.min(5, Math.round(mine.length / 6))) }, 0.9], [{ k: 'host', n: 1 }, 1.15], [{ k: 'medal', n: Math.max(1, Math.round((g.goal?.kind === 'medals' ? g.goal.n : 1) * 0.6)) }, 1.35]];
   g.offers = [];
   for (let i = 0; i < 2 + (press ? 1 : 0); i++) {

@@ -40,13 +40,13 @@ export function reckon(g: Game, next: number): { places: number; lines: Array<[s
     if (g.pact.met !== undefined) add(g.pact.met ? 'You met the target' : 'You missed the target', (g.pact.met ? [1, 2, 3] : [-1, -2, -3])[g.pact.k]);
     add(all === 1 ? 'A medal' : `${all} medals`, Math.min(2, Math.ceil(all / 6)));
   }
-  const top = g.sc && !g.sc.end ? sceneOf(g.sc.id)?.most : undefined, lo = Math.min(top ?? 99, leastPlaces(next)), hi = Math.min(top ?? 99, mostPlaces(next)); if (n < lo) add('What every nation gets now', lo - n); if (n > hi) add('What the budget allows', hi - n);
+  const top = g.sc && !g.sc.end ? sceneOf(g.sc.id)?.most : undefined, lo = Math.min(top ?? 99, leastPlaces(next)), hi = Math.min(top ?? 99, mostPlaces(next) + (g.tier >= 5 ? 3 : g.tier >= 2 ? 1 : 0)); if (n < lo) add('What every nation gets now', lo - n); if (n > hi) add('What the budget allows', hi - n);
   return { places: n, lines };
 }
 /** Three agreements to choose from: a careful one, a fair one and a bold one. `goal` turns an ambition into a target. */
 export function offersFor(g: Game, next: number, goal: (k: 0 | 1 | 2) => Goal): { offers: Offer[]; lines: Array<[string, number]> } {
   const { places: N, lines } = reckon(g, next), step = Math.max(1, Math.round(N * 0.18)), s = costScale(next), sc = g.sc && !g.sc.end ? sceneOf(g.sc.id) : undefined, max = Math.min(pactSports(g).length, sc?.most ? sc.max : 99);
-  return { lines, offers: ([0, 1, 2] as const).map((k) => { const places = Math.max(2, N + (k - 1) * step); return { k, places, sports: clamp(sportsFor(N) + (k === 0 ? -1 : k === 2 && N > 4 ? 1 : 0), 1, max), goal: goal(k), cash: k === 2 ? Math.round(35 * s) : 0, prize: Math.round([20, 40, 65][k] * s) }; }) };
+  return { lines, offers: ([0, 1, 2] as const).map((k) => { const places = Math.max(2, N + (k - 1) * step); return { k, places, sports: clamp(sportsFor(N) + (g.tier >= 3 ? 1 : 0) + (k === 0 ? -1 : k === 2 && N > 4 ? 1 : 0), 1, max), goal: goal(k), cash: k === 2 ? Math.round(35 * s) : 0, prize: Math.round([20, 40, 65][k] * s) }; }) };
 }
 export const TRUST = { met: [8, 14, 20], miss: [-6, -11, -16] } as const;
 export const makePact = (o: Pick<Offer, 'k' | 'places' | 'sports'>, sports: SportId[]): Pact => ({ k: o.k, places: o.places, max: o.sports, sports: [...sports], coaches: deskCount(o.places), asked: [] });

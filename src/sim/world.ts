@@ -34,7 +34,7 @@ export function newRival(g: Game, r: Rng, e: EventDef, year: number, ageNow?: nu
   const sex = eventSex(r, e);
   const at = def.peak[0] + r() * Math.min(9, def.peak[1] - def.peak[0]) + 1;
   // when one nation wins everything in a sport, the others study it (see nations.ts; shown on the World page)
-  const G = goldLevel(year + 3) + (g.chase[e.sport] ?? 0);
+  const G = goldLevel(year + 3) + (g.chase[e.sport] ?? 0) + (g.sc && !g.sc.end ? 0 : g.tier >= 5 ? 1.2 : g.tier >= 4 ? 0.6 : 0);
   const star = r() < 0.12;
   const peak = clamp(G - 1.2 - Math.abs(gauss(r)) * 7 + (star ? 6 + r() * 4 : 0) + ((country(nat).love[e.sport] ?? 0) - 4) * 0.22, 30, 101);
   const age = ageNow ?? def.peak[0] - 2 + r() * 3;

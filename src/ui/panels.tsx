@@ -15,6 +15,8 @@ import { TILE } from '../three/kit';
 import { buildingPic } from '../three/portrait';
 import { AFace, Btn, Coin, Fit, Flag, GoldBar, Icon, Medals, Meter, Place, Seg, StarRange, Switch, outlook, tired } from './bits';
 import { Asks, CFace, CoachesPanel } from './coaches';
+import { FAIR, soundOf, stateName, wears, wornBy } from '../data/care';
+import { RepairBox } from './budget';
 import { MoneyPanel } from './money';
 import { NationalsPanel } from './nationals';
 import { OfficePanel } from './office';
@@ -33,6 +35,7 @@ export function BuildPanel({ g, tab }: { g: Game; tab?: 'venue' | 'wing' | 'supp
   return <Side title="Build">
     <Seg label="Kind of building" v={t} set={setT} opts={[{ v: 'venue', l: 'Venues' }, { v: 'wing', l: 'Annexes' }, { v: 'support', l: 'Support' }, { v: 'looks', l: 'Grounds' }]} />
     {t === 'wing' && <p className="hint">An annex stands beside its venue: two more places, and its athletes learn technique {Math.round(G.WING.tech * 100)}% faster.</p>}
+    {t !== 'looks' && <RepairBox g={g} />}
     {G.worksNow(g).length > 0 && t !== 'looks' && <p className={`note ${G.worksNow(g).length >= G.gangs(g) ? 'warn' : ''}`}>{G.worksNow(g).length} of {G.gangs(g)} building gangs at work.{G.worksNow(g).length >= G.gangs(g) ? ' New works wait their turn. A better headquarters brings another gang.' : ''}</p>}
     {t === 'looks' && <><button type="button" className="drawit" onClick={() => { sfx.click(); ui({ brush: 0, panel: null }); }}><span className="four2"><Icon n="path" s={26} /><Icon n="tree" s={26} /><Icon n="flower" s={26} /><Icon n="bench" s={26} /></span><span className="who"><b>Draw roads and greenery</b><small>Paths, trees, hedges, flowers, benches, lamps and flags, painted with your finger</small></span></button><p className="hint">A venue without a road from the gate has only half its places. Green surroundings lift morale and draw people.</p></>}
     <div className="plans">{list.sort((a, b) => rank(a) - rank(b) || a.cost - b.cost).map((b) => { const w = G.whyNot(g, b.id), lab = w?.startsWith('Research'), off = !!w && !lab; return <button type="button" key={b.id} className="plan" disabled={off} onPointerDown={(e) => { if (!off && !lab) dragOut(e, b.id); }} onClick={() => { sfx.click(); if (lab) ui({ panel: { k: 'research', id: b.tech } }); else ui({ placing: { b: b.id, ok: false, why: null, helps: [] }, panel: null }); }}>
@@ -50,7 +53,7 @@ function dragOut(e: React.PointerEvent, b: BuildingId): void {
 export function BuildingPanel({ g, id }: { g: Game; id: number }) {
   const b = g.buildings.find((x) => x.id === id), [err, setErr] = useState<string | null>(null); if (!b) return null;
   const d = BUILDINGS[b.b], q = quality(g, b), why = G.upgradeWhy(g, b), here = g.athletes.filter((a) => (d.joins ? G.annexFor(g, a)?.id === id : d.sports?.includes(a.sport) && (a.team || G.homeFor(g, a)?.id === id))), std = standardLevel(yearOf(g));
-  const near = d.sports ? (['canteen', 'clinic', 'lab'] as const).filter((k) => !BUILDINGS[k].tech || G.known(g, BUILDINGS[k].tech!)).map((k) => ({ k, on: touching(g, b, k) > 0 })) : [], wing = d.joins ? G.wingOf(g, b) : undefined, wings = d.sports ? BUILDING_LIST.filter((x) => x.joins?.includes(b.b) && x.from <= yearOf(g)) : [], mine = G.wingsAt(g, b), sv = d.serves ? G.service(g, b.b) : null, road = G.linked(g, b);
+  const near = d.sports ? (['canteen', 'clinic', 'lab'] as const).filter((k) => !BUILDINGS[k].tech || G.known(g, BUILDINGS[k].tech!)).map((k) => ({ k, on: touching(g, b, k) > 0 })) : [], wing = d.joins ? G.wingOf(g, b) : undefined, wings = d.sports ? BUILDING_LIST.filter((x) => x.joins?.includes(b.b) && x.from <= yearOf(g)) : [], mine = G.wingsAt(g, b), sv = d.serves ? G.service(g, b.b) : null, road = G.linked(g, b), sound = soundOf(b);
   return <Side title={d.name}>
     <div className="bpic"><img src={buildingPic(b.b, Math.max(1, b.lv), g.nat)} width={380} height={253} alt="" /></div>
     {b.who ? <p className="lead">{b.who.name}, Olympic champion.</p> : <p className="lead">{d.does}</p>}
@@ -59,6 +62,7 @@ export function BuildingPanel({ g, id }: { g: Game; id: number }) {
       <div className="facts2"><p className={`num ${q < 1.04 ? 'neg' : ''}`}>{Math.round((q / 1.05) * 100)}% <small>{d.sports ? 'training quality' : 'as good as it could be'}</small></p><ul>{qualityParts(g, b).map((x) => <li key={x.t}><span>{x.t}</span><b className={x.v < 0 ? 'neg' : x.v ? 'pos' : ''}>{x.v > 0 ? `+${x.v}%` : x.v < 0 ? `−${-x.v}%` : 'as expected'}</b></li>)}</ul></div>
       {G.forks(b) && b.lv < d.max && (!why || why === 'Not enough money') ? <><h3>Upgrade to level {b.lv + 1} <Coin v={G.upgradePrice(g, b)} /></h3><div className="two">{([['big', 'Extend it', 'Room for two more athletes'], ['fine', 'Finer equipment', 'Everyone here trains 6% better']] as const).map(([k, t, s]) => <button type="button" key={k} className="opt" disabled={!!why} onClick={() => { sfx.build(); setErr(act((x) => G.upgrade(x, id, k))); }}><b>{t}</b><small>{s}</small></button>)}</div></>
       : <Btn kind="main" cls="wide" off={!!why} sound="build" on={() => setErr(act((x) => G.upgrade(x, id)))}>{b.lv >= d.max ? 'Fully upgraded' : why && why !== 'Not enough money' ? why : <>Upgrade to level {b.lv + 1} <Coin v={G.upgradePrice(g, b)} /></>}</Btn>}{why === 'Not enough money' && <p className="hint">Not enough money yet.</p>}{why?.startsWith('Research') && <Btn on={() => ui({ panel: { k: 'research', id: `plans${b.lv + 1}` } })}>Open research</Btn>}</>}
+    {wears(b) && !b.wip && <div className={`tripbox repair ${sound >= FAIR ? 'fine' : ''}`}><Icon n="wrench" s={26} /><span className="who"><b>{stateName(sound)}</b><small>{sound >= FAIR ? 'Works as it should' : `Everything here works ${Math.round(wornBy(b))}% worse`}</small></span>{sound <= 96 && <Btn kind={sound < FAIR ? 'main' : 'plain'} sound="build" off={!!G.mendWhy(g, b)} on={() => setErr(act((x) => G.mend(x, id)))}>Repair <Coin v={G.mendCost(g, b)} /></Btn>}</div>}
     {d.room && b.lv > 0 && <div className="draws"><span><b>{here.length} of {G.seats(g, b)}</b><small>training places used</small></span></div>}
     {sv && b.lv > 0 && <div className="draws"><span><b>{sv.need} of {sv.of}</b><small>{sv.share < 1 ? `too many: everyone gets ${Math.round(sv.share * 100)}% of the help. Extend it or build another` : 'athletes looked after'}</small></span></div>}
     {d.joins && b.lv > 0 && <p className={`note ${wing ? 'good' : 'bad'}`}>{wing ? `Works for the ${BUILDINGS[wing.b].name.toLowerCase()} next door.${d.helps ? ` Two more places, and technique ${Math.round(G.WING.tech * 100)}% faster.` : ''}` : 'Too far from its venue: move it back beside it.'}</p>}

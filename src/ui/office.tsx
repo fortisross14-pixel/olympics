@@ -9,6 +9,7 @@ import { ui, type Panel } from '../store';
 import { AFace, Coin, Icon, Line } from './bits';
 import { Side } from './side';
 import { PactBox } from './pact';
+import { TierBox } from './tier';
 import { Running } from './board';
 
 export const goTo = (go: Go) => ui({ panel: go as unknown as Panel });
@@ -31,6 +32,7 @@ export function OfficePanel({ g }: { g: Game }) {
       <p className="targets"><small>Target</small><b>{G.inShort(g) ? G.sceneNow(g)!.goals[0].text : g.goal?.text}</b>{g.side && <><small>Second target</small><b className={g.side.lost ? 'no' : ''}>{g.side.text}{g.side.k === 'solvent' ? (g.side.lost ? ' (missed)' : '') : ` (${g.side.done}/${g.side.n})`}</b></>}</p>
     </div>
     <div>
+      <TierBox g={g} />
       <PactBox g={g} />
       <Running g={g} />
       <h3>Next dates</h3>

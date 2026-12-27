@@ -76,7 +76,11 @@ export interface Study { id: string; left: number; total: number }
 export type Role = 'scout' | 'medic' | 'manager';
 export interface Coach { id: number; seed: number; name: string; sex: 'M' | 'W'; q: number; wage: number; born: number; ex?: string; /** the event they competed in for us */ was?: string; /** stars in speed, stamina, strength, technique and strategy */ sk: Craft; /** athletes they can look after, if not the usual number */ room?: number; /** before hiring: the strengths we have seen */ seen?: number[]; /** before hiring: the month they stop waiting */ till?: number }
 export interface Rival { id: number; seed: number; name: string; nat: string; sex: 'M' | 'W'; born: number; peak: number; at: number; g: number; s: number; b: number; w?: number }
-export interface Building { id: number; b: BuildingId; x: number; z: number; r: 0 | 1; lv: number; /** months until finished */ wip: number; /** upgrades spent on room and on equipment */ big?: number; fine?: number; /** what the works under way will add */ adds?: 'big' | 'fine'; /** when the works were ordered: builders take them in turn */ since?: number; who?: { seed: number; name: string; year: number; born: number; sex: 'M' | 'W'; ev?: string } }
+/** The yearly budget: four envelopes, each small, usual or big. */
+export type Envelope = 'sport' | 'youth' | 'lab' | 'care';
+export type Level = 0 | 1 | 2;
+export type Plan = Record<Envelope, Level>;
+export interface Building { /** how sound it is, 0 to 100 */ cond?: number; id: number; b: BuildingId; x: number; z: number; r: 0 | 1; lv: number; /** months until finished */ wip: number; /** upgrades spent on room and on equipment */ big?: number; fine?: number; /** what the works under way will add */ adds?: 'big' | 'fine'; /** when the works were ordered: builders take them in turn */ since?: number; who?: { seed: number; name: string; year: number; born: number; sex: 'M' | 'W'; ev?: string } }
 export interface Podium { n: string; c: string; s: number; m?: string; me?: 1; b?: number }
 export interface GamesResult { y: number; city: string; table: Record<string, [number, number, number]>; ev: Record<string, Podium[]>; off?: string; /** our entries, one line per entry */ mine?: OurEntry[] }
 export interface OurEntry { ev: string; ids: number[]; n: string; place: number; mark?: string }
@@ -111,6 +115,7 @@ export type Modal =
   | { k: 'news'; title: string; text: string; tone?: 'war' | 'good' }
   | { k: 'scout'; list: Prospect[]; title: string; from?: string; /** the trial day itself, still to be watched */ show?: { evs: string[]; date: string; who: string } }
   | { k: 'talks'; ids: number[]; date: string }
+  | { k: 'tier'; n: number }
   | { k: 'year'; y: number; best?: { id: number; from: number; to: number }; flat?: number; net: number; people: number }
   | { k: 'card'; id: string; ath?: number; done?: string }
   | { k: 'meet'; name: string; lines: MeetLine[]; money: number; host?: number; /** what the first places were worth */ kind?: MeetKind; cup?: boolean }
@@ -133,7 +138,7 @@ export type MeetPlan = 'all' | 'best' | 'need' | 'none' | number[];
 export interface Winners { key: string; name: string; y: number; city: string; pod: Record<string, Podium[]> }
 
 export interface Game {
-  v: number; seed: number; tick: number; nat: string; board: Board; /** the challenge being played */ sc?: SceneState;
+  v: number; seed: number; tick: number; nat: string; plan: Plan; /** what the institution has become, 1 to 5 */ tier: number; board: Board; /** the challenge being played */ sc?: SceneState;
   /** months since January 1893 */
   t: number; /** week of the month, 0 to 3 */ wk: number;
   money: number; trust: number; fame: number;

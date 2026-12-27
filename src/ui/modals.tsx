@@ -22,6 +22,8 @@ import { Scout } from './trials';
 import { Applicant } from './coaches';
 import { Agreement } from './pact';
 import { NatResult } from './nationals';
+import { BudgetCard, futureOf } from './budget';
+import { TierCard } from './tier';
 import { Meeting } from './board';
 import { Brief, SceneEnd } from './scenes';
 import { inWords } from './training';
@@ -39,6 +41,7 @@ export function ModalView({ g }: { g: Game }) {
     case 'news': return <Card title={m.title} tone={m.tone} foot={<Btn kind="main" on={shift}>Continue</Btn>}><p className="lead">{m.text}</p></Card>;
     case 'scout': return <Scout g={g} list={m.list} title={m.title} show={m.show} />;
     case 'talks': return <Talks g={g} ids={m.ids} date={m.date} />;
+    case 'tier': return <TierCard key={m.n} g={g} m={m} />;
     case 'year': return <Year g={g} m={m} />;
     case 'card': return <Choice key={m.id + g.t} g={g} m={m} />;
     case 'meet': return <Card wide title={m.name} foot={<><span className="grow">{m.money > 0 && <>Prize money <Coin v={m.money} plus /></>}</span><Btn kind="main" on={shift}>Continue</Btn></>}><ul className="meet">{m.lines.map((l) => { const a = g.athletes.find((x) => x.id === l.id); return <li key={`${l.id}${l.ev}`} className={l.place <= 3 ? 'hot' : ''}><Place n={l.place} />{a && <AFace g={g} a={a} s={46} />}<span className="who"><b>{a?.name}</b><small>{eventLabel(eventOf(l.ev), yearOf(g))}</small></span><span className="r">{l.mark && <b>{l.mark}</b>}{l.pb && <em className="tag good">Personal best</em>}{l.got && <em className="tag gold">{l.got === 'in' ? `In for ${g.next}` : 'To the qualifier'}</em>}</span><small className="win">{l.place === 1 ? 'Winner' : <><Flag c={l.nat} w={18} /> {l.win} won</>}</small></li>; })}</ul></Card>;
@@ -80,10 +83,13 @@ function Talks({ g, ids, date }: { g: Game; ids: number[]; date: string }) {
 }
 /** One page every January: what changed, and one thing to look at. */
 function Year({ g, m }: { g: Game; m: Extract<Modal, { k: 'year' }> }) {
+  const plans = !G.inShort(g), [two, setTwo] = useState(false), F = plans ? futureOf(g, g.plan) : null, ask = !!F && (!!F.short || !g.tips.includes('budget'));
+  if (two) return <BudgetCard g={g} m={m} back={() => setTwo(false)} />;
   const b = m.best && g.athletes.find((a) => a.id === m.best!.id), f = m.flat !== undefined ? g.athletes.find((a) => a.id === m.flat) : undefined, w = (a: NonNullable<typeof b>, v: number) => inWords(g, eventOf(a.ev), v);
-  return <Card title={`${m.y - 1} in review`} foot={<>{f && <Btn on={() => { shift(); ui({ panel: { k: 'athlete', id: f.id, tab: 'training' } }); }}>Change {f.name.split(' ').at(-1)}’s programme</Btn>}<Btn kind="main" on={shift}>On to {m.y}</Btn></>}>
+  return <Card title={`${m.y - 1} in review`} foot={<>{f && !ask && <Btn on={() => { shift(); ui({ panel: { k: 'athlete', id: f.id, tab: 'training' } }); }}>Change {f.name.split(' ').at(-1)}’s programme</Btn>}{plans ? <><Btn kind={ask ? 'plain' : 'main'} on={shift}>Same budget as {m.y - 1}</Btn><Btn kind={ask ? 'main' : 'plain'} on={() => setTwo(true)}>Set the budget for {m.y}</Btn></> : <Btn kind="main" on={shift}>On to {m.y}</Btn>}</>}>
     <div className="fore"><span><b><Coin v={m.net} plus /></b><small>over the year</small></span><span><b>{m.people}</b><small>athletes</small></span><span><b>{Math.ceil(G.monthsToGames(g) / 12)}</b><small>year{G.monthsToGames(g) > 12 ? 's' : ''} to {hostOf(g.next).city}</small></span></div>
-    {b && m.best && <div className="cardrow"><AFace g={g} a={b} s={88} /><div><p className="lead"><b>{b.name}</b> moved most</p><p className="num">{w(b, m.best.from)} <Icon n="to" s={22} /> {w(b, m.best.to)}</p></div></div>}
+    {F?.short && <p className="note bad">{F.short === 'broke' ? 'With this budget the money runs out before the Games.' : `With this budget there is not enough for the whole trip to ${hostOf(g.next).city}.`}</p>}
+    {b && m.best && <div className="cardrow"><AFace g={g} a={b} s={88} /><div><p className="lead"><b>{b.name}</b> moved most</p><p className="num fromto">{w(b, m.best.from)} <Icon n="to" s={22} /> {w(b, m.best.to)}</p></div></div>}
     {f && <div className="cardrow"><AFace g={g} a={f} s={60} /><p><b>{f.name}</b> has stood still for a year. A new programme or another coach may help.</p></div>}</Card>;
 }
 function Qualify({ g, m }: { g: Game; m: Extract<Modal, { k: 'qualify' }> }) {

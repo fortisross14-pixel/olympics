@@ -9,6 +9,7 @@ import { act } from '../store';
 import { Btn, Coin, Icon, Line, Seg } from './bits';
 import { hostOf, isWar } from '../data/methods';
 import { Side } from './side';
+import { BudgetBox } from './budget';
 
 export const until = (t: number) => `${MONTHS[t % 12].slice(0, 3)} ${1893 + Math.floor(t / 12)}`;
 export function MoneyPanel({ g, tab }: { g: Game; tab?: 'budget' | 'backers' | 'programmes' }) {
@@ -20,8 +21,8 @@ export function MoneyPanel({ g, tab }: { g: Game; tab?: 'budget' | 'backers' | '
     {!isWar(yearOf(g), g.t % 12) && g.athletes.length > 0 && <div className={`tripbox ${g.trip ? 'on' : ''}`}><Icon n={g.trip ? 'lock' : 'season'} s={26} /><span className="who"><b>{g.trip ? <><Coin v={g.trip} /> kept for {hostOf(g.next).city}</> : <>The trip to {hostOf(g.next).city}: about <Coin v={G.tripNeed(g)} /></>}</b><small>{g.trip ? (g.trip < G.tripNeed(g) ? `Everybody would cost ${G.tripNeed(g)}` : 'Enough for everybody') : 'If all your athletes go'}</small></span>{g.trip ? <>{g.trip < G.tripNeed(g) && <Btn off={g.money < 1} on={() => setErr(act((x) => G.keepTrip(x)))}>Top up</Btn>}<Btn kind="quiet" on={() => setErr(act((x) => G.keepTrip(x, 0)))}>Take it back</Btn></> : <Btn kind="main" sound="coin" off={g.money < 1} on={() => setErr(act((x) => G.keepTrip(x)))}>Keep it aside</Btn>}</div>}
     <Seg label="Money" v={t} set={setT} opts={[{ v: 'budget', l: 'Budget' }, { v: 'backers', l: `Backers ${g.deals.length}/${slots}` }, { v: 'programmes', l: 'Programmes' }]} />
     {err && <p className="note bad" role="alert">{err}</p>}
-    {t === 'budget' && <><h3>Coming in <Coin v={sum(L.in)} /></h3><ul className="ledger">{L.in.map((x) => row(x, 'in'))}</ul><h3>Going out <Coin v={sum(L.out)} /></h3><ul className="ledger">{L.out.map((x) => row(x, 'out'))}</ul>
-      <h3>By sport <small>thrifty saves 30%, generous costs 50% more</small></h3><ul className="funds">{G.sportBook(g).map((b) => <li key={b.s}><span><b>{SPORTS[b.s].name}</b><small><Coin v={b.cost} /> for {b.n}</small></span><Seg label={`Funding for ${SPORTS[b.s].name}`} v={(g.fund[b.s] ?? 1) as 0 | 1 | 2} set={(v) => act((x) => { if (v === 1) delete x.fund[b.s]; else x.fund[b.s] = v; })} opts={[{ v: 0, l: 'Thrifty', h: `${Math.round((FUND[0].gain - 1) * 100)}%` }, { v: 1, l: 'Normal' }, { v: 2, l: 'Generous', h: `+${Math.round((FUND[2].gain - 1) * 100)}%` }]} /></li>)}</ul>
+    {t === 'budget' && <>{!G.inShort(g) && g.athletes.length > 0 && <BudgetBox g={g} />}<h3>Coming in <Coin v={sum(L.in)} /></h3><ul className="ledger">{L.in.map((x) => row(x, 'in'))}</ul><h3>Going out <Coin v={sum(L.out)} /></h3><ul className="ledger">{L.out.map((x) => row(x, 'out'))}</ul>
+      <h3>By sport <small>different from the rest</small></h3><ul className="funds">{G.sportBook(g).map((b) => <li key={b.s}><span><b>{SPORTS[b.s].name}</b><small><Coin v={b.cost} /> for {b.n}</small></span><Seg label={`Funding for ${SPORTS[b.s].name}`} v={(g.fund[b.s] ?? g.plan.sport) as 0 | 1 | 2} set={(v) => act((x) => { if (v === x.plan.sport) delete x.fund[b.s]; else x.fund[b.s] = v; })} opts={[{ v: 0, l: 'Small', h: `${Math.round((FUND[0].gain - 1) * 100)}%` }, { v: 1, l: 'Usual' }, { v: 2, l: 'Big', h: `+${Math.round((FUND[2].gain - 1) * 100)}%` }]} /></li>)}</ul>
       {g.years.length > 1 && <><h3>Year by year</h3><div className="chart"><Line pts={g.years.map((q) => [q.y, q.money] as [number, number])} label="Money at the end of each year" /><span><b>{g.years[0].y}</b><b>{g.years.at(-1)!.y}</b></span></div></>}
       <p className="hint">{waysOf(g.nat).note}. Trust sets the grant; medals bring fame, and fame sells tickets.</p></>}
     {t === 'backers' && <><p className="hint">Backers pay every month and expect something back. They check each January.</p>

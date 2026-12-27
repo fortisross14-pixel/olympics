@@ -1,3 +1,4 @@
+import { envelope, sizeOfPlan, wornBy } from '../data/care';
 import { country } from '../data/countries';
 import { BUILDINGS, LEVEL_NAME, standardLevel } from '../data/buildings';
 import { gamesT, hostOf, isWar, methodOf, type Method } from '../data/methods';
@@ -34,11 +35,11 @@ export function touching(g: Game, b: Building, id: string): number {
   return best;
 }
 /** 1 = up to today's standard; lower when outdated, higher when ahead of its time. */
-export const quality = (g: Game, b: Building) => clamp((1 + (BUILDINGS[b.b].max > 1 ? b.lv - standardLevel(yearOf(g)) : 0) * 0.24 + (b.fine ?? 0) * 0.06) * (b.wip > 0 && b.lv > 0 ? 0.85 : 1) * (linked(g, b) ? 1.05 : 1), 0.35, 1.6);
+export const quality = (g: Game, b: Building) => clamp((1 + (BUILDINGS[b.b].max > 1 ? b.lv - standardLevel(yearOf(g)) : 0) * 0.24 + (b.fine ?? 0) * 0.06 - wornBy(b) / 100) * (b.wip > 0 && b.lv > 0 ? 0.85 : 1) * (linked(g, b) ? 1.05 : 1), 0.35, 1.6);
 /** The same, part by part, for the building's own page. */
 export function qualityParts(g: Game, b: Building): Array<{ t: string; v: number }> {
   const age = b.lv - standardLevel(yearOf(g)), o = [{ t: age < 0 ? `Built for ${LEVEL_NAME[b.lv].toLowerCase()} standards` : age > 0 ? 'Ahead of its time' : 'Up to the standard of the day', v: Math.round(age * 24) }];
-  if (b.fine) o.push({ t: 'Finer equipment', v: b.fine * 6 }); if (!linked(g, b)) o.push({ t: 'No road to the gate', v: -5 }); if (b.wip > 0 && b.lv > 0) o.push({ t: 'Building works', v: -15 }); return o;
+  if (wornBy(b) >= 0.5) o.push({ t: 'Needs repairs', v: -Math.round(wornBy(b)) }); if (b.fine) o.push({ t: 'Finer equipment', v: b.fine * 6 }); if (!linked(g, b)) o.push({ t: 'No road to the gate', v: -5 }); if (b.wip > 0 && b.lv > 0) o.push({ t: 'Building works', v: -15 }); return o;
 }
 const levelQ = (g: Game, id: BuildingId) => g.buildings.reduce((n, b) => (b.b === id && b.lv > 0 ? Math.max(n, quality(g, b)) : n), 0);
 /** How far a long-term programme has come, 0 to 1. */
@@ -168,8 +169,8 @@ export const costScale = (y: number) => (y < 1920 ? 1 : y < 1950 ? 1.35 : y < 19
 export const coachWage = (g: Game, c: Coach) => Math.round((0.5 + c.q * 0.75) * (g.athletes.some((a) => a.coach === c.id) ? 1 : 0.4) * costScale(yearOf(g)) * 10) / 10;
 export const coachFee = (g: Game, c: Coach) => Math.round(((8 + c.q * c.q * 6) * costScale(yearOf(g))) / 5) * 5;
 /** What each sport may spend: thrifty, normal or generous, and what that does to progress. */
-export const FUND = [{ cost: 0.7, gain: 0.92 }, { cost: 1, gain: 1 }, { cost: 1.5, gain: 1.08 }];
-export const fundOf = (g: Game, s: SportId) => FUND[g.fund[s] ?? 1];
+export const FUND = envelope('sport').size;
+export const fundOf = (g: Game, s: SportId) => FUND[g.fund[s] ?? g.plan.sport];
 export const stipend = (g: Game, a: Athlete) => Math.round(fundOf(g, a.sport).cost * (a.team ? 2.5 : 0.45 + a.skill / 110 + (yearOf(g) >= 1984 ? Math.max(0, a.skill - 70) * 0.03 : 0)) * costScale(yearOf(g)) * 10) / 10;
 export const compCost = (g: Game, a: Athlete) => Math.round(([0, 0.5, 1.25][compOf(a)] * (isWar(yearOf(g), monthOf(g)) ? 0 : 1)) * (a.team ? 2 : 1) * costScale(yearOf(g)) * (1 + sum(g, 'travel')) * 10) / 10;
 export const leverCost = (g: Game, a: Athlete) => Math.round((SPORTS[a.sport].levers.find((l) => l.id === a.lever)?.cost ?? 0) * 0.55 * costScale(yearOf(g)) * 10) / 10;
@@ -202,7 +203,7 @@ export function recruits(g: Game, evs: string[], c: Call): Prospect[] {
   const n = c.n ?? turnout(g, evs, c), of = evs.map((_, i) => Math.floor(n / evs.length) + (i < n % evs.length ? 1 : 0));
   evs.forEach((id, k) => { for (let i = 0; i < of[k]; i++) {
     const e = eventOf(id), dry = drained(g, trialKey(c.who, id)), far = r() > W.near, top = SPORTS[e.sport].peak[0], ripe = W.young ? undefined : clamp((i + 0.15 + r() * 0.7) / of[k], 0, 1);
-    const a = makeAthlete(g, r, e, { lift: W.lift + (c.lift ?? 0) + (appeal(g, e.sport).total - 45) * 0.06 + (far ? 1 : -0.6) - dry * 3 + (ripe === undefined ? 0 : 3.2 - ripe * 6.4), age: ripe !== undefined ? 15 + ripe * (top + 3 - 15) : 14.2 + r() * 2.4, ripe });
+    const a = makeAthlete(g, r, e, { lift: W.lift + (c.lift ?? 0) + sizeOfPlan('youth', g.plan.youth).gain + (g.tier >= 3 ? 0.5 : 0) + (appeal(g, e.sport).total - 45) * 0.06 + (far ? 1 : -0.6) - dry * 3 + (ripe === undefined ? 0 : 3.2 - ripe * 6.4), age: ripe !== undefined ? 15 + ripe * (top + 3 - 15) : 14.2 + r() * 2.4, ripe });
     if (W.young) a.ab = a.ab.map((x) => Math.max(15, x - 3)) as Three;
     // a teenager is a guess, a grown athlete is what you see
     resum(a); guess(g, r, a, P.wide * D.blur * (ripe === undefined ? 1.25 : 1.25 - ripe * 0.55)); a.far = far;

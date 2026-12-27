@@ -14,6 +14,8 @@ import { addMark, project, qualWhy, qualified, secondOf, seats } from './marks';
 import { closeMeet, keepTrip, fillClubs, finishEvent, holdMeets, playOut, simGames, startEvent, suggest } from './meets';
 import { boardCount } from './deeds';
 import { administration, count, dealsGames, dealsYear, debt, frozen, ledger, newOffers, progsMonth, takeLoan, takeOffer } from './money';
+import { sizeOfPlan } from '../data/care';
+import { settle, tierMonth, wearMonth } from './care';
 import { TRUST, agreed, deskCount, deskWhy, inShort, leastPlaces, makePact, offersFor, pactSports, peopleOf, placesLeft, sportsFor } from './pact';
 import { coachesHold } from './nationals';
 import { boardMonth, meeting } from './board';
@@ -35,8 +37,9 @@ export * from './pact';
 export * from './nationals';
 export * from './scene';
 export * from './board';
+export * from './care';
 export { nationPower, topNations } from './nations';
-export const VERSION = 6;
+export const VERSION = 7;
 
 // ---------- a new game ----------
 /** Where a story can begin. Later starts inherit a working campus and its people. */
@@ -80,12 +83,13 @@ export function newGame(nat: string, seed = Math.floor(Math.random() * 1e9), gif
     for (const s of openSports(g).filter((x) => x !== 'football')) for (const p of recruits(g, shuffle(r, trialEvents(g, s).map((e) => e.id)).slice(0, 4), { who: 'local', days: 1, rep: 1, n: 5, lift: 1.8 }).slice(0, s === 'athletics' ? 4 : 2)) { if (placesLeft(g) <= 0 || placesOf(g, s).used >= placesOf(g, s).of || (p.a.far && boarders(g) >= beds(g))) continue; p.a.since = g.t; p.a.led = true; g.athletes.push(p.a); addMark(g, p.a, p.a.ev, dayRating(g, p.a) - 1.5, 'Trials', false); }
     g.coaches = [makeCoach(g, r, 0.6, 0), makeCoach(g, r, 0.3, 4)]; assignBest(g, g.athletes); fillClubs(g);
   }
+  if (from > 1893 && !scene?.quick) g.tier = 2;
   g.modals.push({ k: 'welcome' });
   startCycle(g); if (scene && !scene.any) sceneCrew(g, scene);
   return g;
 }
 /** Everything added since the first versions, with neutral values. */
-const extras = (seed: number, from: number, hard: 1 | 2 | 3) => ({ wk: 0, jobs: [] as Game['jobs'], roads: [] as number[], rs: (seed * 2654435 + 97) >>> 0, hard, from, plans: {}, habit: {}, watch: {}, nats: [], natLog: [], purse: 0, pact: { k: 1, places: 0, max: 0, sports: [], coaches: 2, asked: [] } as Game['pact'], clubs: {}, circuit: [], deals: [], offers: [], loan: null, loans: -999, admin: 0, progs: {}, fund: {}, staff: {}, duty: {}, nations: {}, chase: {}, side: null, years: [], board: { on: [], last: [] } as Game['board'], read: 0, recent: [] as string[] });
+const extras = (seed: number, from: number, hard: 1 | 2 | 3) => ({ wk: 0, jobs: [] as Game['jobs'], roads: [] as number[], rs: (seed * 2654435 + 97) >>> 0, hard, from, plans: {}, habit: {}, watch: {}, nats: [], natLog: [], purse: 0, pact: { k: 1, places: 0, max: 0, sports: [], coaches: 2, asked: [] } as Game['pact'], clubs: {}, circuit: [], deals: [], offers: [], loan: null, loans: -999, admin: 0, progs: {}, fund: {}, staff: {}, duty: {}, nations: {}, chase: {}, side: null, years: [], board: { on: [], last: [] } as Game['board'], read: 0, recent: [] as string[], plan: { sport: 1, youth: 1, lab: 1, care: 1 } as Game['plan'], tier: 1 });
 
 export function startCycle(g: Game, next = g.next): void {
   keepTrip(g, 0); g.next = next; g.side = null; g.plans = {}; g.purse = 0;
@@ -113,7 +117,7 @@ function table(g: Game, y: number): { offers: Offer[]; lines: Array<[string, num
 export function signPact(g: Game, k: 0 | 1 | 2, sports: SportId[]): string | null {
   const m = g.modals.find((x): x is Extract<Modal, { k: 'cycle' }> => x.k === 'cycle'), o = m?.offers?.[k]; if (!m || !o) return 'Nothing to sign';
   const ok = pactSports(g), l = [...new Set(sports)]; if (!l.length) return 'Choose a sport'; if (l.length > o.sports) return `This agreement covers ${o.sports} sport${o.sports > 1 ? 's' : ''}`; if (l.some((s) => !ok.includes(s))) return 'That sport is not possible yet';
-  g.pact = makePact(o, l); g.goal = o.goal; g.purse = o.prize; g.money += o.cash; g.modals = g.modals.filter((x) => x !== m);
+  g.pact = makePact(o, l); if (g.tier >= 4) g.pact.coaches++; g.goal = o.goal; g.purse = o.prize; g.money += o.cash; g.modals = g.modals.filter((x) => x !== m);
   for (const a of [...g.athletes]) if (!l.includes(a.sport)) leave(g, a);
   for (const s of Object.keys(g.auto) as SportId[]) if (!l.includes(s)) delete g.auto[s];
   g.wanted = g.wanted.filter((w) => l.includes(w.p.a.sport)); g.nats = g.nats.filter((n) => l.includes(n.sport)); g.board.on = g.board.on.filter((d) => !d.s || l.includes(d.s)); foundTeams(g); return null;
@@ -142,7 +146,7 @@ function turn(g: Game): void {
   for (const a of g.athletes) { if (g.auto[a.sport] && !a.team) delegate(g, a); else if (a.led && !a.team) delegate(g, a); if (g.duty.medic && g.staff.medic && a.fat > 60 && !a.team) { a.load = 1; if (a.fat > 74) a.comp = 0; } }
   if (g.coaches.length) assignBest(g, g.athletes.filter((a) => a.coach === undefined && g.auto[a.sport]));
   for (const a of g.athletes) trainMonth(g, a);
-  for (const b of worksNow(g)) if (--b.wip === 0) { b.since = undefined; b.lv++; if (b.adds) { b[b.adds] = (b[b.adds] ?? 0) + 1; b.adds = undefined; } toast(g, `${BUILDINGS[b.b].name} ${b.lv === 1 ? 'is open' : `now at level ${b.lv}`}.`, 'good'); foundTeams(g); }
+  for (const b of worksNow(g)) if (--b.wip === 0) { b.since = undefined; b.lv++; b.cond = undefined; if (b.adds) { b[b.adds] = (b[b.adds] ?? 0) + 1; b.adds = undefined; } toast(g, `${BUILDINGS[b.b].name} ${b.lv === 1 ? 'is open' : `now at level ${b.lv}`}.`, 'good'); foundTeams(g); }
   g.t++;
   const y = yearOf(g), m = monthOf(g), r = R(g), war = isWar(y, m), G = gamesT(g.next);
   smallMeets(g);
@@ -155,7 +159,7 @@ function turn(g: Game): void {
   if (!war && G - g.t < 16 && G - g.t > 4) coachesHold(g);
   if (!war && g.t - (g.from - 1893) * 12 > 14 && r() < 0.008 + g.fame * 0.0006) { gate1(g); }
   if (g.t - (g.from - 1893) * 12 > 5 && [1, 7].includes(m) && r() < 0.5 || (y === 1980 || y === 1984) && m === 3 && !g.sc) dealCard(g);
-  boardMonth(g); meeting(g);
+  boardMonth(g); meeting(g); wearMonth(g); tierMonth(g);
   const off = CANCELLED[g.next];
   if (g.t === G - 1 && g.next >= 1924 && !off && !g.skipGames) g.modals.push({ k: 'qualify', lines: g.athletes.filter((a) => eventsIn(g.next).some((e) => e.id === a.ev)).flatMap((a) => [a.ev, ...(secondOf(g, a) ? [secondOf(g, a)!.id] : [])].map((ev) => ({ id: a.id, ev, ok: qualified(g, a, g.next, ev), why: qualWhy(g, a, g.next, ev) }))) });
   if (g.t >= G) {
@@ -302,7 +306,7 @@ export function canPlace(g: Game, b: BuildingId, x: number, z: number, r: 0 | 1,
 }
 export function placeCost(g: Game, b: BuildingId): number { const c = upgradeCost(b, 1) * (0.55 + 0.45 * costScale(yearOf(g))); return c < 12 ? Math.max(1, Math.round(c)) : Math.round(c / 5) * 5; }
 /** Builders: two gangs to begin with, and one more with every level of the headquarters. The rest waits its turn. */
-export const gangs = (g: Game) => 1 + Math.max(1, levelOf(g, 'hq'));
+export const gangs = (g: Game) => 1 + Math.max(1, levelOf(g, 'hq')) + (g.tier >= 3 ? 1 : 0);
 const works = (g: Game) => g.buildings.filter((b) => b.wip > 0).sort((a, b) => (a.since ?? 0) - (b.since ?? 0) || a.id - b.id);
 export const worksNow = (g: Game): Building[] => works(g).slice(0, gangs(g));
 export const waiting = (g: Game, b: Building) => b.wip > 0 && !worksNow(g).includes(b);
@@ -494,9 +498,10 @@ export const aheadBy = (g: Game, m: Method) => m.from - Math.floor(decYear(g));
 export function studyPrice(g: Game, m: Method): { cost: number; months: number; factor: number; idea: boolean } {
   const y = yearOf(g), k = aheadBy(g, m), idea = g.ideas.includes(m.id), room = levelOf(g, 'study'), lab = g.buildings.filter((b) => b.b === 'lab' && b.lv > 0).reduce((n, b) => Math.max(n, quality(g, b)), 0);
   const factor = k > 0 ? 1 + (k / 13) ** 1.3 : Math.max(0.3, 1 + k * 0.035), slow = k > 0 ? 1 + k / 16 : Math.max(0.4, 1 + k * 0.03), speed = 1 + 0.12 * Math.max(0, room - 1) + 0.5 * lab;
-  return { cost: Math.max(5, Math.round((32 * m.size * costScale(y) * (1 + Math.max(0, y - 1900) / 70) * factor * (idea ? 0.5 : 1)) / 5) * 5), months: Math.max(1, Math.round(((3 + m.size * 2.2) * slow * (idea ? 0.5 : 1)) / speed)), factor, idea };
+  const P = sizeOfPlan('lab', g.plan.lab);
+  return { cost: Math.max(5, Math.round((32 * m.size * costScale(y) * (1 + Math.max(0, y - 1900) / 70) * factor * P.cost * (idea ? 0.5 : 1)) / 5) * 5), months: Math.max(1, Math.round(((3 + m.size * 2.2) * slow * P.gain * (idea ? 0.5 : 1)) / speed)), factor, idea };
 }
-export const studySlots = (g: Game) => (levelOf(g, 'lab') ? 2 : 1);
+export const studySlots = (g: Game) => (levelOf(g, 'lab') ? 2 : 1) + (g.tier >= 4 ? 1 : 0);
 export const TOO_FAR = 20;
 /** Projects worth showing: not done, not past their time, and close enough to imagine. */
 export const projects = (g: Game): Method[] => METHODS.filter((m) => !known(g, m.id) && (m.to ?? 9999) >= yearOf(g) && Math.abs(aheadBy(g, m)) <= TOO_FAR);
@@ -506,7 +511,7 @@ export function studyWhy(g: Game, m: Method): string | null {
   if (frozen(g)) return frozen(g);
   if (!canStudy(g)) return 'Needs a research office';
   if (m.after && !known(g, m.after)) return `First: ${methodOf(m.after).name}`;
-  if (g.study.length >= studySlots(g)) return studySlots(g) > 1 ? 'Both teams are busy' : 'One project at a time';
+  if (g.study.length >= studySlots(g)) return studySlots(g) > 1 ? `All ${studySlots(g)} teams are busy` : 'One project at a time';
   if (g.money < studyPrice(g, m).cost) return 'Not enough money';
   return null;
 }
@@ -521,6 +526,7 @@ function studyMonth(g: Game): void {
 /** Bring a game from an older version up to date. */
 export function migrate(o: Game): Game {
   const g = o as Game & { v: number };
+  g.plan ??= { sport: 1, youth: 1, lab: 1, care: 1 }; g.tier ??= 1;
   if (g.v < 5 && !g.pact) { g.pact = { k: 1, places: 999, max: 99, sports: SPORT_LIST.map((d) => d.id), coaches: 99, asked: [] }; g.nats = []; g.natLog = []; g.purse = 0; }
   if (g.v < 3) Object.assign(g, { ...extras(g.seed + g.t * 7919 + g.tick, 1893, 2), ...g });
   if (g.v === 1) {
@@ -542,6 +548,7 @@ export function migrate(o: Game): Game {
   if (g.v === 3) toV4(g);
   if (g.v === 4) toV5(g);
   if (g.v === 5) { g.board ??= { on: [], last: [] }; g.v = 6; }
+  if (g.v === 6) { settle(g); g.v = 7; }
   if (g.games?.live) revive(g.games.live);
   return g;
 }
