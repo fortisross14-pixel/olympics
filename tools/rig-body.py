@@ -1,5 +1,6 @@
 """Turns a sculpted body (points and triangles, arms held away) into one the game can move and dress.
-python3 tools/rig-body.py raw.json out.json   (raw.json comes from tools/read-glb.mjs)
+python3 tools/rig-body.py raw.json out.json [chin [tilt [head]]]   (raw.json comes from tools/read-glb.mjs)
+chin, for a body that came with a big head: how high the chin is; tilt: how much lower the neck is cut at the front; head: the size of the head
 Body space: height 1, feet on y = 0, facing +z, the athlete's left is +x. For every point it writes how much each joint moves it
 (k, w), and how far along the arm and the leg it is: arm 0 shoulder, 1 elbow, 2 wrist; leg 0 hip, 1 knee, 2 ankle. Below 0 is the trunk."""
 import json, sys
@@ -33,12 +34,12 @@ def spans(g, axis=0):
         if out and a_ <= out[-1][1] + 1e-4: out[-1][1] = max(out[-1][1], b_)
         else: out.append([a_, b_])
     return out
-def lump(lv, i):
-    """Middle and size of the i-th lump from the athlete's right, at a height."""
-    g = cut(1, lv); a_, b_ = spans(g)[i]; q = g.reshape(-1, 3); q = q[(q[:, 0] >= a_ - 1e-4) & (q[:, 0] <= b_ + 1e-4)]; return (q.min(0) + q.max(0)) / 2, q.max(0) - q.min(0)
+def lump(lv, s):
+    """Middle and size of the lump nearest to the middle on one side, at a height: the leg, never the hand."""
+    g = cut(1, lv); a_, b_ = min((q for q in spans(g) if s * (q[0] + q[1]) > 0.02), key=lambda q: abs(q[0] + q[1])); q = g.reshape(-1, 3); q = q[(q[:, 0] >= a_ - 1e-4) & (q[:, 0] <= b_ + 1e-4)]; return (q.min(0) + q.max(0)) / 2, q.max(0) - q.min(0)
 mid = cut(0, 0.0005).reshape(-1, 3); crotch = mid[mid[:, 1] > 0.2][:, 1].min()
 def armpit(s):
-    for lv in np.arange(0.78, 0.6, -0.003):
+    for lv in np.arange(0.78, 0.45, -0.003):
         l = spans(cut(1, lv))
         if len(l) == 3: return (l[1][1] + l[2][0]) / 2 if s > 0 else -(l[0][1] + l[1][0]) / 2, lv
     raise SystemExit('no gap between arm and trunk')
@@ -46,7 +47,7 @@ pits = [armpit(1), armpit(-1)]; px, py = np.mean(pits, 0); print('crotch %.3f ar
 J = {}; arm = {}; leg = {}
 def centre(m): q = p[m]; return (q.min(0) + q.max(0)) / 2
 for s, k in ((1, 'L'), (-1, 'R')):
-    sx = s * x; hand = int(np.argmax(sx)); arm[k] = flood(hand, (sx > px - 0.1 * (y - py)) & (y > 0.3))
+    sx = s * x; hand = int(np.argmax(sx)); arm[k] = flood(hand, (sx > px - 0.1 * (y - py)) & (y > 0.2)) | ((sx > px + 0.1) & (y < py))  # and fingers that came as loose pieces
     q = p[arm[k]]; tip = q[q[:, 1].argmin()]; top = q[:, 1].max(); sh = np.array([s * (px + 0.012), top - 0.045, 0]); sh[2] = centre(arm[k] & (np.abs(y - (top - 0.05)) < 0.02))[2]
     L = np.linalg.norm(tip - sh); r = np.linalg.norm(p - sh, axis=1)
     slab = lambda a, w=0.02: arm[k] & (np.abs(r - a * L) < w)
@@ -54,14 +55,16 @@ for s, k in ((1, 'L'), (-1, 'R')):
     # the wrist is the thinnest place past the elbow
     best = min(np.arange(0.7, 0.78, 0.01), key=lambda a: np.ptp(p[slab(a, 0.012)] @ np.array([s * 0.8, 0.6, 0])) if slab(a, 0.012).sum() > 6 else 9); J['hand' + k] = centre(slab(best, 0.014)); J['tip' + k] = tip
     leg[k] = (sx > 0) & (y < crotch + 0.005 + np.abs(x) * 1.0) & ~arm[k]
-    side = lambda lv: lump(lv, -1 if s > 0 else 0)
-    kn = min(np.arange(0.24, 0.31, 0.005), key=lambda lv: side(lv)[1][0]); an = min(np.arange(0.05, 0.072, 0.004), key=lambda lv: side(lv)[1][0] + side(lv)[1][2])
-    J['shin' + k] = side(kn)[0]; J['foot' + k] = side(an)[0]; t = side(crotch - 0.03)[0] if len(spans(cut(1, crotch - 0.03))) == 2 else lump(crotch - 0.03, -2 if s > 0 else 1)[0]; J['leg' + k] = np.array([t[0] * 0.88, crotch + 0.055, t[2] - 0.004])
+    side = lambda lv: lump(lv, s)
+    kn = min(np.arange(crotch * 0.55, crotch * 0.68, 0.005), key=lambda lv: side(lv)[1][0]); an = min(np.arange(0.05, 0.072, 0.004), key=lambda lv: side(lv)[1][0] + side(lv)[1][2])
+    J['shin' + k] = side(kn)[0]; J['foot' + k] = side(an)[0]; t = side(crotch - 0.03)[0]; J['leg' + k] = np.array([t[0] * 0.88, crotch + 0.055, t[2] - 0.004])
 # both sides the same
 for a in ('arm', 'fore', 'hand', 'leg', 'shin', 'foot'):
     l, r_ = J[a + 'L'], J[a + 'R']; m = np.array([(l[0] - r_[0]) / 2, (l[1] + r_[1]) / 2, (l[2] + r_[2]) / 2]); J[a + 'L'] = m; J[a + 'R'] = m * [-1, 1, 1]
 hipY = J['legL'][1]; J['hips'] = np.array([0, hipY + 0.007, J['legL'][2]]); J['chest'] = np.array([0, hipY + 0.062, J['legL'][2] - 0.004])
 nk = (np.abs(x) < 0.05) & (np.abs(y - (J['armL'][1] + 0.075)) < 0.012); J['head'] = np.array([0, J['armL'][1] + 0.066, centre(nk)[2]])
+if len(sys.argv) > 3: c_ = float(sys.argv[3]); q = cut(1, c_ - 0.025).reshape(-1, 3); q = q[np.abs(q[:, 0]) < 0.12]; J['head'] = np.array([0, c_ - 0.022, (q[:, 2].min() + q[:, 2].max()) / 2])
+tilt = float(sys.argv[4]) if len(sys.argv) > 4 else 0.35; size = float(sys.argv[5]) if len(sys.argv) > 5 else None
 for k in ('hips', 'chest', 'head', 'armL', 'foreL', 'handL', 'legL', 'shinL', 'footL'): print(k, J[k].round(3))
 # --- which joint moves which point: hard borders first, then let them flow into each other ---
 lab = np.where(y < J['chest'][1] + 0.012, B['hips'], B['chest']); lab[(y - 0.35 * (z - J['head'][2]) * -1 > J['head'][1]) & (np.abs(x) < 0.08)] = B['head']
@@ -95,4 +98,4 @@ for F, pre in ((A, 'arm'), (G, 'leg')):
     if pre == 'arm':
         F[m] = -np.linalg.norm(np.stack([np.abs(x[m]) - J['armL'][0], (y[m] - J['armL'][1]) * 0.6], 1), axis=1) / np.linalg.norm(J['foreL'] - J['armL'])
     else: F[m] = np.minimum(-(y[m] - J['legL'][1]) / np.linalg.norm(J['shinL'] - J['legL']), -0.02)
-json.dump({'half': HALF, 'pos': r(p, 4), 'idx': [int(v) for v in f.ravel()], 'k': [int(v) for v in top.ravel()], 'w': r(w, 3), 'arm': r(A, 3), 'leg': r(G, 3), 'joints': {k: r(v, 4) for k, v in J.items() if k in BONES}, 'crotch': round(float(crotch), 4), 'pit': r([px, py], 4)}, open(sys.argv[2], 'w'), separators=(',', ':')); print('written', n, 'points')
+json.dump({**({'head': size, 'tilt': tilt} if size else {}), 'half': HALF, 'pos': r(p, 4), 'idx': [int(v) for v in f.ravel()], 'k': [int(v) for v in top.ravel()], 'w': r(w, 3), 'arm': r(A, 3), 'leg': r(G, 3), 'joints': {k: r(v, 4) for k, v in J.items() if k in BONES}, 'crotch': round(float(crotch), 4), 'pit': r([px, py], 4)}, open(sys.argv[2], 'w'), separators=(',', ':')); print('written', n, 'points')

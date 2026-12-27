@@ -7,7 +7,7 @@ import { buildFace, type FaceData, type Seat } from './face';
 import { cut, split, type Edge, type P, type Tri } from './cut';
 
 /** A sculpted body, prepared by tools/rig-body.py. Height 1, feet on the ground, facing +z, arms held away. */
-export interface BodyData { pos: number[]; idx: number[]; /** the same points with fewer triangles, for people seen from far away */ low: number[]; k: number[]; w: number[]; arm: number[]; leg: number[]; joints: Record<string, [number, number, number]>; /** helpers that turn half as far as a joint: [name, the part above, the part below] */ half: Array<[string, string, string]>; crotch: number; pit: [number, number]; woman: boolean }
+export interface BodyData { pos: number[]; idx: number[]; /** the same points with fewer triangles, for people seen from far away */ low: number[]; k: number[]; w: number[]; arm: number[]; leg: number[]; joints: Record<string, [number, number, number]>; /** helpers that turn half as far as a joint: [name, the part above, the part below] */ half: Array<[string, string, string]>; crotch: number; pit: [number, number]; woman: boolean; /** cartoon bodies: how big the head is, and how much lower the neck ends at the front */ head?: number; tilt?: number }
 const NAMES = ['hips', 'chest', 'head', 'armL', 'armR', 'foreL', 'foreR', 'handL', 'handR', 'legL', 'legR', 'shinL', 'shinR', 'footL', 'footR'] as const;
 type Name = (typeof NAMES)[number];
 
@@ -35,7 +35,7 @@ function shapeOf(d: BodyData): Shape {
   let s = shapes.get(d); if (s) return s;
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(d.pos, 3)); g.setIndex(d.idx); g.computeVertexNormals(); const n = g.attributes.normal;
   const p: P[] = d.arm.map((_, i) => ({ x: d.pos[i * 3], y: d.pos[i * 3 + 1], z: d.pos[i * 3 + 2], nx: n.getX(i), ny: n.getY(i), nz: n.getZ(i), arm: d.arm[i], leg: d.leg[i], k: d.k.slice(i * 4, i * 4 + 4), w: d.w.slice(i * 4, i * 4 + 4) }));
-  const thin = d.woman ? 0.035 : 0.043, ny = d.joints.head[1]; for (const o of p) if (Math.abs(o.x) < 0.1 && o.arm < 0) { const f = smooth(ny - 0.035, ny + 0.012, o.y), dz = o.z - d.joints.head[2], m = Math.hypot(o.x, dz); if (f && m > thin) { const k = 1 + (thin / m - 1) * f; o.x *= k; o.z = d.joints.head[2] + dz * k; } }
+  const thin = d.woman ? 0.035 : 0.043, ny = d.joints.head[1]; if (!d.head) for (const o of p) if (Math.abs(o.x) < 0.1 && o.arm < 0) { const f = smooth(ny - 0.035, ny + 0.012, o.y), dz = o.z - d.joints.head[2], m = Math.hypot(o.x, dz); if (f && m > thin) { const k = 1 + (thin / m - 1) * f; o.x *= k; o.z = d.joints.head[2] + dz * k; } }
   const tris = [d.idx, d.low].map((l) => { const o: Tri[] = []; for (let i = 0; i < l.length; i += 3) o.push([p[l[i]], p[l[i + 1]], p[l[i + 2]]]); return o; }) as [Tri[], Tri[]]; g.dispose();
   // limbs: middle line and widest reach, in steps of a tenth of a bone, on the left side
   const limb = (key: 'arm' | 'leg', a: Name, b: Name, c: Name): Girth => {
@@ -48,11 +48,13 @@ function shapeOf(d: BodyData): Shape {
   const y0 = d.crotch, y1 = d.pit[1], N = 16, W: number[] = [], F: number[] = [], Bk: number[] = [], M = d.joints.chest[2]; for (let i = 0; i <= N; i++) { const y = y0 + ((y1 - y0) * i) / N, q = p.filter((o) => Math.abs(o.y - y) < 0.014 && o.arm < 0 && Math.abs(o.x) < d.pit[0] * 1.6); W.push(Math.max(...q.map((o) => Math.abs(o.x)))); F.push(Math.max(...q.map((o) => o.z)) - M); Bk.push(M - Math.min(...q.map((o) => o.z))); }
   const [Wo, Fo, Bo] = [over(W), over(F), over(Bk)], pick = (y: number) => ((y - y0) / (y1 - y0)) * N;
   // neck: rays from the middle outwards
-  const nk = d.joints.head, near = tris[0].filter((t) => t.some((o) => o.arm < 0 && Math.abs(o.x) < 0.1 && Math.abs(o.y - nk[1] - 0.02) < 0.06)), A = 36, U = 12, ring = new Float32Array((U + 1) * A), ray = new THREE.Ray(), hit = new THREE.Vector3(), tv = near.map((t) => t.map((o) => new THREE.Vector3(o.x, o.y, o.z)));
+  const nk = d.joints.head, near = tris[0].filter((t) => t.some((o) => o.arm < 0 && Math.abs(o.x) < 0.14 && Math.abs(o.y - nk[1] - 0.02) < 0.06)), A = 36, U = 12, ring = new Float32Array((U + 1) * A), ray = new THREE.Ray(), hit = new THREE.Vector3(), tv = near.map((t) => t.map((o) => new THREE.Vector3(o.x, o.y, o.z)));
   for (let i = 0; i <= U; i++) for (let j = 0; j < A; j++) { const az = (j / A) * Math.PI * 2; ray.origin.set(0, nk[1] - 0.02 + (0.075 * i) / U, nk[2]); ray.direction.set(Math.sin(az), 0, Math.cos(az)); let m = 0; for (const [a, b, c] of tv) if (ray.intersectTriangle(a, b, c, false, hit)) m = Math.max(m, hit.distanceTo(ray.origin)); const under = i ? ring[(i - 1) * A + j] : 9; ring[i * A + j] = Math.min(m || (i ? under : thin), under * 1.008); }
   const neck = (az: number, h: number) => { const f = clamp(((h + 0.02) / 0.075) * U, 0, U - 0.001), i = Math.floor(f), g2 = ((az / (Math.PI * 2) + 1) % 1) * A, j = Math.floor(g2), v = (a: number, b: number) => ring[a * A + (b % A)], t = g2 - j; return (v(i, j) * (1 - t) + v(i, j + 1) * t) * (1 - f + i) + (v(i + 1, j) * (1 - t) + v(i + 1, j + 1) * t) * (f - i); };
   // the blank head is gone: what is left of its chin goes back into the neck
-  for (const o of p) { const h = o.y - nk[1], dz = o.z - nk[2], r = Math.hypot(o.x, dz); if (o.arm < 0 && h > -0.01 && h < 0.07 && r < 0.12) { const to = neck(Math.atan2(o.x, dz), h); if (r > to + 0.0004) { o.x *= to / r; o.z = nk[2] + (dz * to) / r; } const f = smooth(-0.006, 0.013, h), m = new THREE.Vector3(o.nx, o.ny, o.nz).lerp(new THREE.Vector3(o.x, 0, o.z - nk[2]).normalize(), f).normalize(); o.nx = m.x; o.ny = m.y; o.nz = m.z; } }
+  // big shoulders climb above the start of the neck: how high, so they are not taken for a leftover chin
+  const climb = d.head ? clamp(Math.max(-1, ...p.filter((o) => Math.abs(Math.abs(o.x) - 0.1) < 0.008 && o.arm > -0.595).map((o) => o.y)) - nk[1] + 0.038, 0, 0.075) : 0;
+  for (const o of p) { const h = o.y - nk[1], dz = o.z - nk[2], r = Math.hypot(o.x, dz); if (o.arm < 0 && h > (d.head ? 0 : -0.01) && h < 0.07 && r < (d.head ? 0.22 : 0.12) && Math.abs(o.x) < 0.14) { const az = Math.atan2(o.x, dz), to = neck(az, h) + Math.max(0, climb - h) * 2.2 * smooth(0.5, -0.1, Math.cos(az)); if (r > to + 0.0004) { o.x *= to / r; o.z = nk[2] + (dz * to) / r; } const f = smooth(-0.006, 0.013, h), m = new THREE.Vector3(o.nx, o.ny, o.nz).lerp(new THREE.Vector3(o.x, 0, o.z - nk[2]).normalize(), f).normalize(); o.nx = m.x; o.ny = m.y; o.nz = m.z; } }
   s = { tris, neck, arm: limb('arm', 'armL', 'foreL', 'handL'), leg: limb('leg', 'legL', 'shinL', 'footL'), trunk: (y) => { const i = pick(y); return { z: M, w: look(W, i), f: look(F, i), b: look(Bk, i), W: look(Wo, i), F: look(Fo, i), B: look(Bo, i) }; } }; shapes.set(d, s); return s;
 }
 /** Let the cloth fall straight: push a point outwards to where hanging cloth would be. */
@@ -115,7 +117,8 @@ export function buildFigure(d: BodyData, look: Look, kit: Kit, detail: 0 | 1 | 2
   const len = (a: Name, b: Name) => J(a).distanceTo(J(b)), foot = J('footL').y, hipY = foot + len('shinL', 'footL') + len('legL', 'shinL');
   const put = (n: Name, up: Name | null, x: number, y: number, z: number) => { bone[n].position.set(x, y, z).multiplyScalar(H); if (up) bone[up].add(bone[n]); };
   const hipZ = J('hips').z; put('hips', null, 0, hipY, 0); put('chest', 'hips', 0, J('chest').y - J('legL').y, J('chest').z - hipZ);
-  const away = Object.fromEntries((['L', 'R'] as const).map((s) => { const g = new THREE.Group(), broad = S.trunk(d.crotch + 0.05).w / d.joints.armL[0]; g.rotation.z = (s === 'L' ? 1 : -1) * clamp(0.045 + (broad - 0.72) * 0.3, 0.04, 0.1); return [s, g]; })) as Record<'L' | 'R', THREE.Group>;
+  const roomy = d.head ? Math.max(...[0.5, 1, 1.5].map((t) => { const down = t < 1 ? len('armL', 'foreL') * t : len('armL', 'foreL') + len('foreL', 'handL') * (t - 1), y = J('armL').y - down; return (S.trunk(clamp(y, d.crotch, d.pit[1])).w + S.arm.at(t).r * 0.9 - d.joints.armL[0]) / down; }), 0.05) : 0;
+  const away = Object.fromEntries((['L', 'R'] as const).map((s) => { const g = new THREE.Group(), broad = S.trunk(d.crotch + 0.05).w / d.joints.armL[0]; g.rotation.z = (s === 'L' ? 1 : -1) * (roomy ? clamp(roomy, 0.05, 0.3) : clamp(0.045 + (broad - 0.72) * 0.3, 0.04, 0.1)); return [s, g]; })) as Record<'L' | 'R', THREE.Group>;
   const rel = (n: Name, up: Name) => J(n).sub(J(up)); { const h = rel('head', 'chest'); put('head', 'chest', 0, h.y, h.z); }
   for (const s of ['L', 'R'] as const) {
     const a = rel(`arm${s}`, 'chest'); away[s].position.set(a.x, a.y, a.z).multiplyScalar(H); bone.chest.add(away[s]); away[s].add(bone[`arm${s}`]); put(`fore${s}`, `arm${s}`, 0, -len(`arm${s}`, `fore${s}`), 0); put(`hand${s}`, `fore${s}`, 0, -len(`fore${s}`, `hand${s}`), 0);
@@ -127,7 +130,7 @@ export function buildFigure(d: BodyData, look: Look, kit: Kit, detail: 0 | 1 | 2
   for (const [, up, low] of d.half) { const a = NAMES.indexOf(up as Name), b = NAMES.indexOf(low as Name), h = new Half(all[b], turn[a].clone().invert().multiply(turn[b]).invert(), low.startsWith('arm') ? away[low.slice(-1) as 'L' | 'R'].quaternion : new THREE.Quaternion()); h.position.copy(low.startsWith('arm') ? away[low.slice(-1) as 'L' | 'R'].position : all[b].position); all[a].add(h); all.push(h); bind.push(new THREE.Matrix4().compose(J(low as Name).multiplyScalar(H), turn[a], one).invert()); }
   const root = new THREE.Group(); root.add(bone.hips); const sk = new THREE.Skeleton(all, bind), unit = new THREE.Matrix4().makeScale(H, H, H), out = new Sewn(), low = detail === 0, { clothes } = kit, shoes = kit.shoes;
   // --- the body up to the neck, tucked in under the cloth and left out where nothing of it shows ---
-  const nk = d.joints.head, neck: Edge = (p) => nk[1] + 0.036 - p.y + 0.35 * (nk[2] - p.z), base = cut(S.tris[low ? 1 : 0], neck), inside = (c: Garment, p: P) => { let m = 1; for (const f of c.in) { m = Math.min(m, f(p)); if (m < -0.1) return m; } return m; };
+  const nk = d.joints.head, neck: Edge = (p) => nk[1] + 0.036 - p.y + (d.tilt ?? 0.35) * (nk[2] - p.z), base = cut(S.tris[low ? 1 : 0], neck), inside = (c: Garment, p: P) => { let m = 1; for (const f of c.in) { m = Math.min(m, f(p)); if (m < -0.1) return m; } return m; };
   const under = (p: P, from: number) => { let m = -1; for (let i = from; i < clothes.length; i++) m = Math.max(m, inside(clothes[i], p)); if (kit.skirt && p.arm < 0) m = Math.max(m, Math.min(d.joints.hips[1] - p.y, (kit.skirt.to * 2 - 0.06 - p.leg) * 0.24)); return m; };
   const tuck = (from: number) => (p: P) => Math.max(0.008 * smooth(0.001, 0.012, under(p, from)), shoes ? 0.016 * smooth(2.0, 2.14, p.leg) : 0), shown = (l: Tri[], from: number) => l.filter((t) => !t.every((p) => under(p, from) > 0.02 || (shoes && p.leg > 2.2) || (kit.gloves && p.arm > 1.98)));
   lay(out, [[shown(base, 0), k.skin]], 0, (p) => tuck(0)(p) + (face ? 0.014 * smooth(0.013, 0.003, neck(p)) : 0)); // the top of the neck slips inside the head
@@ -144,7 +147,7 @@ export function buildFigure(d: BodyData, look: Look, kit: Kit, detail: 0 | 1 | 2
   if (kit.skirt) skirt(out, S, d, kit.skirt, low);
   const m = new THREE.SkinnedMesh(out.build(), clothMat); m.bind(sk, unit); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; root.add(m);
   // --- head, its neck laid on this one ---
-  const R = (face ? 0.131 : 0.137) * (1 + (H / 1.78 - 1) * 0.4), hz = face ? 0.2 : 0.16, u = R / H, seat: Seat = { z: -hz, r: (az, y) => S.neck(az, 0.93 * u + 0.032 + y * u) / u };
+  const R = d.head ? d.head * H : (face ? 0.131 : 0.137) * (1 + (H / 1.78 - 1) * 0.4), hz = d.head ? 0.3 : face ? 0.2 : 0.16, u = R / H, seat: Seat = { z: -hz, r: (az, y) => S.neck(az, 0.93 * u + 0.032 + y * u) / u };
   const hd = face ? buildFace(face, k, detail, seat) : buildHead(k, detail); hd.scale.setScalar(R); hd.position.set(0, R * 0.93 + 0.032 * H, R * hz); bone.head.add(hd);
   return { root, ...(bone as unknown as Omit<Rig, 'root' | 'hipY' | 'scale' | 'look'>), hipY: hipY * H, scale: 1, look };
 }
@@ -187,11 +190,11 @@ const noArm: Edge = (p) => (0.004 - p.arm) * 0.17;
 const legTo = (t: number): Edge => (p) => (t - p.leg) * 0.24, legFrom = (t: number): Edge => (p) => (p.leg - t) * 0.24, armTo = (t: number): Edge => (p) => (t - p.arm) * 0.17, armFrom = (t: number): Edge => (p) => (p.arm - t) * 0.17;
 const below = (y: number, rise = 0): Edge => (p) => y + rise * p.z - p.y, above = (y: number): Edge => (p) => p.y - y, aboveT = (y: number): Edge => (p) => (p.arm > 0 ? 1 : p.y - y);
 /** Outside a rounded hole at the neck: `front` and `back` say how deep. Never climbs the neck. */
-const collar = (d: BodyData, wide: number, front: number, back = 0.02, strap = 0): Edge => { const k = d.joints.armL[0] / 0.134, y0 = d.joints.head[1] + 0.006, zc = d.joints.head[2]; return (p) => { const deep = back + (front - back) * smooth(-0.03, 0.03, p.z - zc); return Math.min((Math.hypot(p.x / (wide * k), Math.min(0, p.y - y0) / deep) - 1) * wide * k, y0 + 0.004 - p.y + strap * Math.min(0.03, Math.max(0, Math.abs(p.x) - wide * k * 0.85) * 3)); }; };
+const collar = (d: BodyData, wide: number, front: number, back = 0.02, strap = 0): Edge => { const k = d.joints.armL[0] / 0.134, y0 = d.joints.head[1] + 0.006, zc = d.joints.head[2], broad = d.head ? Math.max(wide * k * 0.7, shapeOf(d).neck(Math.PI / 2, 0.03) + 0.008) : 0; return (p) => { const deep = back + (front - back) * smooth(-0.03, 0.03, p.z - zc); return Math.min((Math.hypot(p.x / (wide * k), Math.min(0, p.y - y0) / deep) - 1) * wide * k, y0 + 0.004 - p.y + (broad ? Math.min(0.09, Math.max(0, Math.hypot(p.x, p.z - zc) - broad) * 4) : strap * Math.min(0.03, Math.max(0, Math.abs(p.x) - wide * k * 0.85) * 3))); }; };
 /** Inside the armholes. `w` is how far out the straps reach, as part of the shoulder width. */
 const sleeveless = (d: BodyData, w = 0.66): Edge => (p) => { const up = clamp((p.y - d.pit[1] + 0.03) / 0.1, 0, 1), s = d.joints.armL[0] * w; return d.pit[0] + 0.03 * (1 - up) - (d.pit[0] - s) * up ** 0.7 - Math.abs(p.x); };
 /** Above the leg line of briefs and swimsuits. */
-const legLine = (d: BodyData, rise = 0.62): Edge => (p) => p.y - d.crotch + 0.006 - Math.max(0, Math.abs(p.x) - 0.016) * rise;
+const legLine = (d: BodyData, rise = 0.62): Edge => (p) => p.y - d.crotch + 0.006 - Math.max(0, Math.abs(p.x) - 0.016) * rise * Math.min(1, 0.056 / d.joints.legL[0]);
 /** Outside a V down the front that ends at height y. */
 const vee = (y: number, open: number, extra = 0): Edge => (p) => Math.max(Math.abs(p.x) - Math.max(0, (p.y - y) * open) - extra, (0.012 - p.z) * 1.5, (y - p.y) * 0.5);
 /** Between two heights: two edges, so a band thinner than a triangle still comes out whole. */
