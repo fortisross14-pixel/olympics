@@ -25,6 +25,7 @@ import { PanelView } from './ui/panels';
 import { Start } from './ui/start';
 import { PLACES, openPlace, placeOf, waits } from './ui/side';
 import { Lines } from './ui/scenes';
+import { keepStars, takeStars, withStars } from './progress';
 
 let campus: Campus | null = null;
 export function App() {
@@ -38,7 +39,7 @@ export function App() {
       paint: (l) => { const w = S.ui.brush; if (w === null) return; const n = act((q) => l.filter(([x, z]) => G.paint(q, w, x, z)).length); if (n) sfx.click(); },
       place: (x, z, r) => { const p = S.ui.placing; if (!p) return; const e = act((q) => (p.move ? G.moveBuilding(q, p.move, x, z, r) : G.build(q, p.b, x, z, r))); if (e) { sfx.bad(); return ui({ placing: { ...p, why: e, ok: false } }); } sfx.build(); ui({ placing: null }); },
       cancel: () => ui({ placing: null, brush: null }), hover: setHover,
-    }); } catch (e) { console.warn('No 3D here:', e); setFlat(true); }
+    }); } catch (e) { console.warn('No 3D here:', e); live.flat = true; setFlat(true); }
     campus = c! ?? null; live.campus = campus; if (import.meta.env.DEV) Object.assign(window, { campus, S, begin }); let raf = 0, t0 = performance.now(), drift = 0;
     const loop = (t: number) => { const real = (t - t0) / 1000, dt = Math.min(0.05, real), c = campus; t0 = t; tick(dt); ambience(dt, S.ui.screen === 'play' && !!S.g && !S.g.games && !S.g.modals.length && S.ui.speed < 3); if (c && S.g && !S.g.games) { measure(real); if (S.ui.screen === 'start') { drift += dt; c.view({ yaw: 0.35 + Math.sin(drift * 0.05) * 0.3, x: 52, z: 54, dist: 118, pitch: 0.55 }); } c.frame(dt, S.ui.screen === 'start' || running() || !S.ui.speed); } raf = requestAnimationFrame(loop); }; raf = requestAnimationFrame(loop);
     const save = () => { if (document.visibilityState === 'hidden') saveClosing(); else { void waking(); lookQuietly(); } }, shown = (e: PageTransitionEvent) => { if (e.persisted) void waking(); }; document.addEventListener('visibilitychange', save); document.addEventListener('freeze', saveClosing); window.addEventListener('pagehide', saveClosing); window.addEventListener('pageshow', shown); lookQuietly();
@@ -61,6 +62,8 @@ export function App() {
     };
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
   }, []);
+  // a star that can no longer be lost is written down at once
+  useEffect(() => { if (S.ui.screen === 'play' && g?.sc?.grade) keepStars(g.sc.id, g.sc.grade); }, [g?.sc?.grade, g?.sc?.id]);
   const play = s.ui.screen === 'play' && g;
   return <div className={`app ${s.ui.touch ? 'touch' : ''}`}><canvas ref={cv} className={`campus ${play ? 'playing' : ''}`} aria-label="Your sports campus" style={{ visibility: play && g.games ? 'hidden' : 'visible' }} />
     {flat && <p className="noview">This browser cannot draw 3D. The game still works: use the buttons below.</p>}
@@ -142,9 +145,9 @@ function Toasts({ g }: { g: Game }) {
 function Menu({ g }: { g: Game }) {
   const [m, setM] = useState(isMuted()), [q, setQ] = useState<Quality>(quality()), [msg, setMsg] = useState(''), [seen, setSeen] = useState(''), s = useStore(), file = useRef<HTMLInputElement>(null);
   const clock = (t: number) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-  const out = () => void saveFile(JSON.stringify(g), `world-of-sport-${g.nat}-${yearOf(g)}`);
+  const out = () => void saveFile(withStars(JSON.stringify(g)), `world-of-sport-${g.nat}-${yearOf(g)}`);
   return <div className="veil" onClick={(e) => { if (e.target === e.currentTarget) ui({ menu: false }); }}><div className="modal small pause" role="dialog" aria-modal="true" aria-label="Menu"><h2>Paused</h2><div className="mbody menu"><Btn kind="main" on={() => ui({ menu: false })}>Back to the campus</Btn><div className="two"><div><Btn on={() => { setMuted(!m); setM(!m); }}><Icon n={m ? 'mute' : 'sound'} s={20} /> Sound {m ? 'off' : 'on'}</Btn>
     {!m && <ul className="vols">{VOLUMES.map(([k, n]) => <li key={k}><label>{n}<input type="range" min={0} max={100} defaultValue={Math.round(volume(k) * 100)} onChange={(e) => setVolume(k, +e.target.value / 100)} onPointerUp={() => (k === 'crowd' ? sfx.crowd() : sfx.click())} /></label></li>)}</ul>}
-    <div className="pic"><small>Picture</small><Seg label="Picture quality" v={q} set={(v) => { setQuality(v); setQ(v); }} opts={[{ v: 'auto' as Quality, l: 'Automatic' }, { v: 'high' as Quality, l: 'Sharp' }, { v: 'low' as Quality, l: 'Fast' }]} /></div></div><div><Btn on={() => { setMsg(''); setSeen('Saving...'); void saveChecked().then((ok) => { setSeen(ok ? 'Saved and checked just now' : ''); if (!ok) setMsg('The browser refused to save. Save a copy to a file.'); }); }}>Save now</Btn><p className="saved" role="status">{seen || (s.ui.savedAt ? `Saved at ${clock(s.ui.savedAt)}, slot ${s.ui.slot}` : 'Not saved yet')}</p><Btn on={out}>Save a copy to a file</Btn><Btn on={() => file.current?.click()}>Load a file here</Btn><input ref={file} type="file" accept=".json" hidden onChange={async (e) => { const t = await e.target.files?.[0]?.text(), r = t ? readSave(t) : null; if (r?.ok) begin(r.g, S.ui.slot); else setMsg(r?.why === 'newer' ? 'That file was made by a newer version of the game. Close the game, open it again and retry.' : 'That file is not a World of Sport save, or it is damaged.'); }} /><Btn on={() => { void saveNow().then((ok) => { if (ok) ui({ screen: 'start', menu: false, speed: 0, panel: null }); else setMsg('The browser refused to save. Save a copy to a file first.'); }); }}>Quit to the title</Btn>{msg && <p className="note bad" role="alert">{msg}</p>}<Version playing /></div></div></div>
+    <div className="pic"><small>Picture</small><Seg label="Picture quality" v={q} set={(v) => { setQuality(v); setQ(v); }} opts={[{ v: 'auto' as Quality, l: 'Automatic' }, { v: 'high' as Quality, l: 'Sharp' }, { v: 'low' as Quality, l: 'Fast' }]} /></div></div><div><Btn on={() => { setMsg(''); setSeen('Saving...'); void saveChecked().then((ok) => { setSeen(ok ? 'Saved and checked just now' : ''); if (!ok) setMsg('The browser refused to save. Save a copy to a file.'); }); }}>Save now</Btn><p className="saved" role="status">{seen || (s.ui.savedAt ? `Saved at ${clock(s.ui.savedAt)}, slot ${s.ui.slot}` : 'Not saved yet')}</p><Btn on={out}>Save a copy to a file</Btn><Btn on={() => file.current?.click()}>Load a file here</Btn><input ref={file} type="file" accept=".json" hidden onChange={async (e) => { const t = await e.target.files?.[0]?.text(), r = t ? readSave(t) : null; if (r?.ok) begin(takeStars(r.g), S.ui.slot); else setMsg(r?.why === 'newer' ? 'That file was made by a newer version of the game. Close the game, open it again and retry.' : 'That file is not a World of Sport save, or it is damaged.'); }} /><Btn on={() => { void saveNow().then((ok) => { if (ok) ui({ screen: 'start', menu: false, speed: 0, panel: null }); else setMsg('The browser refused to save. Save a copy to a file first.'); }); }}>Quit to the title</Btn>{msg && <p className="note bad" role="alert">{msg}</p>}<Version playing /></div></div></div>
     <p className="hint">The game saves by itself after every change. {S.ui.touch ? 'Drag to move, pinch to zoom, twist two fingers to turn. Hold a building to pick it up.' : 'Drag to move, right-drag to turn, scroll to zoom. Hold a building to pick it up. Space pauses, 1 to 3 set the speed, N goes to the next decision, B builds.'}</p></div></div>;
 }

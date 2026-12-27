@@ -137,3 +137,14 @@ export async function slots<T>(parse: (json: string) => { ok: true; g: T } | { o
   }
   return out;
 }
+
+// ---------- the campaign's stars ----------
+/** Kept outside the three slots, in the same places as a game: deleting a saved game never costs a star. */
+const STARS = 'stars', starsUrl = () => new URL(`saved/${STARS}`, document.baseURI).href;
+export async function starsRead(): Promise<string[]> {
+  const [d, s] = await Promise.all([read(STARS), hasSpare() ? soon((async () => { const q = await (await caches.open(SPARE)).match(starsUrl()); return q ? real(await q.json()) : null; })(), WAIT, null) : null]);
+  return [d.ok ? d.v?.json : null, s?.json].filter((x): x is string => !!x);
+}
+export async function starsWrite(json: string): Promise<void> {
+  const r: Rec = { at: Date.now(), json }; await Promise.all([write(STARS, r), hasSpare() ? soon((async () => { await (await caches.open(SPARE)).put(starsUrl(), new Response(JSON.stringify(r), { headers: { 'content-type': 'application/json' } })); })(), WAIT, undefined) : null]);
+}

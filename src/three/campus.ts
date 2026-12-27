@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { Atlas } from './atlas';
+import type { MapView } from './live';
 import { sharp, shadows, tune } from './quality';
 import { BUILDINGS, LAND } from '../data/buildings';
 import { country } from '../data/countries';
@@ -391,9 +393,13 @@ export class Campus {
     this.guestT += dt; for (const q of this.people) { const a = this.guestT - q.born; if (a < 0) continue; const R = q.rig.root; R.visible = true; const u = Math.min(1, a / 0.45), v = u - 1, e = 1 + 2.6 * v * v * v + 1.6 * v * v; R.scale.setScalar(1.28 * Math.max(0.02, e)); R.position.set(q.x, 0.05 + Math.sin(Math.min(1, a / 0.35) * Math.PI) * 0.7, q.z); R.rotation.set(0, q.ry, 0); const t = this.guestT + q.born * 3; if (this.busy) pose(q.rig, q.pose, t, (t * 0.5) % 1, 1); else pose(q.rig, a < 1.5 ? 'wave' : 'idle', t); }
   }
 
+  // ---------- the campaign map takes over the picture ----------
+  private atlas: Atlas | null = null; private atlasView: MapView | null = null;
+  showMap(v: MapView | null): Atlas | null { this.atlas?.dispose(); this.atlas = v ? new Atlas(v.region, v.got, this.scene.environment) : null; this.atlasView = v; if (!v) { this.cam.aspect = 0; this.renderer.setSize(1, 1, false); } return this.atlas; }
   // ---------- every frame ----------
   frame(dt: number, moving: boolean): void {
-    const c = this.canvas, w = c.clientWidth, h = c.clientHeight; if (!w || !h || !this.g) return; const s = this.renderer.getSize(new THREE.Vector2()); if (tune(this.renderer) || s.x !== w || s.y !== h) { this.renderer.setSize(w, h, false); this.sun.castShadow = shadows(); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
+    const c = this.canvas, w = c.clientWidth, h = c.clientHeight; if (this.atlas && this.atlasView && w && h) { const s = this.renderer.getSize(new THREE.Vector2()); if (tune(this.renderer) || s.x !== w || s.y !== h) this.renderer.setSize(w, h, false); this.atlas.frame(dt, this.renderer, w, h, this.atlasView.right, this.atlasView.top); return; }
+    if (!w || !h || !this.g) return; const s = this.renderer.getSize(new THREE.Vector2()); if (tune(this.renderer) || s.x !== w || s.y !== h) { this.renderer.setSize(w, h, false); this.sun.castShadow = shadows(); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
     const k = this.keys, sp = this.dist * 0.75 * dt; let dx = 0, dz = 0; if (k.has('a') || k.has('arrowleft')) dx -= sp; if (k.has('d') || k.has('arrowright')) dx += sp; if (k.has('w') || k.has('arrowup')) dz -= sp; if (k.has('s') || k.has('arrowdown')) dz += sp; if (k.has('q')) this.goal.yaw -= dt * 1.4; if (k.has('e')) this.goal.yaw += dt * 1.4; if (dx || dz) { const S = Math.sin(this.goal.yaw), C = Math.cos(this.goal.yaw); this.pan(dx * C + dz * S, -dx * S + dz * C); }
     // a building carried to the edge of the screen pulls the map along
     const F = this.held; if (F && this.ghost && this.mode === 'ghost') { const b = c.getBoundingClientRect(), m = 70, ex = F.x < b.left + m ? -(1 - (F.x - b.left) / m) : F.x > b.right - m ? 1 - (b.right - F.x) / m : 0, ez = F.y < b.top + m ? -(1 - (F.y - b.top) / m) : F.y > b.bottom - m ? 1 - (b.bottom - F.y) / m : 0; if (ex || ez) { const v = this.dist * 0.7 * dt, S = Math.sin(this.goal.yaw), C = Math.cos(this.goal.yaw); this.pan((ex * C + ez * S) * v, (-ex * S + ez * C) * v); this.follow(F.x, F.y); } }

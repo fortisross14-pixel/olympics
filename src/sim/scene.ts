@@ -1,4 +1,4 @@
-import { GRADE, SCENES, sceneOf, type Ask, type Grade, type Scene } from '../data/scenes';
+import { SCENES, sceneOf, type Ask, type Grade, type Scene } from '../data/scenes';
 import { eventOf, goldLevel } from '../data/sports';
 import { addMark } from './marks';
 import { beds, boarders, costScale, dayRating, homeOf, makeAthlete, makeCoach, pair, placesOf, recruits, toast, trialEvents } from './athletes';
@@ -57,19 +57,19 @@ export function sceneCount(g: Game, s: Scene, q: Ask): { got: number; of: number
 const LATE: Ask['k'][] = ['cash', 'noloan', 'income', 'fresh'];
 export interface SceneLine { grade: Grade; text: string; got: number; of: number; ok: boolean; /** only counts at the end */ late?: boolean }
 export const sceneLines = (g: Game): SceneLine[] => { const s = sceneNow(g); return s ? s.goals.map((t) => ({ grade: t.grade, text: t.text, late: LATE.includes(t.ask.k) && !g.sc!.end, ...(g.sc!.end?.[t.grade - 1] ?? sceneCount(g, s, t.ask)) })) : []; };
-/** Bronze is the first condition, silver needs the second as well, gold all three. */
-export const gradeOf = (l: SceneLine[]): 0 | Grade => (!l[0]?.ok ? 0 : !l[1]?.ok ? 1 : !l[2]?.ok ? 2 : 3);
+/** The first condition wins the level and one star. Each of the other two is worth a star more, in any order. */
+export const gradeOf = (l: SceneLine[], sure = false): 0 | Grade => (!l[0]?.ok || (sure && l[0].late) ? 0 : ((1 + [l[1], l[2]].filter((x) => x?.ok && !(sure && x.late)).length) as Grade));
 /** Somebody joined: remember those who came as youngsters. */
 export function sceneJoin(g: Game, a: { id: number; born: number }): void { if (g.sc && !g.sc.end && yearOf(g) - a.born <= 18.99) g.sc.young.push(a.id); }
 /** After a Games: the challenge ends with the last one, or as soon as everything has been done. */
 export function sceneGames(g: Game, y: number): void {
   const s = sceneNow(g); if (!s || g.sc!.end) return; const l = sceneLines(g), grade = gradeOf(l), done = grade === 3 && !(s.goals.some((t) => LATE.includes(t.ask.k)) && y < s.last);
-  if (y < s.last && !done) { if (grade > (g.sc!.grade ?? 0) && !LATE.includes(s.goals[grade - 1].ask.k)) { g.sc!.grade = grade; toast(g, `${GRADE[grade]} is safe in ${s.name}.`, 'good', undefined, 'The campaign'); } return; }
+  if (y < s.last && !done) { const safe = gradeOf(l, true); if (safe > (g.sc!.grade ?? 0)) { g.sc!.grade = safe; toast(g, `${safe} star${safe > 1 ? 's' : ''} safe in ${s.name}.`, 'good', undefined, 'The campaign'); } return; }
   g.sc!.end = l.map(({ got, of, ok }) => ({ got, of, ok })); g.sc!.grade = grade; g.sc!.y = y; g.modals.push({ k: 'scene' });
 }
 /** One honest sentence about what was missing. */
 export function sceneWhy(g: Game): string {
-  const s = sceneNow(g)!, l = mineOf(g, s), first = sceneLines(g)[0]; if (first.ok) { const n = sceneLines(g).find((x) => !x.ok); return n ? `Missing for ${GRADE[n.grade].toLowerCase()}: ${n.text.replace(/^./, (c) => c.toLowerCase())}.` : 'Nothing left to prove here.'; }
+  const s = sceneNow(g)!, l = mineOf(g, s), first = sceneLines(g)[0]; if (first.ok) { const n = sceneLines(g).find((x) => !x.ok); return n ? `One more star: ${n.text.replace(/^./, (c) => c.toLowerCase())}.` : 'Nothing left to prove here.'; }
   if (!l.length) return 'Nobody competed. Hold national championships and keep money for the trip.';
   if (l.some((o) => o.place <= 3)) return `Medals came, but not enough: ${first.got} of ${first.of}.`;
   const best = [...l].sort((a, b) => a.place - b.place)[0], sport = eventOf(best.ev).sport, home = g.buildings.find((b) => BUILDINGS[b.b].sports?.includes(sport));
