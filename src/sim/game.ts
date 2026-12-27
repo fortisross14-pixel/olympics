@@ -301,7 +301,7 @@ export function build(g: Game, b: BuildingId, x: number, z: number, r: 0 | 1): s
   const n: Building = { id: newId(g), b, x, z, r, lv: 0, wip: buildTime(b, 1), since: g.t * 4 + g.wk };
   // the first venue goes up quickly: the whole town comes to help
   if (g.next === 1896 && BUILDINGS[b].group === 'venue' && !g.buildings.some((q) => q.b !== 'gym' && BUILDINGS[q.b].group === 'venue')) n.wip = 1;
-  if (b === 'statue') { const best = champions(g)[0]; if (best) n.who = { seed: best.seed, name: best.name, year: Math.round(best.to || yearOf(g)), born: best.born, sex: best.sex }; n.lv = 1; n.wip = 0; }
+  if (b === 'statue') { const best = champions(g)[0]; if (best) n.who = { seed: best.seed, name: best.name, year: Math.round(best.to || yearOf(g)), born: best.born, sex: best.sex, ev: best.ev }; n.lv = 1; n.wip = 0; }
   if (BUILDINGS[b].group === 'looks') { n.lv = 1; n.wip = 0; }
   g.buildings.push(n); clearRoad(g, n);
   return null;
@@ -605,7 +605,7 @@ export function retireAs(g: Game, id: number, coach: boolean): string | null {
   if (!a) return null;
   if (coach && g.coaches.length < g.pact.coaches) {
     const q = coachQ(g, a);
-    g.coaches.push({ id: newId(g), seed: a.seed, name: a.name, sex: a.sex, q, wage: 0, born: a.born, sk: craftFrom(rng(a.seed), q, a.ev), ex: a.medals.some(Boolean) ? 'Olympic medallist' : 'Former athlete' });
+    g.coaches.push({ id: newId(g), seed: a.seed, name: a.name, sex: a.sex, q, wage: 0, born: a.born, sk: craftFrom(rng(a.seed), q, a.ev), ex: a.medals.some(Boolean) ? 'Olympic medallist' : 'Former athlete', was: a.ev });
   }
   leave(g, a);
   return null;

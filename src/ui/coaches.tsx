@@ -13,7 +13,7 @@ import { AFace, Btn, Coin, Crafts, Face, Fit, Icon, Seg, Stars, Switch } from '.
 import { Side } from './side';
 import { Diary, Plan, When } from './trials';
 
-export const CFace = ({ g, c, s = 64 }: { g: Game; c: Coach; s?: number }) => <Face f={{ seed: c.seed, sex: c.sex, nat: g.nat, age: yearOf(g) - c.born, year: yearOf(g), outfit: 'coach' }} s={s} bg="#cfd9d2" />;
+export const CFace = ({ g, c, s = 64 }: { g: Game; c: Coach; s?: number }) => <Face f={{ seed: c.seed, sex: c.sex, nat: g.nat, age: yearOf(g) - c.born, year: yearOf(g), ev: c.was, outfit: 'coach' }} s={s} bg="#cfd9d2" />;
 /** What an event asks of a coach, as coloured words. */
 export const Asks = ({ ev }: { ev: string }) => <span className="asks">{asksFor(eventOf(ev)).map((i) => <em key={i} style={{ color: CRAFT_COLOR[i] }}>{CRAFT[i]}</em>)}</span>;
 export function CoachesPanel({ g, id, tab }: { g: Game; id?: number; tab?: string }) {

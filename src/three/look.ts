@@ -26,6 +26,7 @@ export interface Look {
   noseW: number; noseLen: number; noseH: number; noseHump: number; noseTip: number;
   mouthW: number; lipFull: number; smile: number; ear: number; freckles: number; cleft: boolean; mole: number;
   height: number; mass: number;
+  /** the body their event asks for (people.ts) */ build?: 'thin' | 'normal' | 'strong' | 'heavy'; /** never competed: a coach or a visitor */ idle?: boolean;
 }
 
 const SKIN: Record<Ancestry, string[]> = {

@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { clamp, lerp, smooth } from '../sim/rng';
 import type { Rig } from './body';
 
@@ -12,6 +13,22 @@ const JOINTS: J[] = ['hips', 'chest', 'head', 'armL', 'armR', 'foreL', 'foreR', 
  * Pose the rig for a moment in an animation. `t` is seconds (looping poses) or 0..1 progress (`p`)
  * for one-shot moves. Positive x rotation swings a limb backwards, negative forwards.
  */
+/** Bend an arm so that the palm is on a point of the world. Call after `pose`, with the matrices of the rig up to date. */
+export function reach(r: Rig, side: 'L' | 'R', at: THREE.Vector3): void {
+  const A = r[`arm${side}`], F = r[`fore${side}`], H = r[`hand${side}`], to = A.parent!.worldToLocal(V1.copy(at)).sub(A.position), a = F.position.length(), b = H.position.length() + 0.055, d = clamp(to.length(), Math.abs(a - b) + 0.02, a + b - 0.003);
+  F.rotation.set(-(Math.PI - Math.acos(clamp((a * a + b * b - d * d) / (2 * a * b), -1, 1))), 0, 0); V2.copy(H.position).multiplyScalar(b / H.position.length()).applyEuler(F.rotation).add(F.position).normalize(); A.quaternion.setFromUnitVectors(V2, to.normalize()); H.rotation.set(0, 0, 0);
+}
+/** Poses with a foot on the ground: the hips go wherever the lower foot needs them, so short and long legs both stand properly. */
+const STANDS: Partial<Record<Pose, number>> = { crouch: 0, fence: 0, box: 0, grapple: 0, judo: 0, swing: 0, throw: 0, discus: 0, kick: 0, slump: 0, stretch: 0, press: 0, lift: 0, cheer: 0 };
+const Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), V1 = new THREE.Vector3(), V2 = new THREE.Vector3();
+function stand(r: Rig): number {
+  let low = 9; for (const s of ['L', 'R'] as const) {
+    const L = r[`leg${s}`], K = r[`shin${s}`], F = r[`foot${s}`], sole = r.hipY + L.position.y + K.position.y + F.position.y;
+    Q1.setFromEuler(r.hips.rotation); V1.copy(L.position).applyQuaternion(Q1); Q1.multiply(Q2.setFromEuler(L.rotation)); V1.add(V2.copy(K.position).applyQuaternion(Q1)); Q1.multiply(Q2.setFromEuler(K.rotation)); V1.add(V2.copy(F.position).applyQuaternion(Q1)); Q1.multiply(Q2.setFromEuler(F.rotation));
+    for (const z of [-0.045, 0.12]) low = Math.min(low, V1.y + V2.set(0, -sole, z).applyQuaternion(Q1).y);
+  }
+  return -low - r.hipY;
+}
 export function pose(r: Rig, kind: Pose, t: number, p = 0, speed = 1): void {
   for (const j of JOINTS) r[j].rotation.set(0, 0, 0);
   let y = 0, z = 0;
@@ -80,9 +97,11 @@ export function pose(r: Rig, kind: Pose, t: number, p = 0, speed = 1): void {
     case 'medal': r.armR.rotation.set(-1.25, 0, -0.35); r.foreR.rotation.x = -2.25; arm('L', 0.04, 0.14, 0.2); leg('L', 0, 0, 0.05); leg('R', 0, 0, 0.05); r.head.rotation.set(-0.03, 0.12 * S(t * 0.7), 0.05); break;
     case 'stretch': { const q = 0.5 + 0.5 * S(t * 0.9); r.hips.rotation.x = 1.0 * q; r.chest.rotation.x = 0.5 * q; arm('L', -1.7 * q, 0.1, 0.1); arm('R', -1.7 * q, 0.1, 0.1); leg('L', -1.0 * q, 0, 0.12); leg('R', -1.0 * q, 0, 0.12); break; }
     case 'sit': leg('L', -1.5, 1.5, 0.08); leg('R', -1.5, 1.5, 0.08); arm('L', -0.55, 0.1, 0.75); arm('R', -0.55, 0.1, 0.75); r.head.rotation.y = 0.4 * S(t * 0.5); y = -r.hipY * 0.5; break;
-    case 'push': { const q = 0.5 + 0.5 * S(t * 2.4); r.hips.rotation.x = 1.42 - 0.1 * q; arm('L', -1.5 + 0.7 * q, 0.35 * q + 0.1, 1.3 * q); arm('R', -1.5 + 0.7 * q, 0.35 * q + 0.1, 1.3 * q); leg('L', 0, 0, 0.05, -0.3); leg('R', 0, 0, 0.05, -0.3); r.head.rotation.x = -0.3; y = -r.hipY + 0.42 - 0.2 * q; break; }
+    case 'push': { const q = 0.5 + 0.5 * S(t * 2.4); r.hips.rotation.x = 1.42 - 0.1 * q; arm('L', -1.5 + 0.7 * q, 0.35 * q + 0.1, 1.3 * q); arm('R', -1.5 + 0.7 * q, 0.35 * q + 0.1, 1.3 * q); leg('L', 0, 0, 0.05, -0.3); leg('R', 0, 0, 0.05, -0.3); r.head.rotation.x = -0.3; y = -r.hipY + (0.42 - 0.2 * q) * (r.hipY / 0.88); break; }
     case 'slump': r.hips.rotation.x = 0.55; r.chest.rotation.x = 0.35; r.head.rotation.x = 0.35; arm('L', -0.75, 0.1, 0.25); arm('R', -0.75, 0.1, 0.25); leg('L', -0.75, 0.42, 0.12); leg('R', -0.75, 0.42, 0.12); y = -0.05; r.chest.rotation.x += 0.05 * S(t * 3); break;
     case 'clap': { const q = 0.5 + 0.5 * S(t * 13); arm('L', -1.0, -0.12 - 0.12 * q, 1.35); arm('R', -1.0, -0.12 - 0.12 * q, 1.35); leg('L', 0, 0, 0.06); leg('R', 0, 0, 0.06); break; }
   }
+  const lift = STANDS[kind]; if (lift !== undefined) y = stand(r) + (kind === 'fence' ? 0.03 * Math.abs(S(t * 7)) : kind === 'cheer' ? y + 0.04 : lift);
   r.hips.position.set(0, r.hipY + y, z);
 }
+

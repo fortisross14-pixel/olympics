@@ -55,11 +55,11 @@ export const Icon = ({ n, s = 22 }: { n: string; s?: number }) => <svg className
 export const Coin = ({ v, plus }: { v: number; plus?: boolean }) => <span className="coin"><i aria-hidden="true" />{plus && Math.round(v) > 0 ? '+' : Math.round(v) < 0 ? '−' : ''}{Math.abs(Math.round(v)).toLocaleString('en-GB')}</span>;
 export const Flag = ({ c, w = 28 }: { c: string; w?: number }) => <img className="flag" src={flagUrl(c)} width={w} height={Math.round(w * 0.75)} alt={country(c).name} title={country(c).name} />;
 export function Face({ f, s = 48, bg }: { f: FaceSpec; s?: number; bg?: string }) {
-  const k = `${f.seed}|${Math.floor(f.age / 4)}|${Math.floor(f.year / 10)}|${f.sport}|${f.outfit}`; const [u, set] = useState<string | undefined>(() => faceNow(f));
+  const k = `${f.seed}|${Math.floor(f.age / 4)}|${Math.floor(f.year / 10)}|${f.ev ?? f.sport}|${f.outfit}`; const [u, set] = useState<string | undefined>(() => faceNow(f));
   useEffect(() => { const n = faceNow(f); set(n); if (!n) return askFace(f, set); }, [k]); // eslint-disable-line
   return <span className="face" style={{ width: s, height: s, background: bg }}>{u && <img src={u} width={s} height={s} alt="" draggable={false} />}</span>;
 }
-export const faceOf = (g: Game, a: Pick<Athlete, 'seed' | 'sex' | 'born' | 'sport'>): FaceSpec => ({ seed: a.seed, sex: a.sex, nat: g.nat, age: ageOf(g, a), year: yearOf(g), sport: a.sport });
+export const faceOf = (g: Game, a: Pick<Athlete, 'seed' | 'sex' | 'born' | 'sport' | 'ev'>): FaceSpec => ({ seed: a.seed, sex: a.sex, nat: g.nat, age: ageOf(g, a), year: yearOf(g), sport: a.sport, ev: a.ev });
 export const tint = (s: SportId) => `color-mix(in srgb, ${SPORTS[s].color} 34%, #f0efe6)`;
 export const AFace = ({ g, a, s = 48 }: { g: Game; a: Athlete; s?: number }) => <Face f={faceOf(g, a)} s={s} bg={tint(a.sport)} />;
 

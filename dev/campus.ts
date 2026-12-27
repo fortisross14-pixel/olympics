@@ -1,3 +1,4 @@
+import './ready';
 import { Campus } from '../src/three/campus';
 import { newGame } from '../src/sim/game';
 import { botPlay } from '../src/sim/bot';

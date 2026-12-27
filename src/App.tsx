@@ -17,6 +17,7 @@ import { todo } from './sim/story';
 import { VOLUMES, ambience, isMuted, setMuted, setVolume, sfx, volume } from './audio';
 import { Bench, Bubbles, LENS, WorkBar } from './ui/bubbles';
 import { carryFrom } from './ui/carry';
+import { loadPeople, whenPeople } from './three/people';
 import { AFace, Btn, Coin, Flag, Icon, Seg, outlook } from './ui/bits';
 import { GamesView } from './ui/games';
 import { ModalView } from './ui/modals';
@@ -45,6 +46,7 @@ export function App() {
     const way = (e: PointerEvent) => { const t = e.pointerType === 'touch'; if (t !== S.ui.touch) ui({ touch: t }); }; window.addEventListener('pointerdown', way, true);
     return () => { cancelAnimationFrame(raf); campus?.dispose(); campus = live.campus = null; window.removeEventListener('pointerdown', way, true); document.removeEventListener('visibilitychange', save); document.removeEventListener('freeze', saveClosing); window.removeEventListener('pagehide', saveClosing); window.removeEventListener('pageshow', shown); };
   }, []);
+  const [, arrived] = useState(0); useEffect(() => { loadPeople(); return whenPeople(() => arrived(1)); }, []);
   useEffect(() => { if (g && campus && !g.games) campus.sync(g); });
   const pl = s.ui.placing, pk = pl ? `${pl.b}${pl.move ?? ''}` : ''; useEffect(() => { if (pl) campus?.startGhost(pl.b, pl.move, pl.move ? g?.buildings.find((b) => b.id === pl.move)?.r : 0); else campus?.stopGhost(); }, [pk]); // eslint-disable-line
   const p = s.ui.panel, sel = p?.k === 'building' || p?.k === 'athlete' ? `${p.k}${p.id}` : ''; useEffect(() => { campus?.select(p?.k === 'building' || p?.k === 'athlete' ? { kind: p.k, id: p.id } : null); }, [sel]); // eslint-disable-line

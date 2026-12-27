@@ -1,3 +1,4 @@
+import './ready';
 import * as THREE from 'three';
 import { buildPerson } from '../src/three/body';
 import { pose, type Pose } from '../src/three/anim';

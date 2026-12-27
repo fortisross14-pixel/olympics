@@ -1,6 +1,11 @@
 {
-  "male_long": { "lips": 0.275 },
-  "male_round": { "full": 0.8 },
-  "female_angular": { "lips": 0.3, "pout": 1 },
-  "female_round": { "full": 0.8, "lips": 0.285, "pout": 0.4 }
+  "man_2": {"full": 0.6},
+  "man_3": {"full": 1},
+  "man_9": {"full": 1},
+  "man_8": {"full": 0.5},
+  "man_7": {"full": 0.4},
+  "woman_3": {"full": 0.9},
+  "woman_6": {"full": 0.4, "pout": 1},
+  "woman_8": {"full": 0.9},
+  "woman_9": {"full": 0.9}
 }

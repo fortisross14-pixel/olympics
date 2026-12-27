@@ -44,7 +44,12 @@ function limb(len: number, rad: RadiusFn, skin: string, bands: Array<[number, nu
   });
 }
 
+type Maker = (k: Look, wear: Wear, detail: 0 | 1 | 2) => Rig;
+let maker: Maker | null = null;
+/** The sculpted people (people.ts) take over from the simple figures below once they are loaded. */
+export const useMaker = (f: Maker): void => { maker = f; };
 export function buildPerson(k: Look, wear: Wear, detail: 0 | 1 | 2 = 1): Rig {
+  if (maker) return maker(k, wear, detail);
   const H = k.height, W = k.sex === 'W', m = k.mass;
   const old = wear.year < 1928, mid = wear.year < 1972;
   const skin = k.skin, shade = mixHex(skin, '#7a3a2a', 0.08);
@@ -202,6 +207,6 @@ export function buildPerson(k: Look, wear: Wear, detail: 0 | 1 | 2 = 1): Rig {
 }
 
 export function disposePerson(r: Rig): void {
-  r.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); const mt = m.material as THREE.MeshStandardMaterial; if (mt !== partMat && mt.map instanceof THREE.DataTexture) { mt.map.dispose(); mt.dispose(); } } });
+  r.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); const mt = m.material as THREE.MeshStandardMaterial; if (mt !== partMat && mt.map instanceof THREE.DataTexture) { mt.map.dispose(); mt.dispose(); } (o as THREE.SkinnedMesh).skeleton?.dispose(); } });
   r.root.removeFromParent();
 }

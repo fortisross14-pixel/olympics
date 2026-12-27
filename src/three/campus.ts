@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { sharp, shadows, tune } from './quality';
 import { BUILDINGS, LAND } from '../data/buildings';
 import { country } from '../data/countries';
-import { SPORTS, type BuildingId, type SportId } from '../data/sports';
+import { SPORTS, eventOf, type BuildingId, type SportId } from '../data/sports';
 import { canPlace } from '../sim/game';
 import { around4, isPaved, sizeOf, tile, tx, tz } from '../sim/ground';
 import { clamp, lerp, rng } from '../sim/rng';
@@ -16,19 +16,22 @@ import { makeBuilding, makeKit, ovalAt, spotsOf, type Spot, type Style } from '.
 import { leaf, plantMesh, blade, type Plant, type Seat } from './flora';
 import { surface } from './geo';
 import { Kit, TILE, solidMat } from './kit';
-import { makeLook } from './look';
+import { makeLook, type Look } from './look';
+import { buildFor, peopleReady } from './people';
 import { equip, makeBoat, type Prop } from './props';
 import { groundMat, lakeMat, land as soil, skyLight, tick } from './textures';
 
 export const natStyle = (nat: string): { main: string; trim: string } => { const c = country(nat); return { main: c.main, trim: c.trim }; };
 export function wearFor(a: { sport: SportId; sex: 'M' | 'W' }, nat: string, year: number, outfit?: Outfit) { const c = natStyle(nat); return { outfit: outfit ?? (SPORTS[a.sport].outfit as Outfit), main: c.main, trim: c.trim, year }; }
-export const lookOf = (seed: number, sex: 'M' | 'W', nat: string, age: number, year: number, sport?: SportId) => makeLook(seed, sex, country(nat).mix, age, year, sport ? SPORTS[sport].bulk : 0);
+export const lookOf = (seed: number, sex: 'M' | 'W', nat: string, age: number, year: number, sport?: SportId, ev?: string): Look => ({ ...makeLook(seed, sex, country(nat).mix, age, year, sport ? SPORTS[sport].bulk : 0), build: buildFor(seed, sex, sport, ev), idle: !sport });
+/** A coach who once competed for us keeps the body and the face they had. */
+export const coachLook = (c: { seed: number; sex: 'M' | 'W'; born: number; was?: string }, nat: string, year: number) => lookOf(c.seed, c.sex, nat, year - c.born, year, c.was ? eventOf(c.was)?.sport : undefined, c.was);
 
 interface Actor { id: number; rig: Rig; ry: number; x: number; y: number; z: number; mode: 'train' | 'walk' | 'rest' | 'hang'; /** falling the last metres, 1 to 0 */ fall: number; spot: Spot | null; home: number; clock: number; path: Array<[number, number]>; prop: Prop | null; phase: number; key: string; after: 'train' | 'rest'; mate?: Rig; boat?: ReturnType<typeof makeBoat>; restPose: Pose; close?: boolean }
 interface Placed { b: Building; key: string; group: THREE.Group; spots: Spot[]; pop: number; top: number }
 export interface GhostInfo { ok: boolean; why: string | null; helps: string[] }
 /** Somebody who came for the trials. */
-export interface Guest { seed: number; sex: 'M' | 'W'; age: number; sport: SportId; /** who comes from the same country looks alike */ order?: number }
+export interface Guest { seed: number; sex: 'M' | 'W'; age: number; sport: SportId; ev?: string; /** who comes from the same country looks alike */ order?: number }
 interface GuestRig { rig: Rig; x: number; z: number; ry: number; t: number; born: number; pose: Pose; prop: Prop | null }
 export interface CampusEvents { pick: (kind: 'building' | 'athlete' | 'none', id: number) => void; ghost: (i: GhostInfo | null) => void; place: (x: number, z: number, r: 0 | 1) => void; cancel: () => void; /** a building is held long enough to be picked up */ lift: (id: number) => boolean; /** somebody is held long enough to be picked up */ grab: (id: number, pointer: number, x: number, y: number) => boolean; paint: (tiles: Array<[number, number]>) => void; hover: (h: { text: string; sx: number; sy: number } | null) => void }
 
@@ -214,9 +217,9 @@ export class Campus {
     this.g = g; const lk = `${g.land}|${Math.floor((yearOf(g) - 1893) / 12)}`; if (lk !== this.landKey) { this.landKey = lk; this.makeLand(); this.groundKey = ''; }
     const seen = new Set<number>();
     for (const b of g.buildings) {
-      if (BUILDINGS[b.b].brush) continue; seen.add(b.id); const key = `${b.b}${b.lv}${b.wip > 0}${b.x},${b.z},${b.r}${b.who?.seed ?? ''}`, old = this.placed.get(b.id); if (old?.key === key) continue;
+      if (BUILDINGS[b.b].brush) continue; seen.add(b.id); const key = `${b.b}${b.lv}${b.wip > 0}${b.x},${b.z},${b.r}${b.who ? `${b.who.seed}${peopleReady()}` : ''}`, old = this.placed.get(b.id); if (old?.key === key) continue;
       const lvUp = old && old.b.lv !== undefined && old.key.replace(/true|false/, '') !== key.replace(/true|false/, ''); if (old) this.drop(old);
-      const st = this.style(b.id), m = makeBuilding(b.b, b.lv, b.wip, st), s = sizeOf(b); if (b.who) m.group.add(this.bronze(b.who));
+      const st = this.style(b.id), m = makeBuilding(b.b, b.lv, b.wip, st), s = sizeOf(b); if (b.who && peopleReady()) m.group.add(this.bronze(b.who));
       m.group.position.set((b.x + s.w / 2) * TILE, 0.04, (b.z + s.d / 2) * TILE); m.group.rotation.y = b.r ? Math.PI / 2 : 0; this.world.add(m.group); this.placed.set(b.id, { b, key, group: m.group, spots: m.spots, pop: lvUp || !old ? 0 : 1, top: Math.min(13, new THREE.Box3().setFromObject(m.group).max.y) });
       for (const a of this.actors.values()) if (a.home === b.id) a.key = '';
     }
@@ -241,9 +244,10 @@ export class Campus {
   }
   private drop(p: Placed): void { p.group.removeFromParent(); p.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); }); }
   private bronze(w: NonNullable<Building['who']>): THREE.Group {
-    const r = buildPerson(lookOf(w.seed, w.sex, this.g.nat, 26, w.year), { outfit: 'track', main: '#fff', trim: '#fff', year: w.year }, 1), mat = new THREE.MeshStandardMaterial({ color: '#a8743a', metalness: 0.65, roughness: 0.42 }); r.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.material = mat; }); pose(r, 'wave', 0.4); r.root.position.y = 2.2; r.root.scale.setScalar(1.5); const g = new THREE.Group(); g.add(r.root); return g;
+    const r = buildPerson(lookOf(w.seed, w.sex, this.g.nat, 26, w.year, w.ev ? eventOf(w.ev)?.sport : 'athletics', w.ev), { outfit: 'track', main: '#fff', trim: '#fff', year: w.year }, 1), mat = new THREE.MeshStandardMaterial({ color: '#a8743a', metalness: 0.65, roughness: 0.42 }); r.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.material = mat; }); pose(r, 'wave', 0.4); r.root.position.y = 2.2; r.root.scale.setScalar(1.5); const g = new THREE.Group(); g.add(r.root); return g;
   }
   private syncPeople(): void {
+    if (!peopleReady()) return; // the app syncs again when they are here
     const g = this.g, y = yearOf(g), idx: Record<number, number> = {}, want = new Set<number>();
     const list = [...g.athletes].filter((a) => !a.team).sort((a, b) => b.skill - a.skill).slice(0, 26);
     const team = g.athletes.find((a) => a.team); const all: Array<{ a: Athlete; id: number; coach?: boolean }> = list.map((a) => ({ a, id: a.id })); if (team) for (let i = 0; i < 3; i++) all.push({ a: { ...team, seed: team.seed + i * 13, inj: 0, load: 2, partner: undefined }, id: -team.id * 10 - i });
@@ -256,7 +260,7 @@ export class Campus {
       if (q?.mode === 'hang') { q.key = key; continue; }
       if (q && q.key !== key) { this.dropActor(q); this.actors.delete(id); q = undefined; }
       if (!q) {
-        const rig = buildPerson(lookOf(a.seed, a.sex, g.nat, Math.floor(decYear(g) - a.born), y, a.sport), wearFor(a, g.nat, y), 0); rig.root.scale.setScalar(1.28); this.world.add(rig.root);
+        const rig = buildPerson(lookOf(a.seed, a.sex, g.nat, Math.floor(decYear(g) - a.born), y, a.sport, a.ev), wearFor(a, g.nat, y), 0); rig.root.scale.setScalar(1.28); this.world.add(rig.root);
         q = { id, rig, x: 0, y: 0, z: 0, ry: 0, mode: 'train', spot, home: home?.b.id ?? 0, clock: 18 + (id % 7) * 6, path: [], prop: null, fall: this.dropped === id ? 1 : 0, phase: (id % 97) * 0.37, key, after: 'train', restPose: 'idle' };
         if (spot) { this.arm(q, a, y); const [x, yy, z, ry] = this.spotWorld(q, 0); q.x = x; q.y = yy; q.z = z; q.ry = ry; } else { const h = this.placed.values().next().value as Placed | undefined; q.x = h ? h.group.position.x + (id % 5) : 0; q.z = h ? h.group.position.z + 9 : 0; q.mode = 'rest'; }
         this.actors.set(id, q);
@@ -269,7 +273,7 @@ export class Campus {
     const s = q.spot!, st = this.style(q.id); const at = this.placed.get(q.home)?.b.b, lifting = at === 'gym' || (at === 'track' && a.sport !== 'athletics'); let kind = s.pose; if (!lifting) { if (a.sport === 'archery') kind = 'bow'; if (a.sport === 'rowing' && !a.partner) kind = 'stretch'; if (a.sport === 'triathlon') kind = 'swim'; }
     q.prop = kind === 'kick' && q.id % 2 ? null : equip(q.rig, kind, { color: st.accent, trim: st.trim, year: y, coat: a.horse?.coat ?? q.id % 5 });
     if (s.path === 'boat' && a.partner) { q.boat = makeBoat(st.accent, y); q.boat.g.scale.setScalar(1.2); this.world.add(q.boat.g); }
-    if ((s.pair && s.sport === a.sport) || q.boat) { const p = q.boat ? this.g.athletes.find((x) => x.id === a.partner) : this.g.athletes.find((x) => x.id !== a.id && x.sport === a.sport); q.mate = buildPerson(p ? lookOf(p.seed, p.sex, this.g.nat, 26, y, p.sport) : lookOf(a.seed + 999, a.sex, this.g.nat, 30, y, a.sport), { ...wearFor(a, this.g.nat, y), main: q.boat ? st.accent : '#8a9098', trim: '#f4f6f0' }, 0); q.mate.root.scale.setScalar(q.boat ? 1.05 : 1.28); this.world.add(q.mate.root); if (a.sport === 'fencing') equip(q.mate, 'fence', { color: '#888', trim: '#fff', year: y }); }
+    if ((s.pair && s.sport === a.sport) || q.boat) { const p = q.boat ? this.g.athletes.find((x) => x.id === a.partner) : this.g.athletes.find((x) => x.id !== a.id && x.sport === a.sport); q.mate = buildPerson(p ? lookOf(p.seed, p.sex, this.g.nat, 26, y, p.sport, p.ev) : lookOf(a.seed + 999, a.sex, this.g.nat, 30, y, a.sport, a.ev), { ...wearFor(a, this.g.nat, y), main: q.boat ? st.accent : '#8a9098', trim: '#f4f6f0' }, 0); q.mate.root.scale.setScalar(q.boat ? 1.05 : 1.28); this.world.add(q.mate.root); if (a.sport === 'fencing') equip(q.mate, 'fence', { color: '#888', trim: '#fff', year: y }); }
     q.phase = (q.id % 97) * 0.37; (q as Actor & { kind?: Pose }).kind = kind;
   }
   private dropActor(q: Actor): void { q.prop?.dispose(); disposePerson(q.rig); if (q.mate) disposePerson(q.mate); if (q.boat) { q.boat.g.removeFromParent(); q.boat.g.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); } }
@@ -371,7 +375,7 @@ export class Campus {
     const s = sizeOf(home.b), X = home.group.position.x, edge = home.group.position.z + (s.d / 2) * TILE, others = [...this.placed.values()].filter((p) => p !== home && BUILDINGS[p.b.b].group !== 'looks').map((p) => { const q = sizeOf(p.b); return { g: p.group, x: p.group.position.x, z: p.group.position.z, w: (q.w * TILE) / 2 + 1, d: (q.d * TILE) / 2 + 1 }; }), wide = (Math.min(7, list.length) * 2.7) / 2, inWay = (x: number, z: number, m = 0) => others.filter((o) => Math.abs(o.x - x) < o.w + m && Math.abs(o.z - z) < o.d);
     // in front of the venue, or on it when a neighbour stands too close
     const Z = [0, 2.8, 5].some((k) => inWay(X, edge + 2.4 + k, wide).length) ? edge - 5 : edge + 2.4, per = list.length > 7 ? Math.ceil(list.length / 2) : list.length, st = this.style(2); this.guestT = 0;
-    list.forEach((g, i) => { const row = Math.floor(i / per), n = Math.min(per, list.length - row * per), k = i % per; const rig = buildPerson(lookOf(g.seed, g.sex, this.g.nat, g.age, y, g.sport), wearFor(g, this.g.nat, y), 0); rig.root.visible = false; this.world.add(rig.root); const spot = spotsOf(home.b.b, home.b.lv, st).find((q) => q.sport === g.sport) ?? spotsOf(home.b.b, home.b.lv, st)[0], kind: Pose = !spot || ['swim', 'row', 'ride', 'cycle', 'climb', 'rings', 'handstand', 'leap'].includes(spot.pose) ? 'stretch' : spot.pose; this.people.push({ rig, x: X + (k - (n - 1) / 2) * 2.7, z: Z + row * 2.8, ry: 0.12 * (((i * 7) % 5) - 2), t: 0, born: 0.5 + i * 0.42, pose: kind, prop: null }); });
+    list.forEach((g, i) => { const row = Math.floor(i / per), n = Math.min(per, list.length - row * per), k = i % per; const rig = buildPerson(lookOf(g.seed, g.sex, this.g.nat, g.age, y, g.sport, g.ev), wearFor(g, this.g.nat, y), 0); rig.root.visible = false; this.world.add(rig.root); const spot = spotsOf(home.b.b, home.b.lv, st).find((q) => q.sport === g.sport) ?? spotsOf(home.b.b, home.b.lv, st)[0], kind: Pose = !spot || ['swim', 'row', 'ride', 'cycle', 'climb', 'rings', 'handstand', 'leap'].includes(spot.pose) ? 'stretch' : spot.pose; this.people.push({ rig, x: X + (k - (n - 1) / 2) * 2.7, z: Z + row * 2.8, ry: 0.12 * (((i * 7) % 5) - 2), t: 0, born: 0.5 + i * 0.42, pose: kind, prop: null }); });
     this.back = { x: this.goal.tgt.x, z: this.goal.tgt.z, dist: this.goal.dist, yaw: this.goal.yaw, pitch: this.goal.pitch };
     // look from the side with the fewest buildings in the way, and lift out whatever still blocks the view
     const dist = 9 + per * 1.9, block = (yaw: number) => { const hit = new Set<THREE.Object3D>(); for (let k = 0; k <= 12; k++) for (const side of [-wide, 0, wide]) { const u = k / 12, c = dist * 0.94 * u; for (const o of inWay(X + side * (1 - u * 0.6) + Math.sin(yaw) * c, Z + 3 + Math.cos(yaw) * c)) hit.add(o.g); } return [...hit]; };
@@ -424,7 +428,7 @@ export class Campus {
       if (kind === 'leap') { const q = one; const p = this.placed.get(a.home)!, c = Math.cos(p.group.rotation.y), n = Math.sin(p.group.rotation.y), s = a.spot!; const lx = q < 0.62 ? s.x - 7 + (q / 0.62) * 8.8 : q < 0.8 ? s.x + 1.8 + ((q - 0.62) / 0.18) * 3 : s.x + 4.8; a.x = p.group.position.x + lx * c + s.z * n; a.z = p.group.position.z - lx * n + s.z * c; if (q < 0.62) pose(a.rig, 'sprint', L); else if (q < 0.8) { const u = (q - 0.62) / 0.18; y += Math.sin(u * Math.PI) * 1.1; pose(a.rig, 'leap', 0, u); } else pose(a.rig, 'idle', L); }
       else if (kind === 'swim') { pose(a.rig, 'swim', L); } else pose(a.rig, kind, L, one, 1);
       a.prop?.update?.(L, one, kind === 'cycle' ? 0.9 : 1); a.y = y;
-      if (a.boat) { a.boat.g.position.set(a.x, -0.62, a.z); a.boat.g.rotation.y = a.ry; a.boat.row(L, 1); const C = Math.cos(a.ry), S = Math.sin(a.ry); [a.rig, a.mate].forEach((q, i) => { if (!q) return; const z = a.boat!.seats[i] * 1.2; q.root.scale.setScalar(1.05); q.root.position.set(a.x + S * z, -0.32 - q.hipY * 1.05, a.z + C * z); q.root.rotation.set(0, a.ry + Math.PI, 0); pose(q, 'row', L); }); return; }
+      if (a.boat) { a.boat.g.position.set(a.x, -0.62, a.z); a.boat.g.rotation.y = a.ry; a.boat.row(L, 1); const C = Math.cos(a.ry), S = Math.sin(a.ry); [a.rig, a.mate].forEach((q, i) => { if (!q) return; const z = a.boat!.seats[i] * 1.2; q.root.scale.setScalar(1.05); q.root.position.set(a.x + S * z, -0.32 - q.hipY * 1.05, a.z + C * z); q.root.rotation.set(0, a.ry + Math.PI, 0); pose(q, 'row', L); a.boat!.hold(i, q); }); return; }
       if (a.mate && a.spot!.pair) { const g = kind === 'fence' ? 1.5 : kind === 'box' ? 0.62 : 0.5, fx = Math.sin(a.ry), fz = Math.cos(a.ry), m = a.mate; m.root.position.set(a.x + fx * g, a.y, a.z + fz * g); m.root.rotation.y = a.ry + Math.PI; pose(m, kind, L + 1.3); R.position.set(a.x - fx * g, a.y, a.z - fz * g); R.rotation.set(0, a.ry, 0); return; }
     }
     R.scale.setScalar(1.28); R.position.set(a.x, a.y + a.fall * a.fall * 7 + (a.mode === 'train' ? (a.prop?.lift ?? 0) * 1.28 : 0), a.z); R.rotation.set(0, a.ry, 0); if (tilt) R.rotateZ(-tilt);
@@ -433,12 +437,13 @@ export class Campus {
   private staff = new Map<number, { rig: Rig; key: string; x: number; z: number; ry: number }>(); private folk: Array<{ rig: Rig; x: number; z: number; ry: number; path: Array<[number, number]>; wait: number; seed: number }> = [];
   /** Coaches stand next to the people they work with. */
   private syncStaff(): void {
+    if (!peopleReady()) return;
     const g = this.g, y = yearOf(g), want = new Set<number>();
     for (const c of g.coaches.slice(0, 12)) {
       const q = [...this.actors.values()].filter((a) => a.id > 0 && a.spot && g.athletes.find((x) => x.id === a.id)?.coach === c.id && a.mode !== 'hang').sort((a, b) => a.id - b.id)[0], p = q && this.placed.get(q.home); if (!q || !p || !q.spot) continue;
       const D = (sizeOf(p.b).d * TILE) / 2, s = q.spot, runs = !!s.path || s.pose === 'jog', lx = runs ? 3 + (c.id % 3) * 1.3 : s.x + 1.9, lz = runs ? D - 0.5 : Math.min(D - 0.3, s.z + 1.5), C = Math.cos(p.group.rotation.y), N = Math.sin(p.group.rotation.y), x = p.group.position.x + lx * C + lz * N, z = p.group.position.z - lx * N + lz * C, tx0 = p.group.position.x + s.x * C + s.z * N, tz0 = p.group.position.z - s.x * N + s.z * C, key = `${q.home}${Math.floor(y / 16)}`;
       want.add(c.id); let o = this.staff.get(c.id); if (o && o.key !== key) { disposePerson(o.rig); this.staff.delete(c.id); o = undefined; }
-      if (!o) { const st = this.style(3), rig = buildPerson(lookOf(c.seed, c.sex, g.nat, y - c.born, y), { outfit: 'coach', main: st.accent, trim: st.trim, year: y }, 0); rig.root.scale.setScalar(1.28); this.world.add(rig.root); o = { rig, key, x, z, ry: 0 }; this.staff.set(c.id, o); }
+      if (!o) { const st = this.style(3), rig = buildPerson(coachLook(c, g.nat, y), { outfit: 'coach', main: st.accent, trim: st.trim, year: y }, 0); rig.root.scale.setScalar(1.28); this.world.add(rig.root); o = { rig, key, x, z, ry: 0 }; this.staff.set(c.id, o); }
       o.x = x; o.z = z; o.ry = Math.atan2(tx0 - x, tz0 - z);
     }
     for (const [id, o] of this.staff) if (!want.has(id)) { disposePerson(o.rig); this.staff.delete(id); }

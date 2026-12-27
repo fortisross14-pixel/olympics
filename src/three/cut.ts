@@ -25,3 +25,11 @@ export function split(l: Tri[], f: Edge): [Tri[], Tri[]] {
   return [yes, no];
 }
 export const cut = (l: Tri[], f: Edge) => split(l, f)[0];
+/** Split every edge longer than `most` between points that pass the test, so that small shapes cut out there have smooth lines. No cracks: both sides of an edge get the same new point. */
+export function denser(l: Tri[], test: (p: P) => boolean, most: number, times = 3): Tri[] {
+  const val = new Map<P, boolean>(), ok = (p: P) => { let v = val.get(p); if (v === undefined) val.set(p, (v = test(p))); return v; }, made = new Map<P, Map<P, P | null>>();
+  const half = (a: P, b: P): P | null => { let q = made.get(a)?.get(b); if (q === undefined) { q = ok(a) && ok(b) && Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > most ? mix(a, b, 0.5) : null; for (const [u, v] of [[a, b], [b, a]]) { let m = made.get(u); if (!m) made.set(u, (m = new Map())); m.set(v, q); } } return q; };
+  for (let i = 0; i < times; i++) { let more = false; l = l.flatMap((t): Tri[] => { const h = [half(t[0], t[1]), half(t[1], t[2]), half(t[2], t[0])], n = h.filter(Boolean).length; if (!n) return [t]; more = true; if (n === 3) return [[t[0], h[0]!, h[2]!], [h[0]!, t[1], h[1]!], [h[2]!, h[1]!, t[2]], [h[0]!, h[1]!, h[2]!]];
+    const k = n === 1 ? h.findIndex(Boolean) : h.findIndex((q) => !q), a = t[k], b = t[(k + 1) % 3], c = t[(k + 2) % 3]; if (n === 1) return [[a, h[k]!, c], [h[k]!, b, c]]; const p = h[(k + 1) % 3]!, q = h[(k + 2) % 3]!; return [[p, c, q], [a, b, p], [a, p, q]]; }); if (!more) break; }
+  return l;
+}

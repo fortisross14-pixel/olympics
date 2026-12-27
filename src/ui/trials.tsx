@@ -65,7 +65,7 @@ type Show = { evs: string[]; date: string; who: string };
 function TrialDay({ g, list, show, done }: { g: Game; list: Prospect[]; show: Show; done: () => void }) {
   const [on3d, setOn] = useState<boolean | null>(null), [n, setN] = useState(0), [ev, setEv] = useState(-1), tags = useRef<Array<HTMLSpanElement | null>>([]), end = useRef(done); end.current = done; const all = list.length, y = yearOf(g);
   useEffect(() => {
-    const ok = live.campus?.guests(list.map((p) => ({ seed: p.a.seed, sex: p.a.sex, age: ageOf(g, p.a), sport: p.a.sport }))) ?? false; setOn(ok); let raf = 0; const c = live.campus, T: number[] = [];
+    const ok = live.campus?.guests(list.map((p) => ({ seed: p.a.seed, sex: p.a.sex, age: ageOf(g, p.a), sport: p.a.sport, ev: p.a.ev }))) ?? false; setOn(ok); let raf = 0; const c = live.campus, T: number[] = [];
     list.forEach((_, i) => T.push(window.setTimeout(() => { setN(i + 1); sfx.click(); }, 500 + i * 420))); const t0 = 1500 + all * 420, each = Math.max(1500, 4200 / show.evs.length); show.evs.forEach((_, i) => T.push(window.setTimeout(() => { setEv(i); c?.guestsGo(true); }, t0 + i * each))); T.push(window.setTimeout(() => { setEv(show.evs.length); c?.guestsGo(false); sfx.good(); }, t0 + show.evs.length * each));
     const f = () => { if (ok && c) tags.current.forEach((el, i) => { if (!el) return; const p = c.guestTag(i); el.style.opacity = p ? '1' : '0'; if (p) el.style.transform = `translate(calc(${p.x}px - 50%), calc(${p.y}px - 100%))`; }); raf = requestAnimationFrame(f); }; f();
     return () => { cancelAnimationFrame(raf); T.forEach(clearTimeout); c?.guests(null); };
