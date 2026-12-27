@@ -18,6 +18,9 @@ export const sportsFor = (places: number) => 1 + Math.ceil(places * 0.3);
 export const deskCount = (places: number) => 1 + Math.ceil(places / 4);
 export const peopleOf = (g: Game) => g.athletes.reduce((n, a) => n + (a.team ? 0 : 1), 0);
 export const agreed = (g: Game, s: SportId) => g.pact.sports.includes(s);
+/** In a short scenario the limits are part of the puzzle: no agreements and no meetings until it is over. */
+export const inShort = (g: Game) => !!g.sc && !g.sc.end && !!sceneOf(g.sc.id)?.quick;
+export const deskWhy = (g: Game) => (inShort(g) ? (g.pact.coaches ? `This scenario allows ${g.pact.coaches} coaches` : 'No coaches in this scenario') : `The agreement pays for ${g.pact.coaches} coaches`);
 export const placesLeft = (g: Game) => g.pact.places - peopleOf(g);
 
 /** Sports that can be written into an agreement for the Games of `next`: on the programme, and somebody knows how to build the venue. */
@@ -50,6 +53,7 @@ export const makePact = (o: Pick<Offer, 'k' | 'places' | 'sports'>, sports: Spor
 /** Once in a cycle each, the committee can be talked into one more. It costs some of its trust. */
 export const ASK = 6;
 export function askWhy(g: Game, k: 'place' | 'sport'): string | null {
+  if (inShort(g)) return 'Fixed in this scenario';
   if (g.pact.asked.includes(k)) return 'Asked already this cycle';
   if (g.trust < 40) return 'Needs a trust of 40';
   if (k === 'sport' && pactSports(g).length <= g.pact.max) return 'There is no other sport';

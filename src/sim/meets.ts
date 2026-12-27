@@ -161,6 +161,8 @@ export function affordable(g: Game, y: number, floor = -99): Entry[] {
   const all = suggest(g, y), rate = (id: number) => dayRating(g, g.athletes.find((a) => a.id === id)!, y); let ids = [...new Set(all.flatMap((e) => e.ids))].sort((a, b) => rate(b) - rate(a)).filter((id) => rate(id) > floor);
   const cut = () => all.map((e) => ({ ev: e.ev, ids: e.ids.filter((i) => ids.includes(i)) })).filter((e) => e.ids.length); let out = cut();
   while (ids.length > 1 && teamCost(g, out, y) > g.money) { ids = ids.slice(0, -1); out = cut(); }
+  // two rowers need two tickets: with money for one, somebody else travels
+  if (seats(g, party(g, out)) > 1 && teamCost(g, out, y) > g.money) { ids = [...new Set(all.flatMap((e) => e.ids))].filter((id) => rate(id) > floor).sort((a, b) => rate(b) - rate(a)); for (const id of ids) { const one = all.map((e) => ({ ev: e.ev, ids: e.ids.filter((i) => i === id) })).filter((e) => e.ids.length); if (seats(g, party(g, one)) <= 1) return one; } return []; }
   return out;
 }
 /** Check a team against every rule. Returns the first problem, or null. */

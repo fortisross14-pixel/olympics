@@ -14,7 +14,7 @@ import { addMark, project, qualWhy, qualified, secondOf, seats } from './marks';
 import { closeMeet, keepTrip, fillClubs, finishEvent, holdMeets, playOut, simGames, startEvent, suggest } from './meets';
 import { boardCount } from './deeds';
 import { administration, count, dealsGames, dealsYear, debt, frozen, ledger, newOffers, progsMonth, takeLoan, takeOffer } from './money';
-import { TRUST, agreed, deskCount, leastPlaces, makePact, offersFor, pactSports, peopleOf, placesLeft, sportsFor } from './pact';
+import { TRUST, agreed, deskCount, deskWhy, inShort, leastPlaces, makePact, offersFor, pactSports, peopleOf, placesLeft, sportsFor } from './pact';
 import { coachesHold } from './nationals';
 import { boardMonth, meeting } from './board';
 import { newState, sceneCrew, sceneGames, sceneJoin } from './scene';
@@ -55,9 +55,9 @@ export function newGame(nat: string, seed = Math.floor(Math.random() * 1e9), gif
   const known0 = (gap: number) => { for (const m of METHODS) if (m.from <= from - gap && (m.to ?? 9999) >= from) g.methods.push(m.id); };
   if (scene) g.sc = newState(scene.id);
   if (scene && !scene.any) {
-    g.money = Math.round(scene.money * (from < 1949 ? 1 : costScale(from))); g.trust = scene.trust; g.fame = scene.fame; g.land = scene.land ?? 0; if (from >= 1949) known0(scene.behind ?? 6);
+    g.money = Math.round(scene.money * (from < 1949 && !scene.quick ? 1 : costScale(from))); g.trust = scene.trust; g.fame = scene.fame; g.land = scene.land ?? 0; if (from >= 1949 || scene.quick) known0(scene.behind ?? 6);
     // the plans for what already stands are in the drawer
-    for (const m of METHODS) if (m.plan && m.plan <= Math.max(...scene.put.map((p) => p[3] ?? 1)) && !g.methods.includes(m.id)) g.methods.push(m.id);
+    for (const m of METHODS) if (m.plan && m.plan <= Math.max(...scene.put.map((p) => p[3] ?? 1), ...(scene.more ?? []).map((p) => p[1])) && !g.methods.includes(m.id)) g.methods.push(m.id);
     for (const [b, x, z, lv] of [...scene.put, ...(scene.more ?? []).map(([b, lv]) => [b, -1, -1, lv] as const)]) { const p = x < 0 ? autoSpot(g, b) : [x, z, 0 as const]; if (p) put(b, p[0]!, p[1]!, p[2] as 0 | 1, lv ?? 1); }
     g.sc!.know = g.methods.length;
   }
@@ -93,7 +93,8 @@ export function startCycle(g: Game, next = g.next): void {
   g.route = Math.floor(R(g)() * 3) as 0 | 1 | 2;
   // no Games, no negotiation: the old agreement runs on
   const T = table(g, next); g.goal = T.offers[1].goal;
-  if (!CANCELLED[next]) g.modals.push({ k: 'cycle', goal: g.goal, year: next, ...T }); else g.pact.asked = [];
+  if (inShort(g) && g.history.length) { g.pact.asked = []; g.goal = { kind: 'medals', n: 1, text: 'Win a medal' }; } // a short scenario has its own goals
+  else if (!CANCELLED[next]) g.modals.push({ k: 'cycle', goal: g.goal, year: next, ...T }); else g.pact.asked = [];
 }
 /** The three agreements on the table. Targets follow the last Games, the people on campus now, and what a country this size expects. */
 function table(g: Game, y: number): { offers: Offer[]; lines: Array<[string, number]> } {
@@ -322,7 +323,7 @@ export function whyNot(g: Game, b: BuildingId): string | null {
   const d = BUILDINGS[b], y = yearOf(g);
   if (frozen(g)) return frozen(g);
   if (y < d.from) return d.sports ? `The sport arrives in ${d.from}` : `Opens in ${d.from}`;
-  if (d.sports && !d.sports.some((s) => agreed(g, s))) return 'Not in your agreement';
+  if (d.sports && !d.sports.some((s) => agreed(g, s))) return inShort(g) ? 'Not a sport of this scenario' : 'Not in your agreement';
   if (d.after && !levelOf(g, d.after)) return `Needs a ${BUILDINGS[d.after].name.toLowerCase()} first`;
   if (b === 'museum' && !totals(g).some(Boolean)) return 'Needs an Olympic medal';
   if (d.tech && !g.methods.includes(d.tech)) return `Research needed: ${methodOf(d.tech).name}`;
@@ -433,7 +434,7 @@ export const people = (g: Game) => g.athletes.filter((a) => !a.team).length;
 /** What stands between a candidate and a signature, most important first. */
 export function signWhy(g: Game, p: Prospect): { k: 'venue' | 'limit' | 'place' | 'bed' | 'ask' | 'money'; t: string } | null {
   const q = placesOf(g, p.a.sport);
-  if (!agreed(g, p.a.sport)) return { k: 'venue', t: 'Sport not in your agreement' };
+  if (!agreed(g, p.a.sport)) return { k: 'venue', t: inShort(g) ? 'Not a sport of this scenario' : 'Sport not in your agreement' };
   if (!q.of) return { k: 'venue', t: `Needs a ${BUILDINGS[SPORTS[p.a.sport].home].name.toLowerCase()}` };
   if (placesLeft(g) <= 0) return { k: 'limit', t: `All ${g.pact.places} places are taken` };
   if (q.used >= q.of) return { k: 'place', t: 'Venue is full' };
@@ -627,7 +628,7 @@ export function retireAs(g: Game, id: number, coach: boolean): string | null {
 export const coachQ = (g: Game, a: Athlete) => clamp(Math.round(1.7 + ((a.seed >> 4) % 5 - 2) * 0.5 + a.medals[0] * 0.45 + a.medals[1] * 0.3 + a.medals[2] * 0.2 + (a.skill - goldLevel(yearOf(g)) + 14) / 12 + (a.trait === 'leader' ? 1 : 0)), 1, 5);
 export function hire(g: Game, id: number): string | null {
   if (frozen(g)) return frozen(g);
-  const c = g.pool.find((x) => x.id === id); if (!c) return null; if (g.coaches.length >= g.pact.coaches) return `The agreement pays for ${g.pact.coaches} coaches`;
+  const c = g.pool.find((x) => x.id === id); if (!c) return null; if (g.coaches.length >= g.pact.coaches) return deskWhy(g);
   const fee = coachFee(g, c); if (g.money < fee) return 'Not enough money';
   g.money -= fee; delete c.seen; delete c.till; g.coaches.push(c); g.pool = g.pool.filter((x) => x !== c); return null;
 }

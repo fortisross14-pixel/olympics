@@ -1,13 +1,18 @@
+import { QUICK } from './scenarios';
 import type { BuildingId, SportId } from './sports';
 
 /** Challenges: a country, a starting campus and people, a deadline, and three grades to earn. Everybody in them is invented. */
 export type Grade = 1 | 2 | 3;
 export type Ask =
-  | { k: 'medals'; n: number; sports?: SportId[]; evs?: string[]; gold?: boolean; /** at these Games only */ at?: number }
+  | { k: 'medals'; n: number; sports?: SportId[]; evs?: string[]; gold?: boolean; sex?: 'M' | 'W'; /** winners no older, or older, than this */ young?: number; old?: number; /** at these Games only */ at?: number }
   /** medals at this many different Games */
   | { k: 'games'; n: number }
   /** medals in this many different sports */
-  | { k: 'spread'; n: number; at?: number }
+  | { k: 'spread'; n: number; at?: number; gold?: boolean; sports?: SportId[] }
+  /** medals won by one and the same person */
+  | { k: 'same'; n: number; gold?: boolean; sports?: SportId[] }
+  /** above this country in the medal table, this many times */
+  | { k: 'ahead'; nat: string; n: number }
   /** medals won by men and by women */
   | { k: 'both'; evs?: string[] }
   /** this high in the medal table, this many times */
@@ -37,12 +42,12 @@ export interface Scene {
   /** other people on campus: how many in each sport, and how good */ fill?: { per: number; lift: number };
   /** years behind the world in research; later challenges only */ behind?: number;
   /** the committee never pays for more people than this, nor for more sports than `max` */ most?: number; /** how much stronger the rest of the world is, in rating points */ foes?: number; /** travel costs this many times more */ travel?: number; /** the state grant shrinks or grows: year and share */ state?: Array<[number, number]>;
-  /** how hard it is, for the list */ step: 1 | 2 | 3; /** the player chooses the country and starts from an empty field */ any?: boolean;
+  /** how hard it is, for the list */ step: 1 | 2 | 3; /** a short scenario: fixed limits, no agreements and no committee meetings */ quick?: boolean; /** which shelf of the campaign; long stories have none */ kind?: 'real' | 'dream'; /** coaches allowed, if not the usual number */ desks?: number; /** the player chooses the country and starts from an empty field */ any?: boolean;
   /** the agreement; leave the sports out to let the player choose */ places: number; max: number; sports?: SportId[];
   /** a backer from day one, coins a month until the first Games */ patron?: number;
   goals: Target[]; tip: string;
 }
-export const SCENES: Scene[] = [
+const LONG: Scene[] = [
   { id: 'first-medal', name: 'The First Medal', step: 1, nat: 'GRE', from: 1893, last: 1896, money: 190, trust: 55, fame: 8, places: 5, max: 2, sports: ['weightlifting', 'wrestling'],
     story: 'The Games are coming home to Athens. You have a strength hall, a coach and three promising people.', learn: 'Train, choose one big investment, pay for the trip',
     put: [['hq', 13, 11], ['gym', 8, 11]], crew: [{ ev: 'wltwo', age: 21, now: -10, top: 1 }, { ev: 'wlone', age: 18, now: -14, top: 2 }, { ev: 'wrest', age: 23, now: -9, top: -1 }], coach: [{ ev: 'wltwo', q: 2 }],
@@ -104,6 +109,9 @@ export const SCENES: Scene[] = [
     goals: [{ grade: 1, ask: { k: 'medals', n: 200 }, text: 'Win 200 Olympic medals' }, { grade: 2, ask: { k: 'spread', n: 10 }, text: 'Win medals in ten different sports' }, { grade: 3, ask: { k: 'table', top: 1, n: 10 }, text: 'Finish first in the medal table ten times' }],
     tip: 'There is no hurry. What you build before the first war still decides who wins after the second.' },
 ];
-export const STEPS = ['', 'Learn', 'Build', 'Master'] as const;
+export const SCENES: Scene[] = [...QUICK, ...LONG];
+export const SHELVES = [{ v: 'real', name: 'From history' }, { v: 'dream', name: 'What if' }, { v: 'long', name: 'Long stories' }] as const;
+export type Shelf = (typeof SHELVES)[number]['v'];
+export const onShelf = (v: Shelf) => SCENES.filter((s) => (s.kind ?? 'long') === v);
 export const sceneOf = (id: string) => SCENES.find((s) => s.id === id);
 export const GRADE = ['', 'Bronze', 'Silver', 'Gold'] as const;

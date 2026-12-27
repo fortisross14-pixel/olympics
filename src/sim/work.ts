@@ -3,7 +3,7 @@ import { SPORTS, SPORT_LIST, eventLabel, eventOf, goldLevel, type SportId } from
 import { DAYS, NOTICE, REACH, REPORTS, TALKS, TALK_PEOPLE, type Days, type Job, type Reach, type Spec } from '../data/trials';
 import { ageOf, costScale, drained, levelOf, makeCoach, placesOf, recruits, toast, trialEvents, trialKey, turnout } from './athletes';
 import { bestMatch } from './coaching';
-import { peopleOf } from './pact';
+import { deskWhy, peopleOf } from './pact';
 import { frozen } from './money';
 import { clamp } from './rng';
 import { sign, signWhy } from './game';
@@ -30,7 +30,7 @@ export function reachWhy(g: Game, r: Reach): string | null { const n = REACH[r].
 export function jobWhy(g: Game, s: Spec): string | null {
   if (frozen(g)) return frozen(g);
   if (g.jobs.length >= JOBS_MAX) return 'Two dates in the diary already';
-  if (s.k === 'coach' && g.coaches.length >= g.pact.coaches) return `The agreement pays for ${g.pact.coaches} coaches`;
+  if (s.k === 'coach' && g.coaches.length >= g.pact.coaches) return deskWhy(g);
   if (s.k === 'trial') {
     const why = reachWhy(g, s.who); if (why) return why;
     if (!s.evs.length) return 'Choose an event';

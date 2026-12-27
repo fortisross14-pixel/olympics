@@ -6,7 +6,7 @@ import { STARTS, showcase, totals } from '../sim/game';
 import type { Game } from '../sim/types';
 import { MONTHS, monthOf, yearOf } from '../sim/world';
 import type { Scene } from '../data/scenes';
-import { Challenges, grades } from './scenes';
+import { Campaign, campaignLine, grades } from './scenes';
 import { S, begin, bump, findSaves, fresh, freshScene, readSave, ui } from '../store';
 import { install, ipad, isApp, saveFile } from '../install';
 import { Version } from './version';
@@ -17,7 +17,7 @@ import { Btn, Flag, Icon, Medals, Seg } from './bits';
 type Shelf = Array<Found<Game> | null> & { silent?: boolean };
 const DAY = (at: number) => (at ? new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'earlier');
 export function Start() {
-  const [shelf, setShelf] = useState<Shelf | null>(null), [nat, setNat] = useState('ITA'), [step, setStep] = useState<0 | 1 | 2 | 3>(3), [slot, setSlot] = useState<Slot>(1), [sure, setSure] = useState<Slot | null>(null), [gifts, setGifts] = useState<Gifts>(() => giftsFor('ITA')), [from, setFrom] = useState(1893), [hard, setHard] = useState<1 | 2 | 3>(2), [any, setAny] = useState<Scene | null>(null), c = country(nat), list = COUNTRIES.filter((x) => x.play);
+  const [shelf, setShelf] = useState<Shelf | null>(null), [nat, setNat] = useState('ITA'), [step, setStep] = useState<0 | 1 | 2 | 3 | 4>(3), [slot, setSlot] = useState<Slot>(1), [sure, setSure] = useState<Slot | null>(null), [gifts, setGifts] = useState<Gifts>(() => giftsFor('ITA')), [from, setFrom] = useState(1893), [hard, setHard] = useState<1 | 2 | 3>(2), [any, setAny] = useState<Scene | null>(null), c = country(nat), list = COUNTRIES.filter((x) => x.play);
   const look = async () => { const l = await findSaves(); setShelf(l); const free = l.findIndex((x) => !x); if (free >= 0) setSlot((free + 1) as Slot); setStep(l.some(Boolean) ? 0 : 3); const best = l.filter((x) => x?.game).sort((a, b) => b!.at - a!.at)[0]; if (best?.game) setNat(best.game.nat); return l; };
   useEffect(() => { void look(); }, []); // eslint-disable-line
   // the campus behind the menu wears the colours of the country you point at
@@ -35,20 +35,23 @@ export function Start() {
   const quiet = shelf?.silent && <p className="note bad" role="alert">Your saved games did not answer. They are still there. <Btn on={() => { setShelf(null); void look(); }}>Try again</Btn></p>;
   if (!shelf) return <main className="start"><div className="spanel"><h1>World of Sport</h1><p className="lead">Looking for your games...</p></div></main>;
   if (step === 0) return <main className="start"><div className="spanel"><h1>World of Sport</h1><h2>Your games</h2>{quiet}{S.ui.away && <p className="note" role="status">Your game is now open in another window. It is saved there.</p>}
-    <ul className="shelf">{shelf.map((x, i) => { const n = (i + 1) as Slot; return <li key={n}>{!x ? <button type="button" className="empty" onClick={() => { sfx.click(); setSlot(n); setStep(3); }}><Icon n="plus" s={24} /><span><b>New game</b><small>A challenge or free play. Slot {n}</small></span></button>
+    <ul className="shelf">{shelf.map((x, i) => { const n = (i + 1) as Slot; return <li key={n}>{!x ? <button type="button" className="empty" onClick={() => { sfx.click(); setSlot(n); setStep(3); }}><Icon n="plus" s={24} /><span><b>New game</b><small>Campaign or sandbox. Slot {n}</small></span></button>
       : <>{x.game ? <button type="button" className="resume" onClick={() => void resume(n)}><Flag c={x.game.nat} w={48} /><span><b>{country(x.game.nat).name}</b><small>{MONTHS[monthOf(x.game)]} {yearOf(x.game)}. Played {DAY(x.at)}</small></span><Medals m={totals(x.game)} /></button> : <p className="note bad">{x.trouble === 'newer' ? 'This game was saved by a newer version. Press Look for a new version, then update.' : 'This game cannot be read.'}</p>}
         {x.older && x.game && <p className="hint">The newest copy {x.trouble === 'newer' ? 'needs a newer version of the game' : 'was damaged'}. This is an earlier one.</p>}
         {sure === n ? <p className="sure">Delete it for good? <Btn on={() => { void erase(n).then(look); setSure(null); }}>Delete</Btn><Btn on={() => setSure(null)}>Keep</Btn></p> : <p className="sure">{x.game && <Btn kind="quiet" on={() => void saveFile(x.json, `world-of-sport-${x.game!.nat}-${yearOf(x.game!)}`)}>Save to a file</Btn>}<Btn kind="quiet" on={() => setSure(n)}>Delete</Btn></p>}</>}</li>; })}</ul>
     {!shelf.some((x) => !x) && <p className="hint">All three slots are full. Delete one to start a new game.</p>}</div><Extras /></main>;
   if (step === 3) return <main className="start"><div className="spanel"><h1>World of Sport</h1><p className="lead">Build a campus. Raise champions. See every fourth summer whether you were right.</p>{quiet}{ipad && isApp() && !shelf.some(Boolean) && <p className="note">Games you played in the browser stay there. Save them to a file in the browser, then load the file here.</p>}
-    <h2>Challenges</h2><Challenges got={grades(shelf.map((x) => x?.game))} off={!shelf.some((x) => !x)} go={(s) => { if (s.any) { sfx.click(); setAny(s); setStep(1); } else void play(s); }} />
-    <h2>Free play</h2><button type="button" className="freeplay" onClick={() => { sfx.click(); setAny(null); setStep(1); }}><Icon n="world" s={34} /><span className="who"><b>Your own country, 1893 to today</b><small>24 countries, four starting years</small></span></button>
+    <button type="button" className="freeplay mode" onClick={() => { sfx.click(); setStep(4); }}><Icon n="medal" s={44} /><span className="who"><b>Campaign</b><small>One country, one goal, a deadline.</small><em>{campaignLine(grades(shelf.map((x) => x?.game)))}</em></span></button>
+    <button type="button" className="freeplay mode" onClick={() => { sfx.click(); setAny(null); setStep(1); }}><Icon n="world" s={44} /><span className="who"><b>Sandbox</b><small>Your own country, from 1893 to today.</small><em>24 countries, four starting years</em></span></button>
     {shelf.some(Boolean) && <div className="go2"><Btn cls="big" on={() => setStep(0)}>Back</Btn></div>}</div><Extras /></main>;
+  if (step === 4) return <main className="start"><div className="spanel campaign"><h1>Campaign</h1><p className="lead">Reach the goal for bronze. Two extra goals make it silver and gold.</p>{quiet}
+    <Campaign got={grades(shelf.map((x) => x?.game))} off={!shelf.some((x) => !x)} go={(s) => { if (s.any) { sfx.click(); setAny(s); setStep(1); } else void play(s); }} />
+    <div className="go2"><Btn cls="big" on={() => setStep(3)}>Back</Btn></div></div></main>;
   return <main className="start"><div className="spanel"><h1>World of Sport</h1><p className="lead">{any ? any.story : 'Run one country’s Olympic team from 1893 to today.'}</p>{quiet}
     <h2>Choose your country</h2>
     <div className="nations">{list.map((x) => <button type="button" key={x.code} aria-pressed={x.code === nat} className={x.code === nat ? 'on' : ''} onClick={() => { sfx.click(); setNat(x.code); }}><Flag c={x.code} w={48} /><small>{x.name}</small></button>)}</div>
     <div className="pitch"><p><b>{c.name}</b> <em className={['', 'good', 'mid', 'low'][c.play ?? 2]}>{['', 'Gentle start', 'Fair start', 'Hard start'][c.play ?? 2]}</em></p><p>{c.pitch} {waysOf(nat).note}.</p><p className="needs">{GIFTS.filter((q) => giftBase(nat)[q.id]).sort((a, b) => giftBase(nat)[b.id] - giftBase(nat)[a.id]).map((q) => <em key={q.id} className="tag" style={{ boxShadow: `inset 5px 0 0 ${q.color}` }}>{q.name} {giftBase(nat)[q.id]}</em>)}<em className="tag good">+{giftPoints(nat)} to add</em></p></div>
-    <div className="go2">{<Btn cls="big" on={() => setStep(3)}>Back</Btn>}<Btn kind="main" cls="big grow" off={!shelf} on={() => { setGifts(giftBase(nat)); setStep(2); }}>Lead {c.name}</Btn></div></div><Extras /></main>;
+    <div className="go2">{<Btn cls="big" on={() => setStep(any ? 4 : 3)}>Back</Btn>}<Btn kind="main" cls="big grow" off={!shelf} on={() => { setGifts(giftBase(nat)); setStep(2); }}>Lead {c.name}</Btn></div></div><Extras /></main>;
 }
 /** Install the game, or bring one over from another device. */
 function Extras() {

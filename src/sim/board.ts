@@ -6,7 +6,7 @@ import { coachOf, fit } from './coaching';
 import { aheadBy, buildTime, canStudy, forks, projects, signWhy, upgradePrice, upgradeWhy } from './game';
 import { tripNeed } from './meets';
 import { frozen, ledger } from './money';
-import { placesLeft } from './pact';
+import { inShort, placesLeft } from './pact';
 import { clamp, rng, weighted } from './rng';
 import type { Athlete, Deed, Game, Motion, MotionId, Seat } from './types';
 import { MONTHS, R, makeName, monthOf, newId, yearOf } from './world';
@@ -101,7 +101,7 @@ export function propose(g: Game): Motion[] {
 export const MEETING = [3, 9];
 /** April and October, unless there is a war, or the Games are upon us. One proposal is not a choice, so then nobody meets. */
 export function meeting(g: Game): void {
-  if (!MEETING.includes(monthOf(g)) || g.t - (g.from - 1893) * 12 < 8 || isWar(yearOf(g), monthOf(g)) || CANCELLED[g.next] || g.admin > g.t || gamesT(g.next) - g.t < 3 || !g.athletes.length) return;
+  if (inShort(g) || !MEETING.includes(monthOf(g)) || g.t - (g.from - 1893) * 12 < 8 || isWar(yearOf(g), monthOf(g)) || CANCELLED[g.next] || g.admin > g.t || gamesT(g.next) - g.t < 3 || !g.athletes.length) return;
   const l = propose(g); if (l.length < 2) return;
   g.board.last = [...g.board.last.slice(-1), l.map((m) => m.id)]; g.modals.push({ k: 'board', list: l });
 }
