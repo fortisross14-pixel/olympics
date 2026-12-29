@@ -20,10 +20,10 @@ export function learnWhy(g: Game, id: PowerId): string | null {
 export function learn(g: Game, id: PowerId): string | null { const why = learnWhy(g, id); if (why) return why; g.trust -= learnCost(g, id); g.powers.push(id); toast(g, `From now on you can: ${power(id).name.toLowerCase()}.`, 'good', undefined, power(id).name); return null; }
 export const canLearn = (g: Game) => POWERS.filter((p) => !learnWhy(g, p.id));
 /** The better known you are, the more people expect; and each favour in the same four years costs more than the last. */
-export const fameCost = (g: Game, id: PowerId) => Math.max(2, Math.round(power(id).fame * (Math.max(12, g.fame) / 50) ** 0.8 * 1.25 ** g.uses));
+export const fameCost = (g: Game, id: PowerId) => Math.max(2, Math.round(power(id).fame * (Math.max(12, g.fame) / 50) ** 0.5 * 1.4 ** g.uses));
 /** A favour can also be asked of people who trust you. It costs grant money later, because trust sets the grant. */
 export type Pay = 'fame' | 'trust';
-export const trustCost = (g: Game) => Math.round(11 * 1.25 ** g.uses);
+export const trustCost = (g: Game) => Math.round(7 * 1.4 ** g.uses);
 const short = (g: Game, id: PowerId, by: Pay) => (by === 'trust' ? (g.trust < trustCost(g) + 45 ? `Needs a trust of ${trustCost(g) + 45}` : null) : g.fame < fameCost(g, id) + 1 ? `Needs ${fameCost(g, id) + 1} fame` : null);
 export function useWhy(g: Game, id: PowerId, by: Pay = 'fame'): string | null {
   if (!can(g, id)) return 'Not learnt yet'; if (frozen(g)) return frozen(g); if (short(g, id, by)) return short(g, id, by);
@@ -79,7 +79,7 @@ export function roots(g: Game): Array<{ ev: string; q: Rival; v: number }> {
 export function invite(g: Game, s: SportId, by: Pay = 'fame'): string | null {
   const why = useWhy(g, 'champion', by) ?? (champions(g).includes(s) ? null : 'Nobody to train with yet'); if (why) return why;
   const q = eventsIn(g.next).filter((e) => e.sport === s).flatMap((e) => best(g, e.id).slice(0, 1)).sort((a, b) => b.v - a.v)[0].q; pay(g, 'champion', by);
-  g.star = { sport: s, name: q.name, nat: q.nat, seed: q.seed, sex: q.sex, born: q.born, until: g.t + 6 }; toast(g, `${q.name} arrives and trains with your ${SPORTS[s].name.toLowerCase()} people for six months.`, 'good', undefined, 'A champion on campus'); return null;
+  g.star = { sport: s, name: q.name, nat: q.nat, seed: q.seed, sex: q.sex, born: q.born, until: g.t + 12 }; toast(g, `${q.name} arrives and trains with your ${SPORTS[s].name.toLowerCase()} people for a year.`, 'good', undefined, 'A champion on campus'); return null;
 }
 export function askSchool(g: Game, ev: string, by: Pay = 'fame'): string | null { const why = useWhy(g, 'school', by) ?? (schoolEvents(g).some((e) => e.id === ev) ? null : 'No room for this sport'); if (why) return why; pay(g, 'school', by); runMotion(g, { id: 'school', seat: 'youth', ...none, ev, n: 3 }); return null; }
 export function sendAway(g: Game, id: number, by: Pay = 'fame'): string | null { const a = campers(g).find((x) => x.id === id), why = useWhy(g, 'camp', by) ?? (a ? null : 'Cannot go now'); if (why) return why; pay(g, 'camp', by); runMotion(g, { id: 'camp', seat: 'sport', ...none, a: id, months: 2 }); toast(g, `${a!.name} leaves for the camp abroad.`, 'info', id); return null; }

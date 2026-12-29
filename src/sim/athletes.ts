@@ -198,6 +198,7 @@ export function appeal(g: Game, s: SportId): { total: number; parts: Array<{ n: 
     { n: BUILDINGS[SPORTS[s].home].name, v: h ? 26 * Math.min(1.25, quality(g, h)) : 0, max: 32 }, { n: 'Coach', v: c * 5, max: 25 },
     { n: 'Road to the gate', v: h && linked(g, h) ? 4 : 0, max: 4 }, { n: 'Gardens and trees', v: Math.min(6, h ? grounds(g, h) * 6 : 0), max: 6 },
     { n: 'Village clubs', v: progress(g, 'clubs') * 8, max: 8 }, { n: 'Residence', v: dorm ? 10 * Math.min(1.25, quality(g, dorm)) : 0, max: 12 }, { n: 'Fame', v: Math.min(25, Math.sqrt(g.fame) * 2.6), max: 25 },
+    ...(g.star && g.star.sport === s && g.star.until > g.t ? [{ n: 'A champion trains here', v: 8, max: 8 }] : []),
   ];
   return { total: Math.round(parts.reduce((n, p) => n + p.v, 0)), parts };
 }

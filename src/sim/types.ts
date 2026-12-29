@@ -116,7 +116,7 @@ export type Modal =
   | { k: 'scout'; list: Prospect[]; title: string; from?: string; /** the trial day itself, still to be watched */ show?: { evs: string[]; date: string; who: string } }
   | { k: 'talks'; ids: number[]; date: string }
   | { k: 'tier'; n: number }
-  | { k: 'year'; y: number; best?: { id: number; from: number; to: number }; flat?: number; net: number; people: number }
+  | { k: 'year'; y: number; best?: { id: number; from: number; to: number }; flat?: number; net: number; people: number; /** idle coins the state took back */ back?: number }
   | { k: 'card'; id: string; ath?: number; done?: string }
   | { k: 'meet'; name: string; lines: MeetLine[]; money: number; host?: number; /** what the first places were worth */ kind?: MeetKind; cup?: boolean }
   | { k: 'qualify'; lines: Array<{ id: number; ev?: string; ok: boolean; why: string }> }

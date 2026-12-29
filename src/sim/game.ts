@@ -13,7 +13,7 @@ import { steady, ageOf, around, askMet, eventOffset, beds, boarders, coachFee, c
 import { addMark, project, qualWhy, qualified, secondOf, seats } from './marks';
 import { closeMeet, keepTrip, fillClubs, finishEvent, holdMeets, playOut, simGames, startEvent, suggest } from './meets';
 import { boardCount } from './deeds';
-import { administration, count, dealsGames, dealsYear, debt, frozen, ledger, newOffers, progsMonth, takeLoan, takeOffer } from './money';
+import { administration, count, dealsGames, dealsYear, debt, frozen, giveBack, ledger, newOffers, progsMonth, takeLoan, takeOffer } from './money';
 import { sizeOfPlan } from '../data/care';
 import { settle, tierMonth, wearMonth } from './care';
 import { tidy } from './bond';
@@ -184,6 +184,7 @@ function smallMeets(g: Game): void {
 }
 function newYear(g: Game): void {
   const y = yearOf(g), r = R(g), keep = progress(g, 'open') * 0.05, last = g.book.slice(-12);
+  const back = giveBack(g); g.money -= back;
   g.years.push({ y: y - 1, in: last.reduce((n, x) => n + x.in, 0), out: last.reduce((n, x) => n + x.out, 0), money: Math.round(g.money), people: people(g) });
   g.fame = Math.max(3, g.fame * (0.87 + keep));
   g.trust += (48 - g.trust) * (0.1 - keep);
@@ -220,14 +221,14 @@ function newYear(g: Game): void {
     else if (age > d.retire - 1.5) toast(g, `${a.name} is thinking about one last season.`, 'info', a.id);
   }
   if (out.length) g.modals.push({ k: 'retire', ids: out });
-  yearCard(g);
+  yearCard(g, back);
   if (y >= 2029 && !g.ended) { g.ended = true; g.modals.push({ k: 'end' }); }
 }
 /** Every January: who moved, who stands still, and how the books look. */
-function yearCard(g: Game): void {
+function yearCard(g: Game, back: number): void {
   const y = yearOf(g), l = g.athletes.filter((a) => !a.team && a.ms.length > 7).map((a) => { const old = a.ms.filter((m) => m[0] <= g.t - 9 && m[0] > g.t - 18).slice(-3), now = a.ms.slice(-4), top = (q: typeof old) => Math.max(...q.map((m) => m[1])); return old.length ? { a, from: top(old), to: top(now) } : null; }).filter((x) => !!x);
   if (g.t - (g.from - 1893) * 12 < 13 || !g.athletes.length) return; l.sort((p, q) => q.to - q.from - p.to + p.from); const b = l[0], last = l.filter((x) => !g.auto[x.a.sport]).at(-1);
-  g.modals.push({ k: 'year', y, best: b && b.to > b.from ? { id: b.a.id, from: b.from, to: b.to } : undefined, flat: last && last !== b && last.to - last.from < 1 ? last.a.id : undefined, net: Math.round(g.money - (g.years.at(-2)?.money ?? g.money)), people: people(g) });
+  g.modals.push({ k: 'year', y, best: b && b.to > b.from ? { id: b.a.id, from: b.from, to: b.to } : undefined, flat: last && last !== b && last.to - last.from < 1 ? last.a.id : undefined, net: Math.round(g.money - (g.years.at(-2)?.money ?? g.money)), people: people(g), back: back || undefined });
 }
 export function staffWhy(g: Game, k: Role): string | null { const d = STAFF[k]; return levelOf(g, d.building) < d.lv ? d.needs : null; }
 export const staffFee = (g: Game) => Math.round((45 * costScale(yearOf(g))) / 5) * 5;

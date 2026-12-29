@@ -91,6 +91,7 @@ function Year({ g, m }: { g: Game; m: Extract<Modal, { k: 'year' }> }) {
   return <Card title={`${m.y - 1} in review`} foot={<>{f && !ask && <Btn on={() => { shift(); ui({ panel: { k: 'athlete', id: f.id, tab: 'training' } }); }}>Change {f.name.split(' ').at(-1)}’s programme</Btn>}{plans ? <><Btn kind={ask ? 'plain' : 'main'} on={shift}>Same budget as {m.y - 1}</Btn><Btn kind={ask ? 'main' : 'plain'} on={() => setTwo(true)}>Set the budget for {m.y}</Btn></> : <Btn kind="main" on={shift}>On to {m.y}</Btn>}</>}>
     <div className="fore"><span><b><Coin v={m.net} plus /></b><small>over the year</small></span><span><b>{m.people}</b><small>athletes</small></span><span><b>{Math.ceil(G.monthsToGames(g) / 12)}</b><small>year{G.monthsToGames(g) > 12 ? 's' : ''} to {hostOf(g.next).city}</small></span></div>
     {F?.short && <p className="note bad">{F.short === 'broke' ? 'With this budget the money runs out before the Games.' : `With this budget there is not enough for the whole trip to ${hostOf(g.next).city}.`}</p>}
+    {!!m.back && <p className="note bad">The state took back {m.back} coins that lay idle. Above {G.reserve(g)}, it takes half every January.</p>}
     {b && m.best && <div className="cardrow"><AFace g={g} a={b} s={88} /><div><p className="lead"><b>{b.name}</b> moved most</p><p className="num fromto">{w(b, m.best.from)} <Icon n="to" s={22} /> {w(b, m.best.to)}</p></div></div>}
     {f && <div className="cardrow"><AFace g={g} a={f} s={60} /><p><b>{f.name}</b> has stood still for a year. A new programme or another coach may help.</p></div>}</Card>;
 }

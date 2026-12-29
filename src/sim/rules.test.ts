@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { CRAFT, asksFor, craftOf } from '../data/coaching';
+import { giftsFor } from '../data/gifts';
 import { gamesT } from '../data/methods';
 import { EVENTS, eventOf } from '../data/sports';
 import { answer, botPlay } from './bot';
@@ -143,4 +144,11 @@ test('builders take works in turn, and an upgrade adds nothing before it is done
 test('money kept for the trip cannot be spent, and comes back in time', () => {
   const g = G.newGame('USA'); g.modals = []; g.money = 200; const need = G.tripNeed(g); expect(G.keepTrip(g)).toBeNull(); expect(g.trip).toBe(need); expect(g.money).toBe(200 - need); G.keepTrip(g, 0); expect(g.money).toBe(200); expect(g.trip).toBeUndefined();
   G.keepTrip(g, 50); while (!g.modals.some((m) => m.k === 'select')) { g.modals = g.modals.filter((m) => m.k === 'select'); G.week(g); } expect(g.trip).toBeUndefined();
+});
+
+test('the state takes back idle coins, never the ones the trip needs', () => {
+  const g = G.newGame('ITA', 5, giftsFor('ITA')); botPlay(g, { venues: ['combat'], policy: 'sensible' }, 1908); g.modals = [];
+  g.money = G.reserve(g); expect(G.giveBack(g)).toBe(0); expect(G.reserve(g)).toBeGreaterThan(G.tripNeed(g) - (g.trip ?? 0));
+  g.money = G.reserve(g) + 1000; expect(G.giveBack(g)).toBe(500);
+  const free = G.reserve(g); g.trip = G.tripNeed(g); expect(G.reserve(g)).toBeLessThanOrEqual(free);
 });

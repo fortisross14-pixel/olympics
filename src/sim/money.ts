@@ -1,4 +1,4 @@
-import { BUILDINGS } from '../data/buildings';
+import { BUILDINGS, upgradeCost } from '../data/buildings';
 import { sizeOfPlan } from '../data/care';
 import { country } from '../data/countries';
 import { PROGRAMMES, backers, waysOf } from '../data/institution';
@@ -7,6 +7,8 @@ import { sceneOf } from '../data/scenes';
 import { SPORT_LIST, type BuildingId, type SportId } from '../data/sports';
 import { ageOf, coachWage, compCost, costScale, levelOf, leverCost, modSum, quality, stipend, toast } from './athletes';
 import { coachOf, placesTaken, usedBy } from './coaching';
+import { tripNeed } from './meets';
+import { inShort } from './pact';
 import { clamp, pick } from './rng';
 import { boardMoney } from './deeds';
 import type { Deal, Game, Need } from './types';
@@ -56,13 +58,19 @@ export function ledger(g: Game, money = g.money, t = g.t): Ledger {
 /** Cash month by month if nothing changes, with the meetings already planned. */
 export function outlookMoney(g: Game, months: number, planned: Array<{ t: number; cost: number }>): Array<[number, number]> {
   let m = g.money; const out: Array<[number, number]> = [[g.t, Math.round(m)]];
-  for (let i = 1; i <= months; i++) { m += ledger(g, m, g.t + i - 1).net; for (const p of planned) if (p.t === g.t + i) m -= p.cost; out.push([g.t + i, Math.round(m)]); }
+  for (let i = 1; i <= months; i++) { m += ledger(g, m, g.t + i - 1).net; for (const p of planned) if (p.t === g.t + i) m -= p.cost; if ((g.t + i) % 12 === 0) m -= giveBack(g, m); out.push([g.t + i, Math.round(m)]); }
   return out;
 }
 /** What each sport costs a month: people, travel, equipment and its coaches. */
 export function sportBook(g: Game): Array<{ s: SportId; cost: number; n: number }> {
   return SPORT_LIST.map((d) => { const l = g.athletes.filter((a) => a.sport === d.id), c = l.reduce((n, a) => { const q = coachOf(g, a); return n + (q ? (coachWage(g, q) * placesTaken(a)) / Math.max(1, usedBy(g, q)) : 0); }, 0); return { s: d.id, n: l.length, cost: r1(l.reduce((n, a) => n + stipend(g, a) + compCost(g, a) + leverCost(g, a), 0) + c) }; }).filter((x) => x.cost > 0).sort((a, b) => b.cost - a.cost);
 }
+
+// ---------- money that lies idle ----------
+/** What may wait in the bank: half a year of income, or enough for the dearest building work. Above that the state takes half back every January.
+ * What the trip to the next Games still needs, and what will be lost on the way there, is never idle. */
+export function reserve(g: Game): number { const y = yearOf(g), s = costScale(y), inc = ledger(g, 0).in.reduce((n, x) => n + x[1], 0), work = g.buildings.reduce((n, b) => (b.lv < 5 ? Math.max(n, upgradeCost(b.b, b.lv + 1)) : n), 0); const base = Math.max(300 * s, inc * 6, work * 1.1), left = clamp(gamesT(g.next) - g.t, 0, 24), need = left ? Math.max(0, tripNeed(g) - (g.trip ?? 0)) - Math.min(0, ledger(g, base).net) * left : 0; return Math.round((base + need) / 10) * 10; }
+export const giveBack = (g: Game, money = g.money): number => (inShort(g) || g.t - (g.from - 1893) * 12 < 23 ? 0 : Math.max(0, Math.round((money - reserve(g)) / 2)));
 
 // ---------- backers ----------
 export const dealSlots = (g: Game) => 1 + (levelOf(g, 'press') ? 1 : 0) + (g.staff.manager ? 1 : 0) + (g.tier >= 4 ? 1 : 0);

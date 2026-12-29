@@ -36,7 +36,7 @@ export function bond(g: Game, a: Athlete): Bond {
   if (a.block === 'all') b.k *= 0.5;
   // too many around one better athlete, and nobody really trains with them
   if (n > 2) b.k *= Math.max(0.4, 2.4 / n);
-  if (S) b = { k: Math.max(b.k, 0.34), side: 'star', n }; else if (!n && has(a, 'lone')) b = { k: 0.26, side: 'alone', n }; else if (n && has(a, 'lone')) b.k *= 0.4;
+  if (S) b = { k: Math.max(b.k, 0.8), side: 'star', n }; else if (!n && has(a, 'lone')) b = { k: 0.26, side: 'alone', n }; else if (n && has(a, 'lone')) b.k *= 0.4;
   return b;
 }
 /** The same, if they worked on something else. */

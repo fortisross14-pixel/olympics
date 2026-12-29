@@ -36,6 +36,7 @@ export function todo(g: Game): Todo[] {
   if (sad.length) add('bad', `${nm(sad)} ${are(sad)} unhappy and may leave`, sad.length === 1 ? { k: 'athlete', id: sad[0].id } : { k: 'squad' });
   const due = solo.filter((a) => a.due); if (due.length) add('good', due.length === 1 ? `${due[0].name} has a breakthrough` : `${due.length} breakthroughs to decide`, { k: 'athlete', id: due[0].id }, 'Choose a talent');
   if (canLearn(g).length) add('good', 'You can learn a new power', { k: 'powers' });
+  const idle = G.giveBack(g); if (idle > 15) add('warn', `${idle * 2} coins lie idle`, { k: 'build' }, `In January the state takes ${idle} of them back`);
   if (out.length) add('warn', `${nm(out)} ${are(out)} exhausted`, out.length === 1 ? { k: 'athlete', id: out[0].id } : { k: 'squad' }, 'Risk of injury');
   if (g.wanted.some((w) => !G.signWhy(g, w.p))) add('good', 'Someone on your list is ready to join', { k: 'trials' });
   if (no.length && room) add('warn', `${nm(no)} ${no.length === 1 ? 'has' : 'have'} no coach`, { k: 'coaches' }, 'There is room with a coach'); else if (no.length && g.coaches.length < g.pact.coaches) add('warn', g.coaches.length ? `No coach has room for ${nm(no)}` : 'Nobody coaches your athletes', { k: 'coaches', tab: 'hire' });
