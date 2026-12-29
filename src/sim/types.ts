@@ -122,7 +122,7 @@ export type Modal =
   | { k: 'qualify'; lines: Array<{ id: number; ev?: string; ok: boolean; why: string }> }
   | { k: 'select' }
   | { k: 'retire'; ids: number[] }
-  | { k: 'review'; y: number; duel?: Duel & { us: number; them: number; fame: number; trust: number; /** the sport they turn to, and the one they leave */ to?: SportId; from?: SportId } }
+  | { k: 'review'; y: number; /** how much trust the Games brought or cost */ trust?: number; duel?: Duel & { us: number; them: number; fame: number; trust: number; /** the sport they turn to, and the one they leave */ to?: SportId; from?: SportId } }
   | { k: 'duel'; list: Array<Duel & { pts: number }> }
   | { k: 'method'; ids: string[] }
   | { k: 'end' }

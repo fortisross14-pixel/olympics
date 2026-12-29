@@ -18,7 +18,7 @@ import { sizeOfPlan } from '../data/care';
 import { settle, tierMonth, wearMonth } from './care';
 import { tidy } from './bond';
 import { challenge, settleDuel } from './duel';
-import { TRUST, agreed, deskCount, deskWhy, earn, inShort, leastPlaces, makePact, offersFor, pactSports, peopleOf, placesLeft, sportsFor } from './pact';
+import { TRUST, agreed, awe, deskCount, deskWhy, earn, inShort, leastPlaces, makePact, offersFor, pactSports, peopleOf, placesLeft, sportsFor } from './pact';
 import { coachesHold } from './nationals';
 import { boardMonth, meeting } from './board';
 import { newState, sceneCrew, sceneGames, sceneJoin } from './scene';
@@ -669,12 +669,12 @@ export function goalMet(g: Game, res = g.games?.res): boolean {
 }
 export function closeGames(g: Game): void {
   const S = g.games!; if (S.meet) return closeMeet(g);
-  const m = S.res.table[g.nat] ?? [0, 0, 0], met = goalMet(g);
+  const m = S.res.table[g.nat] ?? [0, 0, 0], met = goalMet(g), had = g.trust;
   g.history.push(S.res);
   g.pact.met = met; if (met && g.purse) { g.money += g.purse; toast(g, `Target met: the committee pays ${g.purse} coins.`, 'good', undefined, 'A promise kept'); } g.purse = 0;
-  earn(g, (met ? TRUST.met : TRUST.miss)[g.pact.k] + m[0] * 3 + m[1] * 1.5 + m[2]); const duel = settleDuel(g, S.res);
+  earn(g, (met ? TRUST.met : TRUST.miss)[g.pact.k] + (m[0] * 3 + m[1] * 1.5 + m[2]) * awe(g)); const duel = settleDuel(g, S.res);
   dealsGames(g, m[0] + m[1] + m[2]);
-  g.modals.push({ k: 'review', y: S.y, duel });
+  g.modals.push({ k: 'review', y: S.y, duel, trust: Math.round(g.trust) - Math.round(had) });
   g.games = null;
   sceneGames(g, S.y);
   worldAnswers(g);

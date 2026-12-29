@@ -152,3 +152,12 @@ test('the state takes back idle coins, never the ones the trip needs', () => {
   g.money = G.reserve(g) + 1000; expect(G.giveBack(g)).toBe(500);
   const free = G.reserve(g); g.trip = G.tripNeed(g); expect(G.reserve(g)).toBeLessThanOrEqual(free);
 });
+
+test('one medal impresses the committee less when it pays for a big team', () => {
+  const g = G.newGame('ITA', 5, giftsFor('ITA')); g.next = 1900; g.pact.places = 4; expect(G.awe(g)).toBe(1);
+  g.pact.places = 60; expect(G.awe(g)).toBeLessThan(0.2); g.pact.places = 6; g.next = 2000; expect(G.awe(g)).toBeLessThan(0.5);
+});
+test('trust stays worth something in the modern era', () => {
+  const g = play('USA', 1972, 3); let n = 0, sum = 0, high = 0; for (let y = 1973; y <= 2012; y++) { botPlay(g, { venues: ['combat', 'pool'] }, y); n++; sum += g.trust; high += +(g.trust > 85); }
+  expect(sum / n).toBeLessThan(78); expect(sum / n).toBeGreaterThan(40); expect(high / n).toBeLessThan(0.2);
+}, 60000);

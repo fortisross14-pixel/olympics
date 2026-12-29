@@ -1,4 +1,4 @@
-import { earn } from './pact';
+import { awe, earn } from './pact';
 import { country, natName } from '../data/countries';
 import { sceneOf } from '../data/scenes';
 import { CANCELLED, gamesT, hostOf, isWar, windowT } from '../data/methods';
@@ -229,7 +229,7 @@ export function finishEvent(g: Game, c: Contest): Podium[] {
     if (x.place <= 3) for (const q of crew) if (q.tal?.includes('crowd')) famed(g, M ? (M.kind === 'nat' ? 1.2 : 2.2) : 5);
     if (M?.kind !== 'nat' && e.sport !== 'football') meetRivals(g, a, c, i);
     if (!M) { if (x.place <= 3) { famed(g, [0, 9, 5, 3][x.place]); g.money += medalPrize(y, x.place, S.res.table[g.nat]); } }
-    else if (x.place <= 3) { S.prize = (S.prize ?? 0) + (D!.prize[x.place - 1] * costScale(now)) / (1 + Math.max(0, g.money) / (900 * costScale(now))); if (M.kind === 'nat') { if (x.place === 1) { earn(g, 0.5); famed(g, 0.6); count(g, 'title'); boardCount(g, 'titles'); } } else { famed(g, [0, 1.8, 0.9, 0.5][x.place]); earn(g, [0, 2, 1, 0.5][x.place]); } }
+    else if (x.place <= 3) { S.prize = (S.prize ?? 0) + (D!.prize[x.place - 1] * costScale(now)) / (1 + Math.max(0, g.money) / (900 * costScale(now))); if (M.kind === 'nat') { if (x.place === 1) { earn(g, 0.5 * awe(g)); famed(g, 0.6); count(g, 'title'); boardCount(g, 'titles'); } } else { famed(g, [0, 1.8, 0.9, 0.5][x.place]); earn(g, [0, 2, 1, 0.5][x.place] * awe(g) ** 2); } }
   });
   return pod;
 }

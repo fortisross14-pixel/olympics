@@ -39,7 +39,7 @@ export function PactBox({ g }: { g: Game }) {
   const used: Array<[string, number, number]> = [['Athletes', G.peopleOf(g), p.places], ['Sports', p.sports.length, p.max], ['Coaches', g.coaches.length, p.coaches]];
   const ask = (k: 'place' | 'sport', t: string) => { const w = G.askWhy(g, k); return <Btn off={!!w} title={w ?? undefined} sound="good" on={() => setErr(act((x) => G.askMore(x, k)) ?? '')}>{w ?? <>{t} <small>trust −{G.askCost(g, k)}</small></>}</Btn>; };
   return <section className="pact"><h3>{G.inShort(g) ? 'Limits of this scenario' : 'Agreement with the committee'}</h3><div className="used">{used.map(([t, n, of]) => <span key={t} className={n >= of ? 'full' : ''}><b>{n}<small> of {of}</small></b><small>{t}</small></span>)}</div>
-    <p className="hint">{p.sports.map((s) => SPORTS[s].name).join(', ')}.{!G.inShort(g) && ` The next agreement depends on ${g.next}.`}</p>
+    <p className="hint">{p.sports.map((s) => SPORTS[s].name).join(', ')}.{!G.inShort(g) && ` The next agreement depends on ${g.next}.${G.awe(g) < 0.6 ? ' With a team this big, one medal earns less trust.' : ''}`}</p>
     {room > 0 && more.length > 0 && <><p><b>Room for {room === 1 ? 'one more sport' : `${room} more sports`}</b></p><div className="chips">{more.map((s) => <button type="button" key={s} onClick={() => { sfx.click(); setErr(act((x) => G.addSport(x, s)) ?? ''); }}>{SPORTS[s].name}</button>)}</div></>}
     {!G.inShort(g) && <div className="picks">{ask('place', `Ask for ${n1(G.extraPlaces(g), 'more place')}`)}{ask('sport', 'Ask for another sport')}</div>}{err && <p className="note bad" role="alert">{err}</p>}</section>;
 }

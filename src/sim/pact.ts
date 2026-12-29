@@ -50,6 +50,8 @@ export function offersFor(g: Game, next: number, goal: (k: 0 | 1 | 2) => Goal): 
 }
 /** Trust grows quickly from the bottom and slowly near the top: it is there to be used. */
 export const earn = (g: Game, x: number): void => { g.trust = clamp(g.trust + (x > 0 ? x * clamp((114 - g.trust) / 66, 0.12, 1) : x), 10, 100); };
+/** What one result is worth to the committee. Three athletes and a gold is a wonder; sixty athletes and a gold is what they paid for. */
+export const awe = (g: Game) => 1 / (1 + Math.max(0, Math.max(g.pact.places, eventsIn(g.next).length * 0.5) - 12) / 10);
 export const TRUST = { met: [8, 14, 20], miss: [-6, -11, -16] } as const;
 export const makePact = (o: Pick<Offer, 'k' | 'places' | 'sports'>, sports: SportId[]): Pact => ({ k: o.k, places: o.places, max: o.sports, sports: [...sports], coaches: deskCount(o.places), asked: [] });
 /** The committee can be talked into more, up to three times each in four years. Every favour costs more trust than the last. */
