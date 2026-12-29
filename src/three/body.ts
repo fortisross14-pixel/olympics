@@ -207,6 +207,6 @@ export function buildPerson(k: Look, wear: Wear, detail: 0 | 1 | 2 = 1): Rig {
 }
 
 export function disposePerson(r: Rig): void {
-  r.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); const mt = m.material as THREE.MeshStandardMaterial; if (mt !== partMat && mt.map instanceof THREE.DataTexture) { mt.map.dispose(); mt.dispose(); } (o as THREE.SkinnedMesh).skeleton?.dispose(); } });
+  r.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); const mt = m.material as THREE.MeshStandardMaterial; if (mt !== partMat && mt.map instanceof THREE.DataTexture) { mt.map.dispose(); mt.dispose(); } else if (mt.map instanceof THREE.CanvasTexture && (mt.map.image as HTMLCanvasElement).width > 128) mt.map.dispose(); (o as THREE.SkinnedMesh).skeleton?.dispose(); } });
   r.root.removeFromParent();
 }

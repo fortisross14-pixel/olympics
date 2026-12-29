@@ -7,7 +7,8 @@ import { country } from '../data/countries';
 import { lockOf, type Stars } from '../sim/ladder';
 import { rng } from '../sim/rng';
 import { makeBuilding } from './buildings';
-import { plantMesh, type Plant, type Seat } from './flora';
+import { blade, leaf, plantMesh, type Plant, type Seat } from './flora';
+import { solidMat } from './kit';
 
 /** The campaign map: a continent as a relief model on a table. Countries you have won shine, open ones are bright, the rest wait. */
 const DATA = raw as unknown as Record<Region, { box: [number, number, number, number]; land: Array<[string, number[][]]> }>;
@@ -81,5 +82,9 @@ export class Atlas {
   }
   /** Where a level stands on the screen. */
   port(i: number, w: number, h: number): { x: number; y: number } { const v = this.ports[i].clone(); v.y = this.houses[i].position.y; v.project(this.cam); return { x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h }; }
-  dispose(): void { this.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !(m as unknown as THREE.InstancedMesh).isInstancedMesh) m.geometry.dispose(); }); }
+  dispose(): void {
+    const shared = new Set<THREE.Material>([solidMat, leaf, blade]);
+    this.scene.traverse((o) => { const m = o as THREE.Mesh, l = o as THREE.DirectionalLight; if (l.isDirectionalLight) l.shadow.dispose(); if (!m.isMesh) return; const many = (o as THREE.InstancedMesh).isInstancedMesh; if (many) (o as THREE.InstancedMesh).dispose(); else m.geometry.dispose();
+      for (const t of [m.material].flat()) if (!shared.has(t) && !many) { (t as THREE.MeshStandardMaterial).map?.dispose(); } });
+  }
 }

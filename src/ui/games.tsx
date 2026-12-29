@@ -6,13 +6,15 @@ import * as G from '../sim/game';
 import type { Game, Podium } from '../sim/types';
 import { act, bump, saveSoon } from '../store';
 import { Arena } from '../three/arena';
+import { mayRetry, noteRetry } from '../three/health';
+import { lighter } from '../three/quality';
 import { sfx } from '../audio';
 import { Btn, Face, Flag, Icon, Medals, Place, tint } from './bits';
 import { chance } from './office';
 import { ord, Table } from './table';
 
 /** Without 3D the results simply arrive on the board. */
-function stage(c: HTMLCanvasElement, nat: string): Arena {
+function stage(c: HTMLElement, nat: string): Arena {
   try { return new Arena(c, nat); } catch { const no = () => {}; return { speed: 1, parade: no, open: no, rest: no, medals: no, skip: no, frame: no, dispose: no, show: (_k: Contest, _v: RoundView, done: () => void) => { setTimeout(done, 300); } } as unknown as Arena; }
 }
 type Phase = 'parade' | 'plan' | 'call' | 'show' | 'result' | 'medals';
@@ -21,19 +23,26 @@ const guess = (k: Contest) => SPORTS[k.ev.sport].tactics[0].hint.startsWith('Bea
 const preset = (k: Contest): Record<number, string> => (guess(k) ? {} : Object.fromEntries(k.mine.map((i) => [i, k.ev.kind === 'lift' ? 'safe' : 'even'])));
 /** The two weeks everything has been for. */
 export function GamesView({ g }: { g: Game }) {
-  const st = g.games!, cv = useRef<HTMLCanvasElement>(null), ar = useRef<Arena | null>(null), c = useRef<Contest | null>(null), pod = useRef<Podium[]>([]);
+  const st = g.games!, cv = useRef<HTMLDivElement>(null), [stand, setStand] = useState(0), owed = useRef<(() => void) | null>(null), ar = useRef<Arena | null>(null), c = useRef<Contest | null>(null), pod = useRef<Podium[]>([]);
   const [ph, setPh] = useState<Phase>(st.live && !st.live.done ? 'call' : st.phase === 'open' && !st.meet ? 'parade' : 'plan'), [call, setCall] = useState<Record<number, string>>({}), [last, setLast] = useState<RoundView | null>(null), [fast, setFast] = useState(false), [table, setTable] = useState(false), snap = useRef<Array<{ i: number; place: number; mark: string }>>([]);
+  const now = useRef(ph); now.current = ph;
   const M = st.meet, small = !!M, mineIds = st.entries.map((e) => e.ev), left = st.order.slice(st.i).filter((e) => mineIds.includes(e)), next = left[0];
   useEffect(() => {
     const a = stage(cv.current!, g.nat); ar.current = a; let raf = 0, t0 = performance.now(); if (import.meta.env.DEV) (window as unknown as { arena: Arena }).arena = a;
-    const ids = [...new Set(st.entries.flatMap((e) => e.ids))], team = g.athletes.filter((x) => ids.includes(x.id)); if (!small || st.live) a.parade((team.length ? team : g.athletes).map((x) => ({ seed: x.seed, sex: x.sex, born: x.born, sport: x.sport })) as never, st.y);
-    const loop = (t: number) => { a.frame(Math.min(0.05, (t - t0) / 1000)); t0 = t; raf = requestAnimationFrame(loop); }; raf = requestAnimationFrame(loop); if (st.phase === 'open' && !small) { sfx.fanfare(); sfx.crowd(true); }
+    const ids = [...new Set(st.entries.flatMap((e) => e.ids))], team = g.athletes.filter((x) => ids.includes(x.id)); if (stand ? now.current === 'parade' : !small || st.live) a.parade((team.length ? team : g.athletes).map((x) => ({ seed: x.seed, sex: x.sex, born: x.born, sport: x.sport })) as never, st.y);
+    const loop = (t: number) => { raf = requestAnimationFrame(loop);
+      try { a.frame(Math.min(0.05, (t - t0) / 1000)); } catch (e) { if (!a.lost) console.error(e); a.lost ??= 'fault'; owed.current?.(); } t0 = t;
+      // the picture was taken away: finish the attempt under way, then set the scene again
+      if (a.lost) { if (now.current === 'show') a.skip(); else if (mayRetry()) { if (noteRetry(a.lost)) lighter(); cancelAnimationFrame(raf); setStand((n) => n + 1); } } }; raf = requestAnimationFrame(loop);
+    const awake = () => { if (document.visibilityState === 'visible') a.wake?.(); }; document.addEventListener('visibilitychange', awake); const off = () => { cancelAnimationFrame(raf); document.removeEventListener('visibilitychange', awake); a.dispose(); };
+    if (stand) { const k = c.current; if (k && now.current !== 'parade') { if (now.current === 'medals') a.medals(k, st.y); else { a.open(k, st.y); if (k.views.length) a.rest(k); } } return off; }
+    if (st.phase === 'open' && !small) { sfx.fanfare(); sfx.crowd(true); }
     // an event that was under way when the page closed goes on from the last finished round
     if (st.live && !st.live.done) { const k = st.live; c.current = k; hold(k); setLast(k.views.at(-1) ?? null); setCall(preset(k)); a.open(k, st.y); if (k.views.length) a.rest(k); bump(); }
     else if (small) { st.phase = 'run'; if (next) a.open(G.peek(g, next, st.entries.find((e) => e.ev === next)!.ids), st.y); }
-    return () => { cancelAnimationFrame(raf); a.dispose(); };
-  }, []); // eslint-disable-line
-  useEffect(() => { if (ar.current) ar.current.speed = fast ? 3 : 1; }, [fast]);
+    return off;
+  }, [stand]); // eslint-disable-line
+  useEffect(() => { if (ar.current) ar.current.speed = fast ? 3 : 1; }, [fast, stand]);
   useEffect(() => { const t = setTimeout(() => (document.querySelector('.games .btn.main') as HTMLElement | null)?.focus({ preventScroll: true }), 80); return () => clearTimeout(t); }, [ph, last]);
 
   const open = () => { const id = G.skipToMine(g); if (!id) return finish(); const k = G.startEvent(g, id); c.current = k; pod.current = []; snap.current = []; setLast(null); setCall(preset(k)); ar.current!.open(k, st.y); setPh('call'); saveSoon(); bump(); };
@@ -44,7 +53,7 @@ export function GamesView({ g }: { g: Game }) {
   const hold = (k: Contest) => { snap.current = k.order.map((i) => ({ i, place: k.list[i].place, mark: k.ev.kind === 'duel' ? '' : bestMark(k, i) })); };
   const go = () => {
     const k = c.current!, v = stepContest(g, k, call); saveSoon(); setPh('show'); if (k.ev.kind === 'race') { setTimeout(() => sfx.gun(), 650); } else if (k.ev.kind === 'duel') sfx.whistle();
-    ar.current!.show(k, v, () => { const good = v.bouts ? v.bouts.some((b) => k.list[b.w].me) : v.perf.some((p) => k.list[p.i].me && p.good); sfx.crowd(k.done && k.mine.some((i) => k.list[i].place <= 3)); if (!good) sfx.bad(); hold(k); setLast(v); setCall((x) => (guess(k) ? {} : x)); if (k.done) { settle(k); setPh('result'); } else { ar.current!.rest(k); setPh('call'); } });
+    const done = () => { if (owed.current !== done) return; owed.current = null; const good = v.bouts ? v.bouts.some((b) => k.list[b.w].me) : v.perf.some((p) => k.list[p.i].me && p.good); sfx.crowd(k.done && k.mine.some((i) => k.list[i].place <= 3)); if (!good) sfx.bad(); hold(k); setLast(v); setCall((x) => (guess(k) ? {} : x)); if (k.done) { settle(k); setPh('result'); } else { ar.current!.rest(k); setPh('call'); } }; owed.current = done; ar.current!.show(k, v, done);
   };
   const toEnd = () => { const k = c.current!; while (!k.done) { const v = stepContest(g, k, call); setLast(v); } hold(k); settle(k); setPh('result'); };
   const after = () => { const k = c.current!; if (ph === 'result' && !small && k.order.slice(0, 3).some((i) => k.list[i].me)) { ar.current!.medals(k, st.y); sfx.fanfare(); sfx.crowd(true); setPh('medals'); } else setPh('plan'); };
@@ -54,7 +63,7 @@ export function GamesView({ g }: { g: Game }) {
   const alive = k && !k.done ? k.mine.filter((i) => k.ev.kind !== 'duel' || k.tree.includes(i)) : [];
   useEffect(() => { if (ph === 'call' && k && !k.done && !alive.length) { const t = setTimeout(toEnd, 900); return () => clearTimeout(t); } }, [ph, last]); // eslint-disable-line
 
-  return <div className="games"><canvas ref={cv} />
+  return <div className="games"><div className="field" ref={cv} />
     <div className="gtop"><Flag c={st.host} w={36} /><b>{M ? `${st.name} ${st.y}` : `${st.city} ${st.y}`}</b><span className="grow" /><button type="button" className="gm" onClick={() => setTable(!table)} aria-expanded={table}><Flag c={g.nat} w={28} />{me.some(Boolean) ? <Medals m={me} /> : 'No medals yet'}</button></div>
     {table && <div className="gtable"><Table t={st.res.table} nat={g.nat} n={8} y={st.y} /></div>}
     {ph === 'parade' && <div className="gcard low"><h2>{natName(g.nat, st.y)} enters the stadium</h2><p>{st.entries.length ? `${new Set(st.entries.flatMap((e) => e.ids)).size} athletes in ${st.entries.length} event${st.entries.length > 1 ? 's' : ''}. Target: ${g.goal?.text.toLowerCase()}.` : 'Only a flag this time.'}</p><Btn kind="main" on={() => { st.phase = 'run'; G.skipToMine(g); setPh('plan'); bump(); }}>Let the Games begin</Btn></div>}

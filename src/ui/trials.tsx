@@ -63,13 +63,16 @@ export function TrialsPanel({ g, sport }: { g: Game; sport?: SportId }) {
 type Show = { evs: string[]; date: string; who: string };
 /** People arrive one by one at the venue, warm up and show what they can do. Without 3D they pop up as faces. */
 function TrialDay({ g, list, show, done }: { g: Game; list: Prospect[]; show: Show; done: () => void }) {
+  const come = () => live.campus?.guests(list.map((p) => ({ seed: p.a.seed, sex: p.a.sex, age: ageOf(g, p.a), sport: p.a.sport, ev: p.a.ev }))) ?? false;
   const [on3d, setOn] = useState<boolean | null>(null), [n, setN] = useState(0), [ev, setEv] = useState(-1), tags = useRef<Array<HTMLSpanElement | null>>([]), end = useRef(done); end.current = done; const all = list.length, y = yearOf(g);
   useEffect(() => {
-    const ok = live.campus?.guests(list.map((p) => ({ seed: p.a.seed, sex: p.a.sex, age: ageOf(g, p.a), sport: p.a.sport, ev: p.a.ev }))) ?? false; setOn(ok); let raf = 0; const c = live.campus, T: number[] = [];
-    list.forEach((_, i) => T.push(window.setTimeout(() => { setN(i + 1); sfx.click(); }, 500 + i * 420))); const t0 = 1500 + all * 420, each = Math.max(1500, 4200 / show.evs.length); show.evs.forEach((_, i) => T.push(window.setTimeout(() => { setEv(i); c?.guestsGo(true); }, t0 + i * each))); T.push(window.setTimeout(() => { setEv(show.evs.length); c?.guestsGo(false); sfx.good(); }, t0 + show.evs.length * each));
-    const f = () => { if (ok && c) tags.current.forEach((el, i) => { if (!el) return; const p = c.guestTag(i); el.style.opacity = p ? '1' : '0'; if (p) el.style.transform = `translate(calc(${p.x}px - 50%), calc(${p.y}px - 100%))`; }); raf = requestAnimationFrame(f); }; f();
-    return () => { cancelAnimationFrame(raf); T.forEach(clearTimeout); c?.guests(null); };
+    const ok = come(); setOn(ok); let raf = 0; const T: number[] = [];
+    list.forEach((_, i) => T.push(window.setTimeout(() => { setN(i + 1); sfx.click(); }, 500 + i * 420))); const t0 = 1500 + all * 420, each = Math.max(1500, 4200 / show.evs.length); show.evs.forEach((_, i) => T.push(window.setTimeout(() => { setEv(i); live.campus?.guestsGo(true); }, t0 + i * each))); T.push(window.setTimeout(() => { setEv(show.evs.length); live.campus?.guestsGo(false); sfx.good(); }, t0 + show.evs.length * each));
+    const f = () => { const c = live.campus; if (ok && c) tags.current.forEach((el, i) => { if (!el) return; const p = c.guestTag(i); el.style.opacity = p ? '1' : '0'; if (p) el.style.transform = `translate(calc(${p.x}px - 50%), calc(${p.y}px - 100%))`; }); raf = requestAnimationFrame(f); }; f();
+    return () => { cancelAnimationFrame(raf); T.forEach(clearTimeout); live.campus?.guests(null); };
   }, []); // eslint-disable-line
+  // the campus was drawn anew: everybody lines up again
+  const st0 = useRef(live.stand), now = live.stand; useEffect(() => { if (now === st0.current) return; st0.current = now; const t = window.setTimeout(() => { if (live.campus) setOn(come()); }, 250); return () => clearTimeout(t); }, [now]); // eslint-disable-line
   const over = ev >= show.evs.length, busy = ev >= 0 && !over ? show.evs[ev] : null;
   return <div className={`tday ${on3d === false ? 'flat' : ''}`} role="dialog" aria-modal="true" aria-label="The day of the trials"><header><b>{show.date}</b><span>{show.who}</span></header>
     {on3d && list.map((p, i) => <span key={p.a.id} ref={(el) => { tags.current[i] = el; }} className={`gtag ${busy === p.a.ev ? 'on' : ''}`}><b>{p.a.name.split(' ').at(-1)}</b><small>{ageOf(g, p.a)}{show.evs.length > 1 ? `, ${low1(eventLabel(eventOf(p.a.ev), y))}` : ''}</small></span>)}

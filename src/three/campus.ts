@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Atlas } from './atlas';
 import type { MapView } from './live';
+import { Watch, giveBack } from './health';
 import { sharp, shadows, tune } from './quality';
 import { BUILDINGS, LAND } from '../data/buildings';
 import { country } from '../data/countries';
@@ -305,7 +306,7 @@ export class Campus {
 
   // ---------- land ----------
   private makeLand(): void {
-    this.land.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !(m as unknown as THREE.InstancedMesh).isInstancedMesh) m.geometry.dispose(); }); this.land.clear(); this.sail = [];
+    this.land.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !(m as unknown as THREE.InstancedMesh).isInstancedMesh) m.geometry.dispose(); else if (m.isMesh) (m as unknown as THREE.InstancedMesh).dispose(); }); this.land.clear(); this.sail = [];
     const L = LAND[this.g.land], W = L.w * TILE, D = L.d * TILE, r = rng(77), y = yearOf(this.g), earth = groundMat();
     const rise = (x: number, z: number) => { const dx = Math.max(0, -x - 26, x - W - 26), dz = Math.max(0, z - D - 26); return clamp(Math.hypot(dx, dz) / 190, 0, 1) ** 1.5 * (18 + 9 * Math.sin(x * 0.021) + 7 * Math.cos(z * 0.027 + x * 0.011)); };
     const lay = (g: THREE.BufferGeometry) => { g.deleteAttribute('color'); const m = new THREE.Mesh(g, earth); m.receiveShadow = true; this.land.add(m); };
@@ -400,7 +401,7 @@ export class Campus {
   showMap(v: MapView | null): Atlas | null { this.atlas?.dispose(); this.atlas = v ? new Atlas(v.region, v.got, this.scene.environment) : null; this.atlasView = v; if (!v) { this.cam.aspect = 0; this.renderer.setSize(1, 1, false); } return this.atlas; }
   // ---------- every frame ----------
   frame(dt: number, moving: boolean): void {
-    const c = this.canvas, w = c.clientWidth, h = c.clientHeight; if (this.atlas && this.atlasView && w && h) { const s = this.renderer.getSize(new THREE.Vector2()); if (tune(this.renderer) || s.x !== w || s.y !== h) this.renderer.setSize(w, h, false); this.atlas.frame(dt, this.renderer, w, h, this.atlasView.right, this.atlasView.top); return; }
+    const c = this.canvas, w = c.clientWidth, h = c.clientHeight; if (this.atlas && this.atlasView && w && h) { const s = this.renderer.getSize(new THREE.Vector2()); if (tune(this.renderer) || s.x !== w || s.y !== h) this.renderer.setSize(w, h, false); this.atlas.frame(dt, this.renderer, w, h, this.atlasView.right, this.atlasView.top); this.lost ??= this.watch.look(this.renderer, dt); return; }
     if (!w || !h || !this.g) return; const s = this.renderer.getSize(new THREE.Vector2()); if (tune(this.renderer) || s.x !== w || s.y !== h) { this.renderer.setSize(w, h, false); this.sun.castShadow = shadows(); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
     const k = this.keys, sp = this.dist * 0.75 * dt; let dx = 0, dz = 0; if (k.has('a') || k.has('arrowleft')) dx -= sp; if (k.has('d') || k.has('arrowright')) dx += sp; if (k.has('w') || k.has('arrowup')) dz -= sp; if (k.has('s') || k.has('arrowdown')) dz += sp; if (k.has('q')) this.goal.yaw -= dt * 1.4; if (k.has('e')) this.goal.yaw += dt * 1.4; if (dx || dz) { const S = Math.sin(this.goal.yaw), C = Math.cos(this.goal.yaw); this.pan(dx * C + dz * S, -dx * S + dz * C); }
     // a building carried to the edge of the screen pulls the map along
@@ -418,8 +419,16 @@ export class Campus {
     const S = this.sel; this.ring.visible = false; if (S?.kind === 'athlete') { const a = this.actors.get(S.id); if (a) { this.ring.visible = true; this.ring.position.set(a.x, a.y + 0.22, a.z); const q = 1.15 + 0.08 * Math.sin(performance.now() / 220); this.ring.scale.setScalar(q); } } else if (S) { const p = this.g.buildings.find((q) => q.id === S.id); if (p) { const z = sizeOf(p); this.ring.visible = true; this.ring.position.set((p.x + z.w / 2) * TILE, 0.12, (p.z + z.d / 2) * TILE); this.ring.scale.set(z.w * TILE * 0.78, 1, z.d * TILE * 0.78); } }
     this.life(dt, t, moving);
     if (this.people.length) this.guestFrame(dt);
-    this.renderer.render(this.scene, this.cam);
+    this.renderer.render(this.scene, this.cam); this.lost ??= this.watch.look(this.renderer, dt);
   }
+  /** Why the picture is gone, once it is. */
+  lost: string | null = null; private watch = new Watch();
+  /** The app is back on screen. */
+  wake(): void { this.watch.soon(); }
+  /** Somewhere else fills the screen: hold no more memory than needed until we are back. */
+  nap(): void { this.renderer.setSize(1, 1, false); this.sun.shadow.dispose(); this.sun.shadow.map = null; }
+  /** Where the camera stands, to stand there again after drawing everything anew. */
+  get spot() { return { x: this.goal.tgt.x, z: this.goal.tgt.z, dist: this.goal.dist, yaw: this.goal.yaw, pitch: this.goal.pitch }; }
   private act(a: Actor & { kind?: Pose }, dt: number, t: number, moving: boolean, near: boolean): void {
     a.rig.root.visible = near || a.mode === 'train'; const L = t + a.phase, kind = a.kind ?? 'idle';
     if (moving) a.clock -= dt;
@@ -488,5 +497,5 @@ export class Campus {
   /** Screen position above an athlete, for name tags. */
   tag(id: number): { x: number; y: number } | null { const a = this.actors.get(id); if (!a) return null; const v = new THREE.Vector3(a.x, a.y + 2.9, a.z).project(this.cam), b = this.canvas.getBoundingClientRect(); return v.z > 1 ? null : { x: ((v.x + 1) / 2) * b.width, y: ((1 - v.y) / 2) * b.height }; }
   stats() { return { calls: this.renderer.info.render.calls, tris: this.renderer.info.render.triangles, actors: this.actors.size }; }
-  dispose(): void { clearTimeout(this.holdTimer); this.guests(null); for (const f of this.off) f(); for (const a of this.actors.values()) this.dropActor(a); this.renderer.dispose(); }
+  dispose(): void { clearTimeout(this.holdTimer); this.guests(null); for (const f of this.off) f(); for (const a of this.actors.values()) this.dropActor(a); this.atlas?.dispose(); this.scene.environment?.dispose(); giveBack(this.renderer); }
 }

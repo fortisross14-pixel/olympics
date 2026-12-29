@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Watch, giveBack } from './health';
 import { sharp, shadows, tune } from './quality';
 import { country } from '../data/countries';
 import { SPORTS, type EventDef } from '../data/sports';
@@ -26,6 +27,7 @@ const col = (c: string) => new THREE.Color(c);
 const LANES = [5, 4, 3, 6, 2, 1, 7, 0];
 const SX = 36, R0 = 15, LW = 1.25;
 
+let kept: THREE.WebGLRenderer | null = null;
 export class Arena {
   scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(34, 1.6, 0.1, 700); renderer: THREE.WebGLRenderer;
   private set = new THREE.Group(); private bodies: Body[] = []; private crowd: THREE.InstancedMesh[] = []; private play: Play | null = null; private extra = new THREE.Group();
@@ -33,12 +35,17 @@ export class Arena {
   private look = new THREE.Vector3(0, 1.4, 0); private at = new THREE.Vector3(0, 6, 20); private wantLook = new THREE.Vector3(0, 1.4, 0); private wantAt = new THREE.Vector3(0, 6, 20); private snap = true;
   private t = 0; private cheer = 0.15; venue: Venue = 'track'; speed = 1; year = 1896; private c: Contest | null = null; private podium: { flags: THREE.Mesh[]; t: number } | null = null;
 
-  constructor(private canvas: HTMLCanvasElement, private nat: string) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); const r = this.renderer; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.06; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.setPixelRatio(sharp());
+  /** Why the picture is gone, once it is. */
+  lost: string | null = null; private canvas: HTMLCanvasElement; private watch = new Watch();
+  constructor(host: HTMLElement, private nat: string) {
+    // One view serves every competition. A browser allows about sixteen, and closes the oldest, the campus, to make room for more.
+    if (kept?.getContext().isContextLost()) { giveBack(kept); kept = null; }
+    const r = (this.renderer = kept ??= new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })); this.canvas = r.domElement; this.canvas.removeAttribute('style'); host.prepend(this.canvas);
+    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.06; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.setPixelRatio(sharp());
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0005; this.sun.shadow.normalBias = 0.04; this.scene.add(this.set, this.extra, this.sun, this.sun.target, this.hemi);
   }
   private shoot(ax: number, ay: number, az: number, lx: number, ly: number, lz: number, snap = false): void { this.wantAt.set(ax, ay, az); this.wantLook.set(lx, ly, lz); if (snap) this.snap = true; }
-  private clear(): void { for (const b of this.bodies) this.dropBody(b); this.bodies = []; for (const g of [this.set, this.extra]) { g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); }); g.clear(); } this.crowd = []; this.play = null; this.podium = null; }
+  private clear(): void { for (const b of this.bodies) this.dropBody(b); this.bodies = []; for (const g of [this.set, this.extra]) { g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose(); }); g.clear(); } this.crowd = []; this.play = null; this.podium = null; }
   private dropBody(b: Body): void { b.prop?.dispose(); disposePerson(b.rig); if (b.mate) disposePerson(b.mate); if (b.boat) b.boat.g.removeFromParent(); }
 
   // ---------- venues ----------
@@ -225,8 +232,10 @@ export class Arena {
     if (this.podium) { this.podium.t += dt; const u = smooth(0.4, 5, this.podium.t); this.podium.flags.forEach((f, i) => { f.position.y = lerp(2, [6.7, 5.9, 5.3][i], u); }); const a = this.podium.t * 0.09; this.wantAt.set(Math.sin(0.35 - a) * 7.4, 2.3, 8.2 - Math.min(2.6, this.podium.t * 0.4)); }
     for (const m of this.crowd) { const a = this.cheer; m.position.y = Math.max(0, Math.sin(this.t * (4 + a * 6) + m.userData.part * 1.7)) * 0.26 * a; }
     const f = this.snap ? 1 : 1 - Math.exp(-dt * 4.2 * Math.max(1, this.speed * 0.7)); this.snap = false; this.at.lerp(this.wantAt, f); this.look.lerp(this.wantLook, f); this.cam.position.copy(this.at); this.cam.lookAt(this.look);
-    this.sun.target.position.copy(this.look); this.sun.position.copy(this.look).add((this.sun.userData.dir as THREE.Vector3) ?? new THREE.Vector3(-38, 62, 46)); this.renderer.render(this.scene, this.cam);
+    this.sun.target.position.copy(this.look); this.sun.position.copy(this.look).add((this.sun.userData.dir as THREE.Vector3) ?? new THREE.Vector3(-38, 62, 46)); this.renderer.render(this.scene, this.cam); this.lost ??= this.watch.look(this.renderer, dt);
   }
-  dispose(): void { this.clear(); this.renderer.dispose(); }
+  /** The app is back on screen. */
+  wake(): void { this.watch.soon(); }
+  dispose(): void { this.clear(); this.sun.shadow.dispose(); this.sun.shadow.map = null; this.renderer.renderLists.dispose(); this.canvas.remove(); if (this.lost) { giveBack(this.renderer); if (kept === this.renderer) kept = null; } else this.renderer.setSize(1, 1, false); }
 }
 void country;

@@ -47,10 +47,10 @@ function reshape(f: FaceData, k: Look, seat?: Seat): (p: THREE.Vector3) => THREE
   };
 }
 
-const paints = new Map<string, THREE.CanvasTexture>();
+const paints = new Map<string, THREE.CanvasTexture>(); let board: HTMLCanvasElement | null = null;
 /** Everything that is colour and not shape, painted as seen from the front: lips, warmth, stubble, freckles, lines. */
-function skinPaint(f: FaceData, k: Look): THREE.CanvasTexture {
-  const S = 512, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d')!, m = f.marks, e = f.eyes[1], ex = Math.abs(e[0]), ey = e[1], r = rng(k.seed);
+function skinPaint(f: FaceData, k: Look, size: number): THREE.CanvasTexture {
+  const S = 512, c = (board ??= document.createElement('canvas')); c.width = c.height = S; const g = c.getContext('2d')!, m = f.marks, e = f.eyes[1], ex = Math.abs(e[0]), ey = e[1], r = rng(k.seed);
   const X = (x: number) => (x / 1.7 + 0.5) * S, Y = (y: number) => (0.5 - y / 2.3) * S, R = (d: number) => (d / 1.7) * S; g.fillStyle = k.skin; g.fillRect(0, 0, S, S);
   const blob = (x: number, y: number, rx: number, ry: number, col: string, al: number) => { g.save(); g.translate(X(x), Y(y)); g.scale(1, (ry / rx) * (1.7 / 2.3)); const q = g.createRadialGradient(0, 0, 0, 0, 0, R(rx)); q.addColorStop(0, col); q.addColorStop(1, col + '00'); g.globalAlpha = al; g.fillStyle = q; g.fillRect(-R(rx), -R(rx), R(rx) * 2, R(rx) * 2); g.restore(); };
   const warm = mixHex(k.skin, '#c4443a', 0.42), dark = mixHex(k.skin, '#3a1a12', 0.5), light = mixHex(k.skin, '#ffffff', 0.3), W = k.sex === 'W';
@@ -66,7 +66,9 @@ function skinPaint(f: FaceData, k: Look): THREE.CanvasTexture {
     g.strokeStyle = dark; g.lineCap = 'round'; g.filter = `blur(${S / 400}px)`; const line = (p: number[], t: number, al: number) => { g.globalAlpha = al * old; g.lineWidth = t; g.beginPath(); g.moveTo(X(p[0]), Y(p[1])); g.quadraticCurveTo(X(p[2]), Y(p[3]), X(p[4]), Y(p[5])); g.stroke(); };
     for (const y of [0.42, 0.51, 0.6]) line([-0.34, y, 0, y + 0.03, 0.34, y], 2.2, 0.5); for (const s of [-1, 1]) { line([s * 0.17, m.nose + 0.04, s * 0.33, m.nose - 0.05, s * 0.36, m.mouth - 0.02], 3, 0.6); for (const q of [-0.04, 0, 0.05]) line([s * (ex + 0.19), ey + q, s * (ex + 0.24), ey + q * 1.6, s * (ex + 0.29), ey + q * 2.4], 1.7, 0.55); line([s * (ex - 0.13), ey - 0.13, s * ex, ey - 0.18, s * (ex + 0.12), ey - 0.12], 2.2, 0.5); }
   }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  // on the campus a face is a few dots tall: keep no more than can be seen
+  const o = document.createElement('canvas'); o.width = o.height = size; const q = o.getContext('2d')!; q.imageSmoothingQuality = 'high'; q.drawImage(c, 0, 0, size, size);
+  const t = new THREE.CanvasTexture(o); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = size > 128 ? 4 : 1; return t;
 }
 
 interface Ready { tris: Tri[]; low: Tri[]; at: Map<P, number> }
@@ -103,7 +105,7 @@ function beardOn(f: FaceData, kind: Look['beard']): ((x: number, y: number, a: n
 export function buildFace(f: FaceData, k: Look, detail: 0 | 1 | 2 = 2, seat?: Seat): THREE.Group {
   const g = new THREE.Group(), warp = reshape(f, k, seat), m = f.marks, { tris, low } = open(f), [E0, E1] = f.eyes, ex = Math.abs(E1[0]), ey = E1[1], W = k.sex === 'W';
   // --- skin ---
-  const key = JSON.stringify(k); let tex = paints.get(key); if (!tex) { if (paints.size > 90) { const a = paints.keys().next().value!; paints.get(a)!.dispose(); paints.delete(a); } paints.set(key, (tex = skinPaint(f, k))); }
+  const key = detail + JSON.stringify(k); let tex = paints.get(key); if (!tex) { if (paints.size > 120) { const a = paints.keys().next().value!; paints.get(a)!.dispose(); paints.delete(a); } paints.set(key, (tex = skinPaint(f, k, [128, 256, 512][detail]))); }
   const neck = cut(detail ? tris : low, (p) => p.y + 1.16 + 0.2 * Math.max(-0.75, p.z)), lash = new THREE.Color(mixHex('#2a1a14', k.hair, 0.3)), fold = new THREE.Color(mixHex('#a8604a', k.skin, 0.35)), one = new THREE.Color('#ffffff'), shadow = W || k.age < 18 ? 0 : k.beard === 'stubble' ? 0.6 : k.beard === 'none' ? 0.16 : 0.3, grey = new THREE.Color(mixHex('#8d8580', k.hair, 0.35)), full = beardOn(f, 'full')!;
   const tone = new THREE.Color(), rim = (p: P) => { const [x, y, z, r] = p.x < 0 ? E0 : E1, d = Math.hypot(p.x - x, p.y - y, p.z - z); return smooth(r * 1.1, r * 1.02, d) * (p.z > z ? 1 : 0); };
   const near = (p: P) => { const [x, y, z, r] = p.x < 0 ? E0 : E1; return p.z > z ? smooth(r * 1.5, r * 1.15, Math.hypot(p.x - x, p.y - y, p.z - z)) : 0; };

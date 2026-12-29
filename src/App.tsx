@@ -12,7 +12,8 @@ import { lookQuietly, news } from './version';
 import { S, act, begin, bump, monthPart, readSave, running, saveChecked, saveClosing, saveNow, setSpeed, skipAhead, tick, ui, useStore, waking, type Brush, type Panel } from './store';
 import { Campus, type GhostInfo } from './three/campus';
 import { live } from './three/live';
-import { measure, quality, setQuality, type Quality } from './three/quality';
+import { freshStart, mayRetry, noteRetry } from './three/health';
+import { lighter, measure, quality, setQuality, type Quality } from './three/quality';
 import { todo } from './sim/story';
 import { VOLUMES, ambience, isMuted, setMuted, setVolume, sfx, volume } from './audio';
 import { Bench, Bubbles, LENS, WorkBar } from './ui/bubbles';
@@ -27,9 +28,9 @@ import { PLACES, openPlace, placeOf, waits } from './ui/side';
 import { Lines } from './ui/scenes';
 import { keepStars, takeStars, withStars } from './progress';
 
-let campus: Campus | null = null;
+let campus: Campus | null = null, view: Campus['spot'] | null = null;
 export function App() {
-  const s = useStore(), g = s.g, cv = useRef<HTMLCanvasElement>(null), [flat, setFlat] = useState(false), [hover, setHover] = useState<{ text: string; sx: number; sy: number } | null>(null);
+  const s = useStore(), g = s.g, cv = useRef<HTMLCanvasElement>(null), [flat, setFlat] = useState(false), [stand, setStand] = useState(0), [gone, setGone] = useState<'' | 'again' | 'ask'>(''), [hover, setHover] = useState<{ text: string; sx: number; sy: number } | null>(null);
   useEffect(() => {
     let c: Campus; try { c = new Campus(cv.current!, {
       pick: (k, id) => { if (S.ui.screen !== 'play') return; if (k === 'none') return ui({ panel: null, work: null }); if (k === 'athlete' && id < 0) id = S.g!.athletes.find((a) => a.team)?.id ?? 0; sfx.click(); ui({ panel: { k, id } as Panel, work: null }); },
@@ -39,20 +40,27 @@ export function App() {
       paint: (l) => { const w = S.ui.brush; if (w === null) return; const n = act((q) => l.filter(([x, z]) => G.paint(q, w, x, z)).length); if (n) sfx.click(); },
       place: (x, z, r) => { const p = S.ui.placing; if (!p) return; const e = act((q) => (p.move ? G.moveBuilding(q, p.move, x, z, r) : G.build(q, p.b, x, z, r))); if (e) { sfx.bad(); return ui({ placing: { ...p, why: e, ok: false } }); } sfx.build(); ui({ placing: null }); },
       cancel: () => ui({ placing: null, brush: null }), hover: setHover,
-    }); } catch (e) { console.warn('No 3D here:', e); live.flat = true; setFlat(true); }
-    campus = c! ?? null; live.campus = campus; if (import.meta.env.DEV) Object.assign(window, { campus, S, begin }); let raf = 0, t0 = performance.now(), drift = 0;
-    const loop = (t: number) => { const real = (t - t0) / 1000, dt = Math.min(0.05, real), c = campus; t0 = t; tick(dt); ambience(dt, S.ui.screen === 'play' && !!S.g && !S.g.games && !S.g.modals.length && S.ui.speed < 3); if (c && S.g && !S.g.games) { measure(real); if (S.ui.screen === 'start') { drift += dt; c.view({ yaw: 0.35 + Math.sin(drift * 0.05) * 0.3, x: 52, z: 54, dist: 118, pitch: 0.55 }); } c.frame(dt, S.ui.screen === 'start' || running() || !S.ui.speed); } raf = requestAnimationFrame(loop); }; raf = requestAnimationFrame(loop);
+    }); } catch (e) { if (stand && mayRetry()) { noteRetry('refused'); const w = window.setTimeout(() => setStand((n) => n + 1), 1500); return () => clearTimeout(w); } if (stand) return setGone('ask'); console.warn('No 3D here:', e); live.flat = true; setFlat(true); }
+    campus = c! ?? null; live.campus = campus; live.stand = stand; if (campus && view) campus.view(view, true); if (campus) setGone(''); if (import.meta.env.DEV) Object.assign(window, { campus, S, begin }); let raf = 0, t0 = performance.now(), drift = 0, since = 0, redo = false;
+    const loop = (t: number) => { raf = requestAnimationFrame(loop); const real = (t - t0) / 1000, dt = Math.min(0.05, real), c = campus; t0 = t; tick(dt); ambience(dt, S.ui.screen === 'play' && !!S.g && !S.g.games && !S.g.modals.length && S.ui.speed < 3); if (c && S.g && !S.g.games) { measure(real); if (S.ui.screen === 'start') { drift += dt; c.view({ yaw: 0.35 + Math.sin(drift * 0.05) * 0.3, x: 52, z: 54, dist: 118, pitch: 0.55 }); } if (!c.lost) try { c.frame(dt, S.ui.screen === 'start' || running() || !S.ui.speed); } catch (e) { console.error(e); c.lost = `fault: ${(e as Error).message}`; }
+        // the tablet took the picture away: draw all of it again, a step lighter if it happens twice in a row
+        if (c.lost && !since) { since = t; view = c.spot; if (mayRetry()) { if (noteRetry(c.lost)) lighter(); redo = true; setGone('again'); } else setGone('ask'); } else if (redo && t - since > 250) { redo = false; setStand((n) => n + 1); } } }; raf = requestAnimationFrame(loop);
+    const awake = () => { if (document.visibilityState === 'visible') campus?.wake(); }; document.addEventListener('visibilitychange', awake);
+    return () => { cancelAnimationFrame(raf); document.removeEventListener('visibilitychange', awake); campus?.dispose(); campus = live.campus = null; };
+  }, [stand]);
+  useEffect(() => {
     const save = () => { if (document.visibilityState === 'hidden') saveClosing(); else { void waking(); lookQuietly(); } }, shown = (e: PageTransitionEvent) => { if (e.persisted) void waking(); }; document.addEventListener('visibilitychange', save); document.addEventListener('freeze', saveClosing); window.addEventListener('pagehide', saveClosing); window.addEventListener('pageshow', shown); lookQuietly();
     // fingers and mice can both be there: follow whichever was used last
     const way = (e: PointerEvent) => { const t = e.pointerType === 'touch'; if (t !== S.ui.touch) ui({ touch: t }); }; window.addEventListener('pointerdown', way, true);
-    return () => { cancelAnimationFrame(raf); campus?.dispose(); campus = live.campus = null; window.removeEventListener('pointerdown', way, true); document.removeEventListener('visibilitychange', save); document.removeEventListener('freeze', saveClosing); window.removeEventListener('pagehide', saveClosing); window.removeEventListener('pageshow', shown); };
+    return () => { window.removeEventListener('pointerdown', way, true); document.removeEventListener('visibilitychange', save); document.removeEventListener('freeze', saveClosing); window.removeEventListener('pagehide', saveClosing); window.removeEventListener('pageshow', shown); };
   }, []);
   const [, arrived] = useState(0); useEffect(() => { loadPeople(); return whenPeople(() => arrived(1)); }, []);
   useEffect(() => { if (g && campus && !g.games) campus.sync(g); });
-  const pl = s.ui.placing, pk = pl ? `${pl.b}${pl.move ?? ''}` : ''; useEffect(() => { if (pl) campus?.startGhost(pl.b, pl.move, pl.move ? g?.buildings.find((b) => b.id === pl.move)?.r : 0); else campus?.stopGhost(); }, [pk]); // eslint-disable-line
-  const p = s.ui.panel, sel = p?.k === 'building' || p?.k === 'athlete' ? `${p.k}${p.id}` : ''; useEffect(() => { campus?.select(p?.k === 'building' || p?.k === 'athlete' ? { kind: p.k, id: p.id } : null); }, [sel]); // eslint-disable-line
+  const pl = s.ui.placing, pk = pl ? `${pl.b}${pl.move ?? ''}` : ''; useEffect(() => { if (pl) campus?.startGhost(pl.b, pl.move, pl.move ? g?.buildings.find((b) => b.id === pl.move)?.r : 0); else campus?.stopGhost(); }, [pk, stand]); // eslint-disable-line
+  const p = s.ui.panel, sel = p?.k === 'building' || p?.k === 'athlete' ? `${p.k}${p.id}` : ''; useEffect(() => { campus?.select(p?.k === 'building' || p?.k === 'athlete' ? { kind: p.k, id: p.id } : null); }, [sel, stand]); // eslint-disable-line
   useEffect(() => { if (s.ui.screen === 'play') campus?.home(); }, [s.ui.screen, g?.seed]);
-  const br = s.ui.brush; useEffect(() => { campus?.setBrush(br !== null); }, [br !== null, g?.land]); // eslint-disable-line
+  const away = !!g?.games; useEffect(() => { if (away) campus?.nap(); }, [away, stand]);
+  const br = s.ui.brush; useEffect(() => { campus?.setBrush(br !== null); }, [br !== null, g?.land, stand]); // eslint-disable-line
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (S.ui.screen !== 'play' || !S.g || S.g.games || /INPUT|SELECT|TEXTAREA/.test((e.target as HTMLElement).tagName)) return;
@@ -65,7 +73,9 @@ export function App() {
   // a star that can no longer be lost is written down at once
   useEffect(() => { if (S.ui.screen === 'play' && g?.sc?.grade) keepStars(g.sc.id, g.sc.grade); }, [g?.sc?.grade, g?.sc?.id]);
   const play = s.ui.screen === 'play' && g;
-  return <div className={`app ${s.ui.touch ? 'touch' : ''}`}><canvas ref={cv} className={`campus ${play ? 'playing' : ''}`} aria-label="Your sports campus" style={{ visibility: play && g.games ? 'hidden' : 'visible' }} />
+  return <div className={`app ${s.ui.touch ? 'touch' : ''}`}><canvas key={stand} ref={cv} className={`campus ${play ? 'playing' : ''}`} aria-label="Your sports campus" style={{ visibility: play && g.games ? 'hidden' : 'visible' }} />
+    {gone === 'again' && !g?.games && <p className="noview" role="status">Drawing the campus again...</p>}
+    {gone === 'ask' && !g?.games && !(play && g.modals.length) && <div className="noview"><p>The tablet stopped the 3D picture. Your game is fine.</p><Btn kind="main" on={() => { freshStart(); lighter(); setStand((n) => n + 1); }}>Draw it again</Btn></div>}
     {flat && <p className="noview">This browser cannot draw 3D. The game still works: use the buttons below.</p>}
     {!play && <Start />}
     {play && !g.games && <>{!flat && !pl && !g.modals.length && <Bubbles g={g} />}<Top g={g} /><Goal g={g} />{!pl && br === null && !s.ui.work && !g.modals.length && <Bench g={g} />}{!pl && br === null && !p && s.ui.work && !g.modals.length && <WorkBar g={g} />}<Dock g={g} />{!pl && br === null && <PanelView g={g} />}{pl && <Placing g={g} flat={flat} />}{br !== null && <Painting g={g} />}{!flat && !p && !s.ui.carry && <Zoom />}{s.ui.unsaved && <button type="button" className="unsaved" role="alert" onClick={() => ui({ menu: true })}>The browser is not saving your game. Save a copy to a file.</button>}{news.next && !s.ui.menu && !g.modals.length && <button type="button" className="newer" onClick={() => ui({ menu: true })}>New version ready</button>}{hover && !pl && !g.modals.length && <div className="tip" style={{ left: hover.sx + 14, top: hover.sy + 12 }}>{hover.text}</div>}<Toasts g={g} /><ModalView g={g} />{s.ui.menu && <Menu g={g} />}</>}
