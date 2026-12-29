@@ -27,7 +27,7 @@ export function addMark(g: Game, a: Athlete, ev: string, v: number, what: string
   const val = markValue(e, v, y), txt = fmt(e, val);
   if (best && loud) toast(g, `${a.name} sets a personal best: ${txt} (${what}).`, 'good', a.id);
   if (recordable(e)) {
-    if (tryRecord(g.ours, e, val, a.name, g.nat, y) && g.t - (g.from - 1893) * 12 > 40) { toast(g, `National record: ${a.name}, ${eventLabel(e, y)}, ${txt}.`, 'good', a.id); tell(a, y, `National record, ${eventLabel(e, y).toLowerCase()}`); if (g.side?.k === 'records') g.side.done++; }
+    if (tryRecord(g.ours, e, val, a.name, g.nat, y) && g.t - (g.from - 1893) * 12 > 40) { toast(g, `National record: ${a.name}, ${eventLabel(e, y)}, ${txt}.`, 'good', a.id); tell(a, y, `National record, ${eventLabel(e, y).toLowerCase()}`); }
     if (tryRecord(g.records, e, val, a.name, g.nat, y)) { toast(g, `World record! ${a.name}, ${eventLabel(e, y)}, ${txt}.`, 'good', a.id, 'World record'); tell(a, y, `World record, ${eventLabel(e, y).toLowerCase()}`); g.fame += 2; }
   }
   return best;

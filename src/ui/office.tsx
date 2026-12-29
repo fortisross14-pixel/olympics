@@ -6,7 +6,7 @@ import { identity, todo, type Go } from '../sim/story';
 import type { Game } from '../sim/types';
 import { MONTHS } from '../sim/world';
 import { ui, type Panel } from '../store';
-import { AFace, Coin, Icon, Line } from './bits';
+import { AFace, Btn, Coin, Flag, Icon, Line } from './bits';
 import { Side } from './side';
 import { PactBox } from './pact';
 import { TierBox } from './tier';
@@ -29,10 +29,11 @@ export function OfficePanel({ g }: { g: Game }) {
       <h3>If the {g.next} Games were today</h3>
       {F && F.en.length ? <><div className="fore"><span><b>{F.p.lo === F.p.hi ? F.p.lo : `${F.p.lo} to ${F.p.hi}`}</b><small>medals</small></span>{four ? <span><b>{F.p.top4.toFixed(1)}</b><small>top-four finishes</small></span> : <span><b>{F.p.golds.toFixed(F.p.golds < 3 ? 1 : 0)}</b><small>golds expected</small></span>}{!G.inShort(g) && <em className={F.c}>{F.word}</em>}</div>
         <ul className="best">{F.best.map(([ev, o]) => { const a = g.athletes.find((x) => x.id === F.en.find((e) => e.ev === ev)!.ids[0])!; return <li key={ev}><button type="button" onClick={() => ui({ panel: { k: 'athlete', id: a.id } })}><AFace g={g} a={a} s={40} /><span className="who"><b>{a.name}</b><small>{eventLabel(eventOf(ev), g.next)}</small></span><span className="pc"><i><b style={{ width: `${(four ? o.top4 : o.medal) * 100}%` }} /></i><small>{Math.min(98, Math.round((four ? o.top4 : o.medal) * 100))}% {four ? 'top four' : 'medal'}</small></span></button></li>; })}</ul></> : <p className="hint">Nobody could compete yet.</p>}
-      <p className="targets"><small>Target</small><b>{G.inShort(g) ? G.sceneNow(g)!.goals[0].text : g.goal?.text}</b>{g.side && <><small>Second target</small><b className={g.side.lost ? 'no' : ''}>{g.side.text}{g.side.k === 'solvent' ? (g.side.lost ? ' (missed)' : '') : ` (${g.side.done}/${g.side.n})`}</b></>}</p>
+      <p className="targets"><small>Target</small><b>{G.inShort(g) ? G.sceneNow(g)!.goals[0].text : g.goal?.text}</b>{g.duel && <><small>To beat</small><b><Flag c={g.duel.nat} w={24} /> {natName(g.duel.nat, g.next)}</b></>}</p>
     </div>
     <div>
       <TierBox g={g} />
+      {!G.inShort(g) && <Btn on={() => ui({ panel: { k: 'powers' } })}><Icon n="star" s={18} /> Your powers</Btn>}
       <PactBox g={g} />
       <Running g={g} />
       <h3>Next dates</h3>

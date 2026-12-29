@@ -45,6 +45,7 @@ export class Campus {
   scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(30, 1.6, 1, 900); renderer: THREE.WebGLRenderer;
   private tgt = new THREE.Vector3(36, 0, 34); private yaw = 0.42; private pitch = 0.72; private dist = 104;
   private goal = { tgt: new THREE.Vector3(36, 0, 34), yaw: 0.42, pitch: 0.72, dist: 104 };
+  private hop: { id: number; t: number; k: number } | null = null;
   private world = new THREE.Group(); private land = new THREE.Group(); private placed = new Map<number, Placed>(); private actors = new Map<number, Actor>();
   private groundTex: THREE.CanvasTexture | null = null; private groundCv = document.createElement('canvas');
   private sun = new THREE.DirectionalLight('#fff4e2', 2.7); private hemi = new THREE.HemisphereLight('#f6f8ff', '#a8b890', 1.35);
@@ -412,6 +413,7 @@ export class Campus {
     this.aim();
     const R = clamp(this.dist * 0.8, 24, 105); if (Math.abs(this.sun.shadow.camera.right - R) > R * 0.12) { Object.assign(this.sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 420 }); this.sun.shadow.camera.updateProjectionMatrix(); } const step = R / 200; this.sun.target.position.set(Math.round(this.tgt.x / step) * step, 0, Math.round(this.tgt.z / step) * step); this.sun.position.copy(this.sun.target.position).add(new THREE.Vector3(-95, 130, 88));
     tick(dt); if (moving) this.t += dt; const t = this.t; this.sail.forEach((b, i) => { b.position.x += moving ? dt * (0.7 + i * 0.2) : 0; const W = LAND[this.g.land].w * TILE; if (b.position.x > W + 120) b.position.x = -110; b.rotation.set(0, Math.PI / 2, 0.05 * Math.sin(t * 0.9 + i)); });
+    if (this.hop) { const h = this.hop, p = this.placed.get(h.id); h.t += dt * 2.6; if (h.t >= 1 || !p) { p?.group.scale.set(1, 1, 1); this.hop = null; } else { const q = Math.sin(h.t * Math.PI * 3) * (1 - h.t) * 0.13 * h.k; p.group.scale.set(1 + q * 0.4, 1 - q, 1 + q * 0.4); } }
     for (const p of this.placed.values()) if (p.pop < 1) { p.pop = Math.min(1, p.pop + dt * 1.8); const q = p.pop - 1, e = 1 + 2.4 * q * q * q + 1.4 * q * q; p.group.scale.set(1, Math.max(0.05, e), 1); }
     // from far away people need no shadows of their own
     const close = this.dist < 85; for (const a of this.actors.values()) if (a.close !== close) { a.close = close; for (const r of [a.rig, a.mate]) r?.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = close; }); }
@@ -487,6 +489,8 @@ export class Campus {
     const p = this.pickAt(x, y - 12, true); if (p?.kind !== 'building') return 0; const b = this.g.buildings.find((q) => q.id === p.id); return b && BUILDINGS[b.b].group === 'looks' ? 0 : p.id;
   }
   /** Let go: they land where their work is now. */
+  /** A building answers when somebody is put there. */
+  bounce(id: number, k: number): void { if (this.placed.has(id)) this.hop = { id, t: 0, k }; }
   letGo(landed: boolean): void { const id = this.hung?.id; this.hung = null; if (id === undefined) return; const q = this.actors.get(id); if (q) { this.dropActor(q); this.actors.delete(id); } this.dropped = landed ? id : 0; if (this.g) this.syncPeople(); this.dropped = 0; const n = this.actors.get(id); if (landed && n && n.mode === 'rest') n.fall = 1; }
   private point(x: number, y: number, z: number): { x: number; y: number; far: number } | null { const v = new THREE.Vector3(x, y, z), far = v.distanceTo(this.cam.position); v.project(this.cam); if (v.z > 1 || Math.abs(v.x) > 1.15 || Math.abs(v.y) > 1.2) return null; return { x: ((v.x + 1) / 2) * this.canvas.clientWidth, y: ((1 - v.y) / 2) * this.canvas.clientHeight, far }; }
   /** Screen position above a building, for its bubble. */

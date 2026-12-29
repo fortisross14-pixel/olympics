@@ -4,6 +4,7 @@ import { SPORTS, eventLabel, eventOf } from '../data/sports';
 import { bestMark, liftOptions, nextOpponent, nextTitle, runAll, short, stepContest, verdict, type Contest, type RoundView } from '../sim/contest';
 import * as G from '../sim/game';
 import type { Game, Podium } from '../sim/types';
+import { fameCost, tryAgain, useWhy } from '../sim/powers';
 import { act, bump, saveSoon } from '../store';
 import { Arena } from '../three/arena';
 import { mayRetry, noteRetry } from '../three/health';
@@ -11,6 +12,7 @@ import { lighter } from '../three/quality';
 import { sfx } from '../audio';
 import { Btn, Face, Flag, Icon, Medals, Place, tint } from './bits';
 import { chance } from './office';
+import { DuelScore } from './duel';
 import { ord, Table } from './table';
 
 /** Without 3D the results simply arrive on the board. */
@@ -38,6 +40,7 @@ export function GamesView({ g }: { g: Game }) {
     if (stand) { const k = c.current; if (k && now.current !== 'parade') { if (now.current === 'medals') a.medals(k, st.y); else { a.open(k, st.y); if (k.views.length) a.rest(k); } } return off; }
     if (st.phase === 'open' && !small) { sfx.fanfare(); sfx.crowd(true); }
     // an event that was under way when the page closed goes on from the last finished round
+    if (st.live?.done) G.finishEvent(g, st.live);
     if (st.live && !st.live.done) { const k = st.live; c.current = k; hold(k); setLast(k.views.at(-1) ?? null); setCall(preset(k)); a.open(k, st.y); if (k.views.length) a.rest(k); bump(); }
     else if (small) { st.phase = 'run'; if (next) a.open(G.peek(g, next, st.entries.find((e) => e.ev === next)!.ids), st.y); }
     return off;
@@ -46,6 +49,9 @@ export function GamesView({ g }: { g: Game }) {
   useEffect(() => { const t = setTimeout(() => (document.querySelector('.games .btn.main') as HTMLElement | null)?.focus({ preventScroll: true }), 80); return () => clearTimeout(t); }, [ph, last]);
 
   const open = () => { const id = G.skipToMine(g); if (!id) return finish(); const k = G.startEvent(g, id); c.current = k; pod.current = []; snap.current = []; setLast(null); setCall(preset(k)); ar.current!.open(k, st.y); setPh('call'); saveSoon(); bump(); };
+  // a lost event is only written down once the player has seen it, because it can still be tried again
+  const lost = (k: Contest) => !small && !k.mine.some((i) => k.list[i].place <= 3), retry = (k: Contest) => lost(k) && !useWhy(g, 'again');
+  const again = () => { const id = c.current!.ev.id; act((x) => tryAgain(x)); const k = G.startEvent(g, id); c.current = k; snap.current = []; setLast(null); setCall(preset(k)); ar.current!.open(k, st.y); setPh('call'); saveSoon(); bump(); };
   const settle = (k: Contest) => { pod.current = G.finishEvent(g, k); saveSoon(); bump(); };
   const quick = () => { const id = G.skipToMine(g); if (!id) return finish(); const k = runAll(g, G.startEvent(g, id)); settle(k); };
   const rest = () => { G.playOut(g); finish(); };
@@ -53,10 +59,10 @@ export function GamesView({ g }: { g: Game }) {
   const hold = (k: Contest) => { snap.current = k.order.map((i) => ({ i, place: k.list[i].place, mark: k.ev.kind === 'duel' ? '' : bestMark(k, i) })); };
   const go = () => {
     const k = c.current!, v = stepContest(g, k, call); saveSoon(); setPh('show'); if (k.ev.kind === 'race') { setTimeout(() => sfx.gun(), 650); } else if (k.ev.kind === 'duel') sfx.whistle();
-    const done = () => { if (owed.current !== done) return; owed.current = null; const good = v.bouts ? v.bouts.some((b) => k.list[b.w].me) : v.perf.some((p) => k.list[p.i].me && p.good); sfx.crowd(k.done && k.mine.some((i) => k.list[i].place <= 3)); if (!good) sfx.bad(); hold(k); setLast(v); setCall((x) => (guess(k) ? {} : x)); if (k.done) { settle(k); setPh('result'); } else { ar.current!.rest(k); setPh('call'); } }; owed.current = done; ar.current!.show(k, v, done);
+    const done = () => { if (owed.current !== done) return; owed.current = null; const good = v.bouts ? v.bouts.some((b) => k.list[b.w].me) : v.perf.some((p) => k.list[p.i].me && p.good); sfx.crowd(k.done && k.mine.some((i) => k.list[i].place <= 3)); if (!good) sfx.bad(); hold(k); setLast(v); setCall((x) => (guess(k) ? {} : x)); if (k.done) { if (!retry(k)) settle(k); setPh('result'); } else { ar.current!.rest(k); setPh('call'); } }; owed.current = done; ar.current!.show(k, v, done);
   };
-  const toEnd = () => { const k = c.current!; while (!k.done) { const v = stepContest(g, k, call); setLast(v); } hold(k); settle(k); setPh('result'); };
-  const after = () => { const k = c.current!; if (ph === 'result' && !small && k.order.slice(0, 3).some((i) => k.list[i].me)) { ar.current!.medals(k, st.y); sfx.fanfare(); sfx.crowd(true); setPh('medals'); } else setPh('plan'); };
+  const toEnd = () => { const k = c.current!; while (!k.done) { const v = stepContest(g, k, call); setLast(v); } hold(k); if (!retry(k)) settle(k); setPh('result'); saveSoon(); bump(); };
+  const after = () => { const k = c.current!; if (st.live === k) settle(k); if (ph === 'result' && !small && k.order.slice(0, 3).some((i) => k.list[i].me)) { ar.current!.medals(k, st.y); sfx.fanfare(); sfx.crowd(true); setPh('medals'); } else setPh('plan'); };
   const P = useMemo(() => (small ? { per: {} as ReturnType<typeof G.project>['per'] } : G.project(g, st.entries, 16)), []); // eslint-disable-line
   const k = c.current, me = st.res.table[g.nat] ?? [0, 0, 0];
   // a knocked-out athlete has nothing left to decide
@@ -64,7 +70,7 @@ export function GamesView({ g }: { g: Game }) {
   useEffect(() => { if (ph === 'call' && k && !k.done && !alive.length) { const t = setTimeout(toEnd, 900); return () => clearTimeout(t); } }, [ph, last]); // eslint-disable-line
 
   return <div className="games"><div className="field" ref={cv} />
-    <div className="gtop"><Flag c={st.host} w={36} /><b>{M ? `${st.name} ${st.y}` : `${st.city} ${st.y}`}</b><span className="grow" /><button type="button" className="gm" onClick={() => setTable(!table)} aria-expanded={table}><Flag c={g.nat} w={28} />{me.some(Boolean) ? <Medals m={me} /> : 'No medals yet'}</button></div>
+    <div className="gtop"><Flag c={st.host} w={36} /><b>{M ? `${st.name} ${st.y}` : `${st.city} ${st.y}`}</b><span className="grow" /><DuelScore g={g} /><button type="button" className="gm" onClick={() => setTable(!table)} aria-expanded={table}><Flag c={g.nat} w={28} />{me.some(Boolean) ? <Medals m={me} /> : 'No medals yet'}</button></div>
     {table && <div className="gtable"><Table t={st.res.table} nat={g.nat} n={8} y={st.y} /></div>}
     {ph === 'parade' && <div className="gcard low"><h2>{natName(g.nat, st.y)} enters the stadium</h2><p>{st.entries.length ? `${new Set(st.entries.flatMap((e) => e.ids)).size} athletes in ${st.entries.length} event${st.entries.length > 1 ? 's' : ''}. Target: ${g.goal?.text.toLowerCase()}.` : 'Only a flag this time.'}</p><Btn kind="main" on={() => { st.phase = 'run'; G.skipToMine(g); setPh('plan'); bump(); }}>Let the Games begin</Btn></div>}
     {ph === 'plan' && <div className="gplan"><h2>{next ? 'Our programme' : 'All done'}</h2><ul>{st.order.filter((e) => mineIds.includes(e)).map((id) => { const p = st.res.ev[id], ids = st.entries.find((e) => e.ev === id)!.ids, who = g.athletes.filter((a) => ids.includes(a.id)), best = p ? Math.min(9, ...(st.res.mine ?? []).filter((m) => m.ev === id).map((m) => m.place)) : 0, odds = !p && !small ? P.per[id] : undefined; return <li key={id} className={`${id === next ? 'next' : ''} ${p ? 'done' : ''}`}><i style={{ background: SPORTS[eventOf(id).sport].color }} /><span className="who"><b>{eventLabel(eventOf(id), st.y)}</b><small>{who.map((a) => a.name).join(', ')}{odds ? `. Medal: ${chance(odds.medal).toLowerCase()}` : ''}</small></span>{p && <Place n={best} />}</li>; })}</ul>
@@ -72,7 +78,7 @@ export function GamesView({ g }: { g: Game }) {
     {k && ph !== 'plan' && ph !== 'parade' && ph !== 'medals' && <div className="gboard"><h2>{eventLabel(k.ev, st.y)}</h2><p>{ph === 'result' ? 'Final result' : ph === 'show' ? k.views.at(-1)?.title : nextTitle(k)}</p>{ph === 'call' && !k.views.length && k.ev.kind !== 'duel' && <Favourites k={k} />}<Board k={k} rows={snap.current} hide={ph === 'show'} y={st.y} /></div>}
     {k && ph === 'show' && <div className="gskip"><Btn on={() => setFast(!fast)}>{fast ? 'Normal speed' : 'Faster'}</Btn><Btn on={() => ar.current!.skip()}>Skip</Btn></div>}
     {k && ph === 'call' && alive.length > 0 && <div className="gcall">{last?.note && <p className="gnote">{last.note}</p>}{alive.map((i) => <Call key={i} g={g} k={k} i={i} v={call[i]} set={(t) => setCall((x) => ({ ...x, [i]: t }))} last={last} />)}<footer><Btn on={toEnd}>Finish quickly</Btn><Btn kind="main" cls="big" on={go} off={alive.some((i) => !call[i])}>{alive.some((i) => !call[i]) ? 'Choose the tactics' : k.ev.kind === 'race' ? 'On your marks' : k.ev.kind === 'lift' ? 'Lift' : k.ev.kind === 'duel' ? 'Play the match' : 'Go'}</Btn></footer></div>}
-    {k && ph === 'result' && <div className="gcard low">{k.mine.map((i) => { const e = k.list[i]; return <p key={i} className="res"><Place n={e.place} /><b>{e.name}</b> {e.place === 1 ? (small ? 'wins' : 'is Olympic champion') : e.place <= 3 ? (small ? `comes ${e.place === 2 ? 'second' : 'third'}` : `wins ${e.place === 2 ? 'silver' : 'bronze'}`) : e.place === 4 ? 'misses the podium by one place' : `finishes ${['', '', '', '', '', 'fifth', 'sixth', 'seventh', 'eighth'][e.place] ?? ord(e.place)}`}{k.ev.kind !== 'duel' ? `, ${bestMark(k, i)}` : ''}</p>; })}{k.mine.length <= 2 && <ul className="why">{k.mine.map((i) => { const l = verdict(k, i); return l.length ? <li key={i}><small>{k.mine.length > 1 ? `${short(k.list[i].name)}: what counted` : 'What counted'}</small>{l.map(([t, v]) => <em key={t} className={`tag ${v > 0 ? 'good' : 'bad'}`}>{t} {v > 0 ? '+' : '−'}{Math.abs(v).toFixed(1)}</em>)}</li> : null; })}</ul>}{k.rec && <p className="gnote">{k.rec}</p>}{last?.note && <p>{last.note}</p>}<Btn kind="main" on={after}>{!small && k.mine.some((i) => k.list[i].place <= 3) ? 'Medal ceremony' : 'Continue'}</Btn></div>}
+    {k && ph === 'result' && <div className="gcard low">{k.mine.map((i) => { const e = k.list[i]; return <p key={i} className="res"><Place n={e.place} /><b>{e.name}</b> {e.place === 1 ? (small ? 'wins' : 'is Olympic champion') : e.place <= 3 ? (small ? `comes ${e.place === 2 ? 'second' : 'third'}` : `wins ${e.place === 2 ? 'silver' : 'bronze'}`) : e.place === 4 ? 'misses the podium by one place' : `finishes ${['', '', '', '', '', 'fifth', 'sixth', 'seventh', 'eighth'][e.place] ?? ord(e.place)}`}{k.ev.kind !== 'duel' ? `, ${bestMark(k, i)}` : ''}</p>; })}{k.mine.length <= 2 && <ul className="why">{k.mine.map((i) => { const l = verdict(k, i); return l.length ? <li key={i}><small>{k.mine.length > 1 ? `${short(k.list[i].name)}: what counted` : 'What counted'}</small>{l.map(([t, v]) => <em key={t} className={`tag ${v > 0 ? 'good' : 'bad'}`}>{t} {v > 0 ? '+' : '−'}{Math.abs(v).toFixed(1)}</em>)}</li> : null; })}</ul>}{k.rec && <p className="gnote">{k.rec}</p>}{last?.note && <p>{last.note}</p>}{st.live === k && retry(k) && <Btn on={again}>Second try, fame −{fameCost(g, 'again')}</Btn>}<Btn kind="main" on={after}>{!small && k.mine.some((i) => k.list[i].place <= 3) ? 'Medal ceremony' : 'Continue'}</Btn></div>}
     {k && ph === 'medals' && <div className="gcard low"><h2>{eventLabel(k.ev, st.y)}</h2><ol className="pod">{pod.current.map((p, i) => <li key={i} className={p.me ? 'me' : ''}><Place n={i + 1} /><Flag c={p.c} w={26} /><b>{p.n}</b> {p.m}</li>)}</ol><Btn kind="main" on={after}>Continue</Btn></div>}
   </div>;
 }

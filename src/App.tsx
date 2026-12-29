@@ -1,3 +1,4 @@
+import { canLearn } from './sim/powers';
 import { saveFile } from './install';
 import { useEffect, useRef, useState } from 'react';
 import { BUILDINGS } from './data/buildings';
@@ -93,7 +94,7 @@ function Top({ g }: { g: Game }) {
     <div className="lane" title={`The ${g.next} Games in ${h.city}`}><div className="track">{yrs.map((q) => <i key={q} style={{ left: `${(((q - 1893) * 12 - from) / (to - from)) * 100}%` }}><small>{q}</small></i>)}<b ref={bar} className="run" /></div></div>
     <span className="host"><Flag c={h.nat} w={30} /><span><b>{h.city}</b><small>{war ? 'War' : left <= 0 ? 'Now' : left < 12 ? `${left} month${left === 1 ? '' : 's'} to go` : `${Math.floor(left / 12)} year${left >= 24 ? 's' : ''}${left % 12 ? ` ${left % 12} mo` : ''} to go`}</small></span></span>
     <button type="button" className="fund" onClick={() => { sfx.click(); ui({ panel: { k: 'money' } }); }}><b><Coin v={g.money} /></b><small className={L.net < 0 ? 'neg' : ''}><Coin v={L.net} plus /> a month</small></button>{!!g.trip && <button type="button" className="fund kept" title="Kept aside for the trip" onClick={() => { sfx.click(); ui({ panel: { k: 'money' } }); }}><b><Icon n="lock" s={16} />{Math.round(g.trip)}</b><small>for the trip</small></button>}
-    <span className="trust" title="How much the committee believes in you. It sets the size of the state grant."><small>Trust</small><i><b style={{ width: `${g.trust}%` }} /></i><em>{Math.round(g.trust)}</em></span>
+    {!G.inShort(g) && <button type="button" className="fund stand" title="Trust learns powers. Fame uses them." onClick={() => { sfx.click(); ui({ panel: { k: 'powers' } }); }}><span><small>Trust</small><b>{Math.round(g.trust)}</b></span><span><small>Fame</small><b>{Math.round(g.fame)}</b></span>{canLearn(g).length > 0 && <i className="dot" title="A new power can be learnt" />}</button>}
     <button type="button" className="ib" onClick={() => ui({ menu: true })} aria-label="Menu"><Icon n="menu" /></button></header>;
 }
 /** The one thing to aim for, and in the first years, what to do next. */
@@ -114,7 +115,7 @@ function Goal({ g }: { g: Game }) {
     ['Organise your national championships', nat, { k: 'nationals', sport: star?.sport }],
     ...(room ? (held || trial || !n ? [['Build a residence for people from far away', has('dorm'), { k: 'build', tab: 'support' }], ['Fill your last places: invite the whole country', false, { k: 'trials' }]] : [[`Hold trials: ${G.placesLeft(g)} place${G.placesLeft(g) > 1 ? 's' : ''} left`, false, { k: 'trials' }]]) as Array<[string, boolean, Panel]> : []),
   ], now = steps.find((x) => !x[1]);
-  const next = first ? null : todo(g).find((x) => x.tone === 'bad' || x.tone === 'warn');
+  const next = first ? null : todo(g).find((x) => x.tone === 'bad' || x.tone === 'warn' || x.go.k === 'powers');
   useEffect(() => { if (first && S.ui.panel?.k === 'athlete' && S.ui.panel.tab === 'training' && !g.tips.includes('train')) act((x) => { x.tips.push('train'); }); });
   if (g.modals.length) return null;
   return <div className="goal"><small>{phase(g)}</small>{g.sc && !g.sc.end ? <><b>{G.sceneNow(g)?.name}</b><Lines g={g} /></> : <b>{g.goal?.text}</b>}<button type="button" className="lim" onClick={() => { sfx.click(); ui({ panel: { k: 'office', tab: 'pact' } }); }}><Icon n="squad" s={18} /> {n} of {g.pact.places} athletes, {g.pact.sports.length} of {g.pact.max} sports</button>{first && now && <button type="button" onClick={() => { sfx.click(); if (now[2]) ui({ panel: now[2] }); else setSpeed(2); }}><span><Icon n="play" s={16} /></span>{now[0]}</button>}{next && <button type="button" className="alert" onClick={() => { sfx.click(); ui({ panel: next.go as unknown as Panel }); }}><span>!</span>{next.t}</button>}</div>;

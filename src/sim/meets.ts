@@ -1,3 +1,4 @@
+import { earn } from './pact';
 import { country, natName } from '../data/countries';
 import { sceneOf } from '../data/scenes';
 import { CANCELLED, gamesT, hostOf, isWar, windowT } from '../data/methods';
@@ -124,7 +125,7 @@ export function closeMeet(g: Game): void {
 /** After our own championships: the gate, the fame, who may go to the Games, and who caught the eye. */
 function closeNat(g: Game): void {
   const S = g.games!, M = S.meet!, y = S.y, gate = M.gate ?? 0, k = natShare(g, g.t * 4 + g.wk), s = M.sport ?? eventOf(S.order[0]).sport;
-  g.money += gate + Math.round(S.prize ?? 0); g.trust = clamp(g.trust + 1.5 * k, 0, 100); g.fame += PLACE[M.at ?? 0].fame * k; if (!M.at) { count(g, 'host'); for (const a of g.athletes) a.fat = clamp(a.fat + 2, 0, 100); } g.games = null;
+  g.money += gate + Math.round(S.prize ?? 0); earn(g, 1.5 * k); g.fame += PLACE[M.at ?? 0].fame * k; if (!M.at) { count(g, 'host'); for (const a of g.athletes) a.fat = clamp(a.fat + 2, 0, 100); } g.games = null;
   g.circuit.push({ key: M.key, name: S.name, y, city: S.city, pod: S.res.ev }); if (g.circuit.length > 36) g.circuit.shift();
   const rows: NatRow[] = S.order.filter((e) => S.res.ev[e]).map((ev) => ({ ev, pod: S.res.ev[ev], mine: (S.res.mine ?? []).filter((o) => o.ev === ev).map((o) => ({ id: o.ids[0], place: o.place, mark: o.mark, pb: S.pbs!.includes(`${o.ids[0]}|${ev}`) || undefined })) }));
   if (M.auto || g.auto[s]) { const won = rows.filter((r) => r.pod[0]?.me).length; toast(g, `${S.name}: ${won === 1 ? 'one title' : `${won} titles`} for your people.`, won ? 'good' : 'info'); return; }
@@ -192,7 +193,7 @@ const addMedal = (t: Record<string, [number, number, number]>, nat: string, k: n
 export function startEvent(g: Game, id: string): Contest {
   const S = g.games!; if (S.live && S.live.ev.id === id) return S.live;
   const e = eventOf(id), ids = S.entries.find((x) => x.ev === id)?.ids ?? [], c = S.meet ? makeContest(g, e, ids, { big: 1, weaker: S.meet.weaker, clubs: S.meet.kind === 'nat' }) : makeContest(g, e, ids, { big: 2, venue: S.y });
-  for (const x of c.list) if (x.me && x.ath && S.entries.filter((q) => q.ids.includes(x.ath!)).length > 1) { x.r -= 1.2; x.why?.push(['Two events', -1.2]); }
+  for (const x of c.list) if (x.me && x.ath && S.entries.filter((q) => q.ids.includes(x.ath!)).length > 1 && !g.athletes.find((q) => q.id === x.ath)?.tal?.includes('both')) { x.r -= 1.2; x.why?.push(['Two events', -1.2]); }
   S.live = c; return c;
 }
 /** The state pays the first five medals of a Games in full, the next five at half, the rest at a quarter. */
@@ -225,9 +226,10 @@ export function finishEvent(g: Game, c: Contest): Podium[] {
       else { q.mor = clamp(q.mor + (M.kind === 'nat' ? (x.place === 1 ? 6 : x.place <= 3 ? 1 : -2) : x.place <= 3 ? 8 : x.place <= 5 ? 1 : -3), 0, 100); if (q.sport === 'tennis' && D!.abroad) q.g = clamp(q.g + (9 - x.place) * (M.kind === 'major' ? 1.1 : 0.6), 0, 100);
         if (x.place === 1) tell(q, y, M.kind === 'nat' ? `First national title, ${low}` : `Won the ${S.name}, ${low}`); }
     }
+    if (x.place <= 3) for (const q of crew) if (q.tal?.includes('crowd')) famed(g, M ? (M.kind === 'nat' ? 1.2 : 2.2) : 5);
     if (M?.kind !== 'nat' && e.sport !== 'football') meetRivals(g, a, c, i);
-    if (!M) { if (x.place <= 3) { famed(g, [0, 9, 5, 3][x.place]); g.money += medalPrize(y, x.place, S.res.table[g.nat]); } if (x.place <= 8 && ageOf(g, a) <= 21 && g.side?.k === 'young') g.side.done++; }
-    else if (x.place <= 3) { S.prize = (S.prize ?? 0) + (D!.prize[x.place - 1] * costScale(now)) / (1 + Math.max(0, g.money) / (900 * costScale(now))); if (M.kind === 'nat') { if (x.place === 1) { g.trust += 0.5; famed(g, 0.6); count(g, 'title'); if (g.side?.k === 'titles') g.side.done++; boardCount(g, 'titles'); } } else { famed(g, [0, 1.8, 0.9, 0.5][x.place]); g.trust += [0, 2, 1, 0.5][x.place]; } }
+    if (!M) { if (x.place <= 3) { famed(g, [0, 9, 5, 3][x.place]); g.money += medalPrize(y, x.place, S.res.table[g.nat]); } }
+    else if (x.place <= 3) { S.prize = (S.prize ?? 0) + (D!.prize[x.place - 1] * costScale(now)) / (1 + Math.max(0, g.money) / (900 * costScale(now))); if (M.kind === 'nat') { if (x.place === 1) { earn(g, 0.5); famed(g, 0.6); count(g, 'title'); boardCount(g, 'titles'); } } else { famed(g, [0, 1.8, 0.9, 0.5][x.place]); earn(g, [0, 2, 1, 0.5][x.place]); } }
   });
   return pod;
 }

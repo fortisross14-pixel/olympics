@@ -7,6 +7,7 @@ import { COMBAT, SPORTS, eventOf, eventsSoon, goldLevel, nextGames, type Buildin
 import { BLOCKS, mixOf, type BlockId, type Three } from '../data/training';
 import { giftLift, giftOf } from '../data/gifts';
 import { DAYS, REACH, REPORTS, type Days, type Reach } from '../data/trials';
+import { bond, bondOn, breakthrough, has } from './bond';
 import { boardGrowth, boardRest, townPlaces, villageBeds } from './deeds';
 import { grounds, linked } from './ground';
 import { clamp, gauss, pick, weighted, type Rng } from './rng';
@@ -66,8 +67,19 @@ export function placesOf(g: Game, s: SportId): { of: number; used: number } {
 /** Which of several venues of a kind an athlete uses: where they were put, or the best one with a place left. */
 export function homeFor(g: Game, a: Athlete): Building | undefined {
   const id = SPORTS[a.sport].home, l = g.buildings.filter((b) => b.b === id && b.lv > 0); if (l.length < 2) return l[0]; const mine = l.find((b) => b.id === a.at); if (mine) return mine;
-  const all = g.athletes.filter((x) => !x.team && SPORTS[x.sport].home === id), left = new Map(l.map((b) => [b.id, seats(g, b) - all.filter((x) => x.at === b.id).length])), best = [...l].sort((p, q) => quality(g, q) - quality(g, p) || p.id - q.id);
-  for (const x of all) { if (x.id !== a.id && l.some((b) => b.id === x.at)) continue; const b = best.find((q) => left.get(q.id)! > 0) ?? best[0]; if (x.id === a.id) return b; left.set(b.id, left.get(b.id)! - 1); } return best[0];
+  return l.find((b) => b.id === roster(g, id).get(a.id)) ?? [...l].sort((p, q) => quality(g, q) - quality(g, p) || p.id - q.id)[0];
+}
+/** Everybody of one kind of venue at once: athlete to building. Whoever was put somewhere stays there; the rest fill the best one first. */
+export function roster(g: Game, id: BuildingId): Map<number, number> {
+  if (kept?.g !== g) return arrange(g, id); let m = kept.by.get(id); if (!m) kept.by.set(id, m = arrange(g, id)); return m;
+}
+let kept: { g: Game; by: Map<BuildingId, Map<number, number>> } | null = null;
+/** While nobody moves and nothing is built, the places are worked out once. */
+export function steady(g: Game, fn: () => void): void { kept = { g, by: new Map() }; try { fn(); } finally { kept = null; } }
+function arrange(g: Game, id: BuildingId): Map<number, number> {
+  const l = g.buildings.filter((b) => b.b === id && b.lv > 0), all = g.athletes.filter((x) => !x.team && SPORTS[x.sport].home === id), out = new Map<number, number>(); if (!l.length) return out;
+  const left = new Map(l.map((b) => [b.id, seats(g, b) - all.filter((x) => x.at === b.id).length])), best = [...l].sort((p, q) => quality(g, q) - quality(g, p) || p.id - q.id);
+  for (const x of all) { if (l.some((b) => b.id === x.at)) { out.set(x.id, x.at!); continue; } const b = best.find((q) => left.get(q.id)! > 0) ?? best[0]; out.set(x.id, b.id); left.set(b.id, left.get(b.id)! - 1); } return out;
 }
 /** Meals, doctors and scientists only stretch so far: how many are looked after, and how many need it. */
 export function service(g: Game, id: BuildingId): { of: number; need: number; share: number } {
@@ -144,6 +156,11 @@ export function makeAthlete(g: Game, r: Rng, e: EventDef, o: { age?: number; ski
     fog: 0, wide: 0, tix: {}, inq: {}, medals: [0, 0, 0], games: [], bests: {}, qs: {}, sb: {}, story: [], ms: [], vs: [], log: [],
   };
   guess(g, r, a, 5);
+  aheadGauge(g, a, r); resum(a); return a;
+}
+/** Where the sport's own gauge starts for somebody new to it. */
+export function aheadGauge(g: Game, a: Athlete, r: Rng = R(g)): void {
+  const e = eventOf(a.ev), y = decYear(g); a.g = 40;
   if (e.sport === 'boxing') a.g = 92;
   if (e.sport === 'tennis') a.g = 18;
   if (e.sport === 'fencing' || e.sport === 'cycling') a.g = 30;
@@ -153,7 +170,6 @@ export function makeAthlete(g: Game, r: Rng, e: EventDef, o: { age?: number; ski
   if (e.sport === 'gymnastics') { a.diff = Math.max(1, Math.round(eraDiff(y) - 1)); a.g = 62; }
   if (e.sport === 'triathlon') a.legs = [0, 0, 0].map(() => Math.round(-9 + r() * 10)) as [number, number, number];
   if (e.sport === 'climbing') a.sty = [0, 0, 0].map(() => Math.round(25 + r() * 25)) as [number, number, number];
-  resum(a); return a;
 }
 export function makeTeam(g: Game, r: Rng, e: EventDef): Athlete {
   const a = makeAthlete(g, r, e, { age: 25, skill: goldLevel(yearOf(g)) - 24, pot: goldLevel(yearOf(g)) - 20 });
@@ -279,7 +295,7 @@ export function eventOffset(a: Athlete, e: EventDef): number {
   const f = eventOf(a.ev).fam === e.fam;
   const h = ((a.seed ^ (e.id.length * 7919 + e.from * 31)) % 100) / 100;
   const swing = a.team ? 0 : clamp(dot(mixOf(e), a.ab) - a.skill, -12, 5);
-  return swing + (f ? -1.5 - Math.abs(h) * 3 : -11 - Math.abs(h) * 5);
+  return swing + (f ? (has(a, 'both') ? -0.4 : -1.5 - Math.abs(h) * 3) : (-11 - Math.abs(h) * 5) * (has(a, 'both') ? 0.7 : 1));
 }
 
 // ---------- one month of training ----------
@@ -289,23 +305,25 @@ export interface Month { hurt: boolean; /** 0 when resting */ load: number; /** 
 /** 0 when resting or injured, else how hard they work. */
 export const effort = (a: Athlete) => (a.inj > 0 || (a.block === 'rest' && !a.team) ? 0 : a.load);
 export const compOf = (a: Athlete) => (a.block === 'rest' && !a.team ? 0 : a.block === 'race' ? 2 : a.comp);
+/** Months after which one kind of work begins to wear off. */
+export const good = (a: Athlete) => (has(a, 'fresh') ? 7 : 3);
 /** How much of each ability a month works on: 1 is an ordinary month for this event. */
 export function doses(a: Athlete): Three {
   const w = mixOf(eventOf(a.ev)), on = BLOCKS.find((b) => b.id === a.block)!.on;
   if (a.block === 'rest') return [0, 0, 0]; if (a.block === 'race') return [0.4, 0.4, 0.4]; if (on < 0) return [1, 1, 1];
   // one thing at a time goes deeper, but the body gets used to it after a few months
-  const fresh = clamp(1.2 - Math.max(0, a.bt - 3) * 0.1, 0.66, 1.2); return w.map((x, i) => (i === on ? 1 + 1.15 * (1 - x) : 0.6) * fresh) as Three;
+  const fresh = clamp(1.2 - Math.max(0, a.bt - good(a)) * 0.1, 0.66, 1.2); return w.map((x, i) => (i === on ? 1 + 1.15 * (1 - x) : 0.6) * fresh) as Three;
 }
 /** Where the current programme is taking an athlete. The screen shows this and the month applies it. */
-export function forecast(g: Game, a: Athlete, v = venueFx(g, a)): Month {
+export function forecast(g: Game, a: Athlete, v = venueFx(g, a), beside = bond(g, a).k): Month {
   const d = SPORTS[a.sport], w = mixOf(eventOf(a.ev)), age = decYear(g) - a.born, hurt = a.inj > 0, load = effort(a), comp = compOf(a), idle = load === 0, s = idle ? ([0, 0, 0] as Three) : doses(a);
   // tiredness: hard work, travel, age; a canteen, a clinic and a good coach take the edge off
   const rest = 8 * v.canteen + 5 * v.clinic - sum(g, 'fatigue') + boardRest(g) + (a.trait === 'lazy' ? 6 : 0) + (a.trait === 'tough' ? 4 : 0), cut = a.sport === 'judo' && a.lever === 'cut';
-  const fat = clamp([0, 14, 36, 62, 88][load] + (hurt ? 0 : [0, 6, 14][comp]) + (cut ? 24 : 0) + Math.max(0, age - 29) * 1.1 + Math.max(0, 18 - age) * 2.5 - rest, 0, 100);
+  const fat = clamp([0, 14, 36, 62, has(a, 'iron') ? 66 : 88][load] + (hurt ? 0 : [0, 6, 14][comp]) + (cut ? 24 : 0) + Math.max(0, age - 29) * 1.1 + Math.max(0, 18 - age) * 2.5 - rest, 0, 100);
   // happiness: an easier life, and doing what they like
   const on = BLOCKS.find((b) => b.id === a.block)!.on, like = a.likes < 3 ? (on === a.likes ? 1 : on >= 0 ? -0.4 : 0) : a.likes === 3 ? (load <= 1 ? 1 : load >= 3 ? -1 : 0) : comp === 2 ? 1 : comp === 0 ? -1 : 0;
   const mor = clamp(59 + 9 * v.garden + 6 * v.canteen + [6, 7, 2, -6, -18][load] + like * 9 + campusCheer(g) - (hurt ? 8 : 0) + progress(g, 'grants') * 7 - (a.study && load >= 3 ? 22 : 0), 8, 98);
-  const form = a.trait === 'natural' ? 66 : clamp(47 + [0, 8, 17][comp] + (a.block === 'race' ? 6 : 0) + [-14, 4, 6, 1, -8][load] + (a.mor - 60) * 0.15 - Math.max(0, a.fat - 32) * 0.4 + sum(g, 'form') - (hurt ? 22 : 0), 8, 97);
+  const form = a.trait === 'natural' ? 66 : clamp(47 + [0, 8, 17][comp] + (a.block === 'race' ? 6 : 0) + [has(a, 'sharp') ? 9 : -14, 4, 6, 1, -8][load] + (a.mor - 60) * 0.15 - Math.max(0, a.fat - 32) * 0.4 + sum(g, 'form') - (hurt ? 22 : 0), 8, 97);
   // progress
   const late = (a.trait === 'late' ? 3 : 0) + sum(g, 'career') * 0.5;
   const ageF = age < d.peak[0] - 4 ? 0.9 : age <= d.peak[0] + 1 + late ? 1.15 : age <= d.peak[1] + late ? 0.72 : 0.2;
@@ -314,11 +332,11 @@ export function forecast(g: Game, a: Athlete, v = venueFx(g, a)): Month {
   if (age < 20) boost += 0.12 * levelQ(g, 'academy');
   boost += boardGrowth(g, a);
   const sharp = a.sport === 'wrestling' ? 0.72 + a.g * 0.0055 : a.sport === 'archery' ? (a.lever === 'calm' ? 1.1 : 0.85) : 1;
-  const eff = [0, 0.6, 1, 1.5, 1.9][load] * coachEffect(g, a) * ageF * boost * sharp * (a.trait === 'worker' ? 1.15 : a.trait === 'lazy' ? 0.88 : 1) * (g.auto[a.sport] ? 0.88 : a.led ? 0.91 : 1) * fundOf(g, a.sport).gain * (0.7 + a.mor / 200) * clamp(1 - (a.fat - 48) * 0.013, 0.45, 1);
+  const eff = [0, 0.6, 1, 1.5, 1.9][load] * coachEffect(g, a) * ageF * boost * (1 + beside) * sharp * (a.trait === 'worker' ? 1.15 : a.trait === 'lazy' ? 0.88 : 1) * (g.auto[a.sport] ? 0.88 : a.led ? 0.91 : 1) * fundOf(g, a.sport).gain * (0.7 + a.mor / 200) * clamp(1 - (a.fat - 48) * 0.013, 0.45, 1);
   const hall = g.buildings.filter((b) => b.b === 'gym' && b.lv > 0).sort((p, q) => q.lv - p.lv)[0], run = trackOf(g), place = [hall ? quality(g, hall) : 0.45, ENDURE.includes(a.sport) || !run ? v.q * (ENDURE.includes(a.sport) ? 1 : 0.9) : quality(g, run), v.q ** 0.6 * (1 + 0.16 * v.lab + v.wing)];
   const over = age - d.peak[1] - late - sum(g, 'career') * 0.5, gain: Three = [0, 0, 0];
   for (let i = 0; i < 3; i++) {
-    gain[i] = s[i] ? 0.0205 * eff * place[i] * s[i] * Math.max(0, a.cap[i] + 2 - a.ab[i]) : a.ab[i] > a.cap[i] * 0.55 ? -0.09 : 0;
+    gain[i] = s[i] ? 0.0185 * eff * place[i] * s[i] * Math.max(0, a.cap[i] + 2 - a.ab[i]) : a.ab[i] > a.cap[i] * 0.55 ? -0.09 : 0;
     if (over > 0) gain[i] -= (0.045 + over * 0.034) * [1.2, 1.25, 0.65][i];
   }
   // a tired body breaks, and heavy strength work on top of it breaks it sooner
@@ -328,14 +346,14 @@ export function forecast(g: Game, a: Athlete, v = venueFx(g, a)): Month {
 /** The next few months on this programme: progress and the chance of getting hurt, as numbers to compare choices with. */
 export const AHEAD = 4;
 export function ahead(g: Game, a: Athlete, n = AHEAD): { up: number; risk: number; fat: number; mor: number } {
-  const x: Athlete = { ...a, ab: [...a.ab], inj: 0 }; let safe = 1; const from = a.skill, v = venueFx(g, a);
-  for (let m = 0; m < n; m++) { const M = forecast(g, x, v); x.fat += (M.fat - x.fat) * TIRE; x.mor += (M.mor - x.mor) * 0.12; x.ab = x.ab.map((v, i) => clamp(v + M.gain[i], 12, 99)) as Three; x.bt++; safe *= 1 - M.risk; x.skill = dot(mixOf(eventOf(x.ev)), x.ab); }
+  const x: Athlete = { ...a, ab: [...a.ab], inj: 0 }; let safe = 1; const from = a.skill, v = venueFx(g, a), k = bond(g, a).k;
+  for (let m = 0; m < n; m++) { const M = forecast(g, x, v, k); x.fat += (M.fat - x.fat) * TIRE; x.mor += (M.mor - x.mor) * 0.12; x.ab = x.ab.map((v, i) => clamp(v + M.gain[i], 12, 99)) as Three; x.bt++; safe *= 1 - M.risk; x.skill = dot(mixOf(eventOf(x.ev)), x.ab); }
   return { up: x.skill - from, risk: 1 - safe, fat: x.fat, mor: x.mor };
 }
 /** After four months on one thing: what it brought, and whether to go on. */
 function report(g: Game, a: Athlete): void {
   const e = eventOf(a.ev), up = a.skill - a.b0!, y = yearOf(g), word = (v: number) => (e.gold && e.unit !== 'pts' ? fmt(e, markValue(e, v, y)) : `${Math.round(v * 10) / 10}`), next = suggestBlock(a), n = (id: BlockId) => BLOCKS.find((b) => b.id === id)!.name.toLowerCase();
-  toast(g, `${a.name}, four months of ${n(a.block)}: ${word(a.b0!)} to ${word(a.skill)}. ${next === a.block ? 'Still worth it.' : `Time for ${next === 'all' ? 'all-round work' : n(next)}.`}`, up > 0.4 ? 'good' : 'info', a.id);
+  toast(g, `${a.name}, ${good(a) > 3 ? 'eight' : 'four'} months of ${n(a.block)}: ${word(a.b0!)} to ${word(a.skill)}. ${next === a.block ? 'Still worth it.' : `Time for ${next === 'all' ? 'all-round work' : n(next)}.`}`, up > 0.4 ? 'good' : 'info', a.id);
 }
 export function trainMonth(g: Game, a: Athlete): void {
   const r = R(g), v = venueFx(g, a);
@@ -346,9 +364,9 @@ export function trainMonth(g: Game, a: Athlete): void {
   a.fat += (M.fat - a.fat) * TIRE; a.bt++;
   if (hurt) { a.inj = Math.max(0, a.inj - (v.clinic > 0.6 ? 1.35 : 1)); if (a.inj < 0.5) a.inj = 0; }
   else if (M.risk && r() < M.risk && g.t - a.since > 3) { a.inj = 1 + Math.floor(r() * 4 + a.fat / 45); a.form -= 14; a.mor -= 6; toast(g, `${a.name} is injured: out for ${a.inj} month${a.inj > 1 ? 's' : ''}.`, 'bad', a.id); }
-  a.ab = a.ab.map((x, i) => clamp(x + M.gain[i], 12, 99)) as Three; resum(a);
+  a.ab = a.ab.map((x, i) => clamp(x + M.gain[i], 12, 99)) as Three; resum(a); breakthrough(g, a);
   a.fog *= 0.97; a.wide *= 0.97;
-  if (a.bt === 4 && a.b0 !== undefined && !a.led && !g.auto[a.sport] && ['str', 'fit', 'tech'].includes(a.block)) report(g, a);
+  if (a.bt === good(a) + 1 && a.b0 !== undefined && !a.led && !g.auto[a.sport] && ['str', 'fit', 'tech'].includes(a.block)) report(g, a);
   a.form += (M.form - a.form) * 0.4;
   a.mor += (M.mor - a.mor) * 0.12;
   if (comp && !hurt) a.nerve = clamp(a.nerve + [0, 0.35, 0.8][comp] * calm(g, a) * (1 + sum(g, 'nerve')) * (1 - a.nerve / 110), 0, 100);
@@ -419,9 +437,10 @@ function sharpen(g: Game, a: Athlete): void {
   else if (!on && a.hold) { const h = a.hold; a.hold = undefined; setBlock(a, h.block); a.bt = Math.max(0, h.bt - 2); a.load = h.load; }
 }
 /** What suits this athlete now: the part with most to gain, or a rest. */
-export function suggestBlock(a: Athlete): BlockId {
-  const w = mixOf(eventOf(a.ev)), room = w.map((x, i) => x * Math.max(0, seenCap(a, i) + 2 - a.ab[i])), all = room[0] + room[1] + room[2];
-  let best: BlockId = 'all', top = all; (['str', 'fit', 'tech'] as const).forEach((id, on) => { const f = clamp(1.2 - Math.max(0, (a.block === id ? a.bt : 0) - 3) * 0.1, 0.66, 1.2), v = room.reduce((n, x, i) => n + x * (i === on ? 1 + 1.15 * (1 - w[i]) : 0.6) * f, 0); if (v > top * (a.block === id ? 1 : 1.02)) { top = v; best = id; } });
+/** With the campus given, it also counts who is already there to train beside. */
+export function suggestBlock(a: Athlete, g?: Game, keen = 1): BlockId {
+  const w = mixOf(eventOf(a.ev)), room = w.map((x, i) => x * Math.max(0, seenCap(a, i) + 2 - a.ab[i])), pal = (id: BlockId) => (g ? 1 + bondOn(g, a, id).k * keen : 1), all = (room[0] + room[1] + room[2]) * pal('all');
+  let best: BlockId = 'all', top = all; (['str', 'fit', 'tech'] as const).forEach((id, on) => { const f = clamp(1.2 - Math.max(0, (a.block === id ? a.bt : 0) - good(a)) * 0.1, 0.66, 1.2), v = room.reduce((n, x, i) => n + x * (i === on ? 1 + 1.15 * (1 - w[i]) : 0.6) * f, 0) * pal(id); if (v > top * (a.block === id ? 1 : 1.02)) { top = v; best = id; } });
   return best;
 }
 /** The plan a sensible coach would write down, and the reason in a few words. */
@@ -429,15 +448,15 @@ export function advise(g: Game, a: Athlete): { block: BlockId; load: Load; aim: 
   const h = a.hold ?? a, base = { ...a, block: h.block, bt: h.bt }, age = ageOf(g, a), aim = g.next < 1924 || a.sport !== 'tennis' ? 3 : 2, first = a.name.split(' ')[0];
   if (a.inj > 0) return { block: h.block, load: 1, aim, why: `${first} is hurt. Nothing to change until that heals.` };
   if (a.fat > 62 || (h.block === 'rest' && a.fat > 30)) return { block: 'rest', load: h.load, aim, why: `${first} is worn out. Rest until the tiredness is gone.` };
-  const block = suggestBlock(base), fit = age > 17 && age < SPORTS[a.sport].peak[1] && a.mor > 45 && !a.study, load = (fit && forecast(g, { ...base, block, load: 3 }).fat < 56 ? 3 : 2) as Load;
-  return { block, load, aim, why: h.bt >= 4 && h.block !== 'all' && block !== h.block ? `${BLOCKS.find((b) => b.id === h.block)!.name} work has worn off. Time for something else.` : block === 'all' ? 'No weak spot: work on everything.' : `${BLOCKS.find((b) => b.id === block)!.name} has the most to give in this event.` };
+  const block = suggestBlock(base, g), pal = bondOn(g, a, block), fit = age > 17 && age < SPORTS[a.sport].peak[1] && a.mor > 45 && !a.study, load = (fit && forecast(g, { ...base, block, load: 3 }, undefined, 0).fat < 56 ? 3 : 2) as Load;
+  return { block, load, aim, why: h.bt >= 4 && h.block !== 'all' && block !== h.block ? `${BLOCKS.find((b) => b.id === h.block)!.name} work has worn off. Time for something else.` : block !== h.block && pal.who && pal.k >= 0.12 ? `${BLOCKS.find((b) => b.id === block)!.name}, beside ${pal.who.name.split(' ')[0]}: they pull each other along.` : block === 'all' ? 'No weak spot: work on everything.' : `${BLOCKS.find((b) => b.id === block)!.name} has the most to give in this event.` };
 }
 /** What a coach left in charge does each month. */
 export function delegate(g: Game, a: Athlete): void {
   const y = g.next, m = gamesT(y) - g.t, age = decYear(g) - a.born;
-  setBlock(a, a.fat > 70 || (a.block === 'rest' && a.fat > 30) ? 'rest' : m <= 5 && m > 0 && ageOf(g, a) > 18 ? 'race' : suggestBlock(a));
+  setBlock(a, a.fat > 70 || (a.block === 'rest' && a.fat > 30) ? 'rest' : m <= 5 && m > 0 && ageOf(g, a) > 18 ? 'race' : suggestBlock(a, g, 0.5));
   const fit = a.fat < 46 && age > 17 && age < SPORTS[a.sport].peak[1] && a.mor > 45 && !a.study;
-  a.load = (a.fat > 58 || m <= 1 ? 1 : a.sport === 'swimming' ? (m <= 2 ? 1 : fit ? 3 : 2) : a.sport === 'shooting' ? 2 : fit && forecast(g, { ...a, load: 3 }).fat < 56 ? 3 : 2) as Load;
+  a.load = (a.fat > 58 || m <= 1 ? 1 : a.sport === 'swimming' ? (m <= 2 ? 1 : fit ? 3 : 2) : a.sport === 'shooting' ? 2 : fit && forecast(g, { ...a, load: 3 }, undefined, 0).fat < 56 ? 3 : 2) as Load;
   a.comp = a.sport === 'tennis' ? 2 : a.sport === 'boxing' ? (m < 18 && m > 4 ? 1 : 0) : a.sport === 'fencing' || a.sport === 'shooting' ? 2 : 1;
   if (a.sport === 'boxing' && a.block === 'race') setBlock(a, 'all');
   if (a.sport === 'gymnastics') a.lever = m > 14 && (a.diff ?? 1) < eraDiff(y) ? 'learn' : 'polish';

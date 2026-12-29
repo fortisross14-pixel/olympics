@@ -48,21 +48,23 @@ export function offersFor(g: Game, next: number, goal: (k: 0 | 1 | 2) => Goal): 
   const { places: N, lines } = reckon(g, next), step = Math.max(1, Math.round(N * 0.18)), s = costScale(next), sc = g.sc && !g.sc.end ? sceneOf(g.sc.id) : undefined, max = Math.min(pactSports(g).length, sc?.most ? sc.max : 99);
   return { lines, offers: ([0, 1, 2] as const).map((k) => { const places = Math.max(2, N + (k - 1) * step); return { k, places, sports: clamp(sportsFor(N) + (g.tier >= 3 ? 1 : 0) + (k === 0 ? -1 : k === 2 && N > 4 ? 1 : 0), 1, max), goal: goal(k), cash: k === 2 ? Math.round(35 * s) : 0, prize: Math.round([20, 40, 65][k] * s) }; }) };
 }
+/** Trust grows quickly from the bottom and slowly near the top: it is there to be used. */
+export const earn = (g: Game, x: number): void => { g.trust = clamp(g.trust + (x > 0 ? x * clamp((114 - g.trust) / 66, 0.12, 1) : x), 10, 100); };
 export const TRUST = { met: [8, 14, 20], miss: [-6, -11, -16] } as const;
 export const makePact = (o: Pick<Offer, 'k' | 'places' | 'sports'>, sports: SportId[]): Pact => ({ k: o.k, places: o.places, max: o.sports, sports: [...sports], coaches: deskCount(o.places), asked: [] });
-/** Once in a cycle each, the committee can be talked into one more. It costs some of its trust. */
-export const ASK = 6;
+/** The committee can be talked into more, up to three times each in four years. Every favour costs more trust than the last. */
+export const askCost = (g: Game, k: 'place' | 'sport') => [6, 13, 22][g.pact.asked.filter((x) => x === k).length] ?? 99;
 export function askWhy(g: Game, k: 'place' | 'sport'): string | null {
   if (inShort(g)) return 'Fixed in this scenario';
-  if (g.pact.asked.includes(k)) return 'Asked already this cycle';
-  if (g.trust < 40) return 'Needs a trust of 40';
+  if (g.pact.asked.filter((x) => x === k).length >= 3) return 'They will not listen again this time';
+  if (g.trust < askCost(g, k) + 30) return `Needs a trust of ${askCost(g, k) + 30}`;
   if (k === 'sport' && pactSports(g).length <= g.pact.max) return 'There is no other sport';
   return null;
 }
 export const extraPlaces = (g: Game) => Math.max(1, Math.round(g.pact.places * 0.1));
 export function askMore(g: Game, k: 'place' | 'sport'): string | null {
   const why = askWhy(g, k); if (why) return why;
-  g.trust = clamp(g.trust - ASK, 10, 100); g.pact.asked.push(k);
+  g.trust = clamp(g.trust - askCost(g, k), 10, 100); g.pact.asked.push(k);
   if (k === 'place') { g.pact.places += extraPlaces(g); g.pact.coaches = Math.max(g.pact.coaches, deskCount(g.pact.places)); } else g.pact.max++;
   return null;
 }

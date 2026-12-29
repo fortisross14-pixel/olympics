@@ -3,6 +3,7 @@ import { COUNTRIES, country } from '../data/countries';
 import { waysOf } from '../data/institution';
 import { GIFTS, GIFT_MAX, giftBase, giftPoints, giftsFor, type Gifts } from '../data/gifts';
 import { STARTS, showcase, totals } from '../sim/game';
+import { hooks } from '../sim/story';
 import type { Game } from '../sim/types';
 import { MONTHS, monthOf, yearOf } from '../sim/world';
 import type { Scene } from '../data/scenes';
@@ -38,7 +39,7 @@ export function Start() {
   if (!shelf) return <main className="start"><div className="spanel"><h1>World of Sport</h1><p className="lead">Looking for your games...</p></div></main>;
   if (step === 0) return <main className="start"><div className="spanel"><h1>World of Sport</h1><h2>Your games</h2>{quiet}{S.ui.away && <p className="note" role="status">Your game is now open in another window. It is saved there.</p>}
     <ul className="shelf">{shelf.map((x, i) => { const n = (i + 1) as Slot; return <li key={n}>{!x ? <button type="button" className="empty" onClick={() => { sfx.click(); setSlot(n); setStep(3); }}><Icon n="plus" s={24} /><span><b>New game</b><small>Campaign or sandbox. Slot {n}</small></span></button>
-      : <>{x.game ? <button type="button" className="resume" onClick={() => void resume(n)}><Flag c={x.game.nat} w={48} /><span><b>{country(x.game.nat).name}</b><small>{MONTHS[monthOf(x.game)]} {yearOf(x.game)}. Played {DAY(x.at)}</small></span><Medals m={totals(x.game)} /></button> : <p className="note bad">{x.trouble === 'newer' ? 'This game was saved by a newer version. Press Look for a new version, then update.' : 'This game cannot be read.'}</p>}
+      : <>{x.game ? <button type="button" className="resume" onClick={() => void resume(n)}><Flag c={x.game.nat} w={48} /><span><b>{country(x.game.nat).name}</b><small>{MONTHS[monthOf(x.game)]} {yearOf(x.game)}. Played {DAY(x.at)}</small>{hooks(x.game)[0] && <em className="hook">{hooks(x.game)[0].t}</em>}</span><Medals m={totals(x.game)} /></button> : <p className="note bad">{x.trouble === 'newer' ? 'This game was saved by a newer version. Press Look for a new version, then update.' : 'This game cannot be read.'}</p>}
         {x.older && x.game && <p className="hint">The newest copy {x.trouble === 'newer' ? 'needs a newer version of the game' : 'was damaged'}. This is an earlier one.</p>}
         {sure === n ? <p className="sure">Delete it for good? <Btn on={() => { void erase(n).then(look); setSure(null); }}>Delete</Btn><Btn on={() => setSure(null)}>Keep</Btn></p> : <p className="sure">{x.game && <Btn kind="quiet" on={() => void saveFile(withStars(x.json), `world-of-sport-${x.game!.nat}-${yearOf(x.game!)}`)}>Save to a file</Btn>}<Btn kind="quiet" on={() => setSure(n)}>Delete</Btn></p>}</>}</li>; })}</ul>
     {!shelf.some((x) => !x) && <p className="hint">All three slots are full. Delete one to start a new game.</p>}</div><Extras /></main>;

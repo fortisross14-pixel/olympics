@@ -1,3 +1,4 @@
+import { Beside } from './talent';
 import { useState, type ReactNode } from 'react';
 import { ABILITY, ABILITY_COLOR, BLOCKS, LIKES, LOADS, blockOf, mixOf, type BlockId } from '../data/training';
 import { SPORTS, eventLabel, eventOf, eventsSoon, goldLevel, type EventDef, type SportId } from '../data/sports';
@@ -46,6 +47,7 @@ export function TrainingTab({ g, a }: { g: Game; a: Athlete }) {
     {!a.team && <fieldset disabled={off} className="plan3">
       <h3><i>1</i> Work on <small>or pull them onto a building</small></h3>
       <div className="blocks four" role="radiogroup" aria-label="Work on">{BLOCKS.filter((b) => b.id !== 'race' && b.id !== 'rest').map((b) => { const on = P.block === b.id; return <button type="button" key={b.id} role="radio" aria-checked={on} className={on ? 'on' : ''} onClick={() => { sfx.click(); set((q) => choose(q, { block: b.id })); }}><i style={{ background: b.color }} /><b>{b.name}</b><small>{spot(b.id)}</small>{W && <Arrows n={W[b.id].arrows} />}</button>; })}</div>
+      {!rest && <Beside g={g} a={a} />}
       <h3><i>2</i> How hard</h3>
       <Seg label="How hard" v={rest ? 0 : P.load} set={(v: number) => set((q) => choose(q, v ? { load: v as Load } : { block: 'rest' }))} opts={[{ v: 0, l: 'Rest', h: <span className="rk good">Recover</span> }, ...([1, 2, 3, 4] as Load[]).map((l) => { const [t, k] = RISK(G.ahead(g, { ...base, block: rest ? suggestBlock(a) : P.block, load: l }).risk); return { v: l as number, l: LOADS[l], h: <span className={`rk ${k}`}>{t === 'Low' ? 'Safe' : t === 'Some' ? 'Some risk' : 'Injuries'}</span> }; })]} />
       <h3><i>3</i> Be at their best for</h3>

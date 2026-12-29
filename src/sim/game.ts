@@ -9,14 +9,16 @@ import { giftsFor, type Gifts } from '../data/gifts';
 import { STAFF } from '../data/institution';
 import { assign, assignBest, craftFrom } from './coaching';
 import { recordable, revive } from './contest';
-import { ageOf, around, askMet, eventOffset, beds, boarders, coachFee, compOf, costScale, dayRating, delegate, eligible, homeOf, levelOf, lift, liftCap, makeCoach, placesOf, wingOf, note, progress, recruits, setEvent, sizeOf, starsFor, trialEvents, trialKey, makeTeam, modSum, openSports, pair, quality, toast, trainMonth, setBlock, suggestBlock } from './athletes';
+import { steady, ageOf, around, askMet, eventOffset, beds, boarders, coachFee, compOf, costScale, dayRating, delegate, eligible, homeOf, levelOf, lift, liftCap, makeCoach, placesOf, wingOf, note, progress, recruits, setEvent, sizeOf, starsFor, trialEvents, trialKey, makeTeam, modSum, openSports, pair, quality, toast, trainMonth, setBlock, suggestBlock } from './athletes';
 import { addMark, project, qualWhy, qualified, secondOf, seats } from './marks';
 import { closeMeet, keepTrip, fillClubs, finishEvent, holdMeets, playOut, simGames, startEvent, suggest } from './meets';
 import { boardCount } from './deeds';
 import { administration, count, dealsGames, dealsYear, debt, frozen, ledger, newOffers, progsMonth, takeLoan, takeOffer } from './money';
 import { sizeOfPlan } from '../data/care';
 import { settle, tierMonth, wearMonth } from './care';
-import { TRUST, agreed, deskCount, deskWhy, inShort, leastPlaces, makePact, offersFor, pactSports, peopleOf, placesLeft, sportsFor } from './pact';
+import { tidy } from './bond';
+import { challenge, settleDuel } from './duel';
+import { TRUST, agreed, deskCount, deskWhy, earn, inShort, leastPlaces, makePact, offersFor, pactSports, peopleOf, placesLeft, sportsFor } from './pact';
 import { coachesHold } from './nationals';
 import { boardMonth, meeting } from './board';
 import { newState, sceneCrew, sceneGames, sceneJoin } from './scene';
@@ -39,7 +41,7 @@ export * from './scene';
 export * from './board';
 export * from './care';
 export { nationPower, topNations } from './nations';
-export const VERSION = 7;
+export const VERSION = 8;
 
 // ---------- a new game ----------
 /** Where a story can begin. Later starts inherit a working campus and its people. */
@@ -89,10 +91,10 @@ export function newGame(nat: string, seed = Math.floor(Math.random() * 1e9), gif
   return g;
 }
 /** Everything added since the first versions, with neutral values. */
-const extras = (seed: number, from: number, hard: 1 | 2 | 3) => ({ wk: 0, jobs: [] as Game['jobs'], roads: [] as number[], rs: (seed * 2654435 + 97) >>> 0, hard, from, plans: {}, habit: {}, watch: {}, nats: [], natLog: [], purse: 0, pact: { k: 1, places: 0, max: 0, sports: [], coaches: 2, asked: [] } as Game['pact'], clubs: {}, circuit: [], deals: [], offers: [], loan: null, loans: -999, admin: 0, progs: {}, fund: {}, staff: {}, duty: {}, nations: {}, chase: {}, side: null, years: [], board: { on: [], last: [] } as Game['board'], read: 0, recent: [] as string[], plan: { sport: 1, youth: 1, lab: 1, care: 1 } as Game['plan'], tier: 1 });
+const extras = (seed: number, from: number, hard: 1 | 2 | 3) => ({ wk: 0, jobs: [] as Game['jobs'], roads: [] as number[], rs: (seed * 2654435 + 97) >>> 0, hard, from, plans: {}, habit: {}, watch: {}, nats: [], natLog: [], purse: 0, pact: { k: 1, places: 0, max: 0, sports: [], coaches: 2, asked: [] } as Game['pact'], clubs: {}, circuit: [], deals: [], offers: [], loan: null, loans: -999, admin: 0, progs: {}, fund: {}, staff: {}, duty: {}, nations: {}, chase: {}, powers: [], uses: 0, beaten: {}, years: [], board: { on: [], last: [] } as Game['board'], read: 0, recent: [] as string[], plan: { sport: 1, youth: 1, lab: 1, care: 1 } as Game['plan'], tier: 1 });
 
 export function startCycle(g: Game, next = g.next): void {
-  keepTrip(g, 0); g.next = next; g.side = null; g.plans = {}; g.purse = 0;
+  keepTrip(g, 0); g.next = next; g.duel = undefined; g.uses = 0; g.plans = {}; g.purse = 0;
   for (const a of g.athletes) { a.qs = {}; a.tix = {}; a.inq = {}; }
   g.route = Math.floor(R(g)() * 3) as 0 | 1 | 2;
   // no Games, no negotiation: the old agreement runs on
@@ -120,13 +122,12 @@ export function signPact(g: Game, k: 0 | 1 | 2, sports: SportId[]): string | nul
   g.pact = makePact(o, l); if (g.tier >= 4) g.pact.coaches++; g.goal = o.goal; g.purse = o.prize; g.money += o.cash; g.modals = g.modals.filter((x) => x !== m);
   for (const a of [...g.athletes]) if (!l.includes(a.sport)) leave(g, a);
   for (const s of Object.keys(g.auto) as SportId[]) if (!l.includes(s)) delete g.auto[s];
-  g.wanted = g.wanted.filter((w) => l.includes(w.p.a.sport)); g.nats = g.nats.filter((n) => l.includes(n.sport)); g.board.on = g.board.on.filter((d) => !d.s || l.includes(d.s)); foundTeams(g); return null;
+  g.wanted = g.wanted.filter((w) => l.includes(w.p.a.sport)); g.nats = g.nats.filter((n) => l.includes(n.sport)); g.board.on = g.board.on.filter((d) => !d.s || l.includes(d.s)); foundTeams(g); tidy(g); challenge(g); return null;
 }
 const cap = (x: string) => x.replace(/^./, (c) => c.toUpperCase());
 /** Before there is a research office, an idea seen at the Games is simply copied. */
 export function bringHome(g: Game, id: string): void { if (canStudy(g) || yearOf(g) >= BUILDINGS.study.from) g.ideas.push(id); else g.study.push({ id, left: 6, total: 6 }); }
 export const words = (n: number) => ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'][n] ?? String(n);
-export const sideDone = (g: Game) => !!g.side && !g.side.lost && (g.side.k === 'solvent' || g.side.done >= g.side.n);
 
 // ---------- time ----------
 /** Advance one week. Every fourth one closes the month. Anything that needs the player lands in g.modals. */
@@ -143,15 +144,15 @@ function turn(g: Game): void {
   if (g.loan && --g.loan.left <= 0) { g.loan = null; toast(g, 'The state loan is paid back.', 'good'); }
   const io: [number, number] = [Math.round(L.in.reduce((n, x) => n + x[1], 0)), Math.round(L.out.reduce((n, x) => n + x[1], 0))];
   g.book.push({ t: g.t, in: io[0], out: io[1] }); if (g.book.length > 48) g.book.shift();
-  for (const a of g.athletes) { if (g.auto[a.sport] && !a.team) delegate(g, a); else if (a.led && !a.team) delegate(g, a); if (g.duty.medic && g.staff.medic && a.fat > 60 && !a.team) { a.load = 1; if (a.fat > 74) a.comp = 0; } }
+  steady(g, () => { for (const a of g.athletes) { if (g.auto[a.sport] && !a.team) delegate(g, a); else if (a.led && !a.team) delegate(g, a); if (g.duty.medic && g.staff.medic && a.fat > 60 && !a.team) { a.load = 1; if (a.fat > 74) a.comp = 0; } } });
   if (g.coaches.length) assignBest(g, g.athletes.filter((a) => a.coach === undefined && g.auto[a.sport]));
-  for (const a of g.athletes) trainMonth(g, a);
+  steady(g, () => { for (const a of g.athletes) trainMonth(g, a); });
   for (const b of worksNow(g)) if (--b.wip === 0) { b.since = undefined; b.lv++; b.cond = undefined; if (b.adds) { b[b.adds] = (b[b.adds] ?? 0) + 1; b.adds = undefined; } toast(g, `${BUILDINGS[b.b].name} ${b.lv === 1 ? 'is open' : `now at level ${b.lv}`}.`, 'good'); foundTeams(g); }
   g.t++;
   const y = yearOf(g), m = monthOf(g), r = R(g), war = isWar(y, m), G = gamesT(g.next);
   smallMeets(g);
   studyMonth(g); wantedMonth(g); moods(g); progsMonth(g);
-  if (g.money < 0 && g.trip) keepTrip(g, 0); if (g.money < 0) { debt(g); if (g.side?.k === 'solvent') g.side.lost = true; }
+  if (g.money < 0 && g.trip) keepTrip(g, 0); if (g.money < 0) debt(g);
   if (run && g.admin <= g.t) toast(g, 'The books are yours again.', 'good');
   if (m === 0) newYear(g);
   if (m === 1 && !war) scoutPlans(g);
@@ -451,7 +452,7 @@ export function signWhy(g: Game, p: Prospect): { k: 'venue' | 'limit' | 'place' 
 export function sign(g: Game, p: Prospect): string | null {
   const why = signWhy(g, p); if (why) return why.t;
   if (g.athletes.some((a) => a.id === p.a.id)) return 'Already on campus';
-  if (ageOf(g, p.a) < 18 && g.side?.k === 'school') g.side.done++; if (ageOf(g, p.a) < 19) boardCount(g, 'pledge');
+  if (ageOf(g, p.a) < 19) boardCount(g, 'pledge');
   for (const l of Object.values(g.clubs)) { const i = l.findIndex((q) => q.id === p.a.id); if (i >= 0) l.splice(i, 1); }
   g.money -= p.fee; p.a.since = g.t; g.athletes.push(p.a); sceneJoin(g, p.a); forget(g, p);
   addMark(g, p.a, p.a.ev, p.day ?? dayRating(g, p.a) - 1.5, 'trials', false);
@@ -549,6 +550,7 @@ export function migrate(o: Game): Game {
   if (g.v === 4) toV5(g);
   if (g.v === 5) { g.board ??= { on: [], last: [] }; g.v = 6; }
   if (g.v === 6) { settle(g); g.v = 7; }
+  if (g.v === 7) { Object.assign(g, { powers: g.powers ?? [], uses: 0, beaten: g.beaten ?? {} }); delete (g as unknown as { side?: unknown }).side; for (const m of g.modals) if (m.k === 'cycle') delete (m as unknown as { sides?: unknown }).sides; g.v = 8; }
   if (g.games?.live) revive(g.games.live);
   return g;
 }
@@ -666,14 +668,12 @@ export function goalMet(g: Game, res = g.games?.res): boolean {
 }
 export function closeGames(g: Game): void {
   const S = g.games!; if (S.meet) return closeMeet(g);
-  const m = S.res.table[g.nat] ?? [0, 0, 0], met = goalMet(g), side = g.side;
+  const m = S.res.table[g.nat] ?? [0, 0, 0], met = goalMet(g);
   g.history.push(S.res);
   g.pact.met = met; if (met && g.purse) { g.money += g.purse; toast(g, `Target met: the committee pays ${g.purse} coins.`, 'good', undefined, 'A promise kept'); } g.purse = 0;
-  g.trust = clamp(g.trust + (met ? TRUST.met : TRUST.miss)[g.pact.k] + m[0] * 3 + m[1] * 1.5 + m[2], 10, 100);
-  if (side?.k === 'sports') side.done = new Set(S.entries.map((e) => eventOf(e.ev).sport)).size;
-  if (side && sideDone(g)) { const v = Math.round(45 * costScale(S.y)); g.trust = clamp(g.trust + 7, 10, 100); g.money += v; toast(g, `Second target met: ${side.text.toLowerCase()}. The committee adds ${v} coins.`, 'good', undefined, 'Both promises kept'); }
+  earn(g, (met ? TRUST.met : TRUST.miss)[g.pact.k] + m[0] * 3 + m[1] * 1.5 + m[2]); const duel = settleDuel(g, S.res);
   dealsGames(g, m[0] + m[1] + m[2]);
-  g.modals.push({ k: 'review', y: S.y });
+  g.modals.push({ k: 'review', y: S.y, duel });
   g.games = null;
   sceneGames(g, S.y);
   worldAnswers(g);

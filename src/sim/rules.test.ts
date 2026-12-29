@@ -62,7 +62,7 @@ test('the agreement limits how many people and which sports, and a venue comes f
   for (const p of l) if (!G.signWhy(g, p)) { G.sign(g, p); n++; } expect(n).toBe(2); expect(G.placesLeft(g)).toBe(0);
 });
 test('athletes are put to work by the place they stand on', () => {
-  const g = play('USA', 1910); const a = g.athletes.find((x) => x.sport === 'fencing' || x.sport === 'boxing' || x.sport === 'swimming')!, at = (id: string) => g.buildings.find((b) => b.b === id && b.lv > 0)!; delete g.auto[a.sport]; a.hold = undefined;
+  const g = play('USA', 1910); const a = g.athletes.find((x) => !x.team && !x.inj && !['athletics', 'weightlifting', 'football'].includes(x.sport) && homeOf(g, x.sport)?.b !== 'gym')!, at = (id: string) => g.buildings.find((b) => b.b === id && b.lv > 0)!; g.auto = {}; a.hold = undefined;
   expect(drop(g, a, at('gym'))).toBeNull(); expect(a.block).toBe('str'); expect(whereOf(g, a)!.b).toBe('gym'); expect(drop(g, a, at('dorm') ?? at('hq'))).toBeNull(); expect(a.block).toBe('rest');
   const own = homeOf(g, a.sport)!; expect(drop(g, a, own)).toBeNull(); expect(['tech', 'all', 'fit']).toContain(a.block); expect(whereOf(g, a)!.id).toBe(own.id); const run = g.athletes.find((x) => x.sport === 'athletics')!; expect(drop(g, run, own)).toMatch(/Only for/);
 });

@@ -5,6 +5,7 @@ import type { Craft } from '../data/coaching';
 import type { Job } from '../data/trials';
 import type { Nat } from '../data/nationals';
 import type { Contest } from './contest';
+import type { PowerId, TalentId } from '../data/powers';
 
 export type Load = 1 | 2 | 3 | 4;
 export type Comp = 0 | 1 | 2;
@@ -31,6 +32,7 @@ export interface Athlete {
   /** the sport's own gauge, 0..100 */
   g: number;
   trait: TraitId;
+  /** talents chosen at breakthroughs, two on offer now, and the ability at which the next one comes */ tal?: TalentId[]; due?: [TalentId, TalentId]; nxt?: number;
   /** how far off our estimate of the potential may be */
   fog: number; /** half the width of that estimate, in rating points: the truth lies inside */ wide: number;
   medals: [number, number, number];
@@ -86,8 +88,6 @@ export interface GamesResult { y: number; city: string; table: Record<string, [n
 export interface OurEntry { ev: string; ids: number[]; n: string; place: number; mark?: string }
 export interface Rec { m: string; v: number; n: string; c: string; y: number }
 export interface Goal { kind: 'finish' | 'medals' | 'gold'; n: number; /** for 'finish': the place to reach */ place?: number; text: string }
-/** A second target the player picks for the cycle. */
-export interface Side { k: 'titles' | 'young' | 'solvent' | 'sports' | 'school' | 'records'; n: number; done: number; text: string; lost?: boolean }
 export interface Legend { id: number; seed: number; name: string; sex: 'M' | 'W'; sport: SportId; ev: string; born: number; from: number; to: number; medals: [number, number, number]; log: LogLine[]; pb?: string; team?: boolean }
 
 export interface CardChoice { label: string; result: string; fx: Fx }
@@ -103,13 +103,13 @@ export interface NatRow { ev: string; pod: Podium[]; mine: Array<{ id: number; p
 /** The committee table: proposals, and the decisions that are running. */
 export type Seat = 'money' | 'works' | 'care' | 'youth' | 'sport';
 export type MotionId = 'rooms' | 'hall' | 'works' | 'masseur' | 'home' | 'guest' | 'camp' | 'watch' | 'heir' | 'school' | 'women' | 'pledge' | 'titles' | 'sundays' | 'fund' | 'host' | 'visit' | 'dinner';
-export interface Motion { id: MotionId; seat: Seat; /** coins now */ cost: number; /** coins a month; below zero it brings money in */ per: number; months: number; /** beds, places, or what has to be done */ n: number; /** coins received now */ gain?: number; s?: SportId; ev?: string; /** an athlete, and another one */ a?: number; o?: number; /** a building */ b?: number; /** a research project */ m?: string }
+export interface Motion { id: MotionId; seat: Seat; /** coins now */ cost: number; /** coins a month; below zero it brings money in */ per: number; months: number; /** beds, places, or what has to be done */ n: number; /** coins received now */ gain?: number; /** paid with fame */ free?: 1; s?: SportId; ev?: string; /** an athlete, and another one */ a?: number; o?: number; /** a building */ b?: number; /** a research project */ m?: string }
 export interface Deed extends Motion { uid: number; from: number; until: number; got: number }
 export interface Board { on: Deed[]; /** what was proposed at the last two meetings */ last: MotionId[][] }
 export type Modal =
   | { k: 'board'; list: Motion[] }
   | { k: 'welcome' }
-  | { k: 'cycle'; goal: Goal; year: number; sides?: Side[]; offers?: Offer[]; lines?: Array<[string, number]> }
+  | { k: 'cycle'; goal: Goal; year: number; offers?: Offer[]; lines?: Array<[string, number]> }
   | { k: 'nat'; name: string; y: number; rows: NatRow[]; gate: number; cost: number; sport: SportId }
   | { k: 'crisis' }
   | { k: 'news'; title: string; text: string; tone?: 'war' | 'good' }
@@ -122,7 +122,8 @@ export type Modal =
   | { k: 'qualify'; lines: Array<{ id: number; ev?: string; ok: boolean; why: string }> }
   | { k: 'select' }
   | { k: 'retire'; ids: number[] }
-  | { k: 'review'; y: number }
+  | { k: 'review'; y: number; duel?: Duel & { us: number; them: number; fame: number; trust: number; /** the sport they turn to, and the one they leave */ to?: SportId; from?: SportId } }
+  | { k: 'duel'; list: Array<Duel & { pts: number }> }
   | { k: 'method'; ids: string[] }
   | { k: 'end' }
   | { k: 'scene' };
@@ -142,6 +143,8 @@ export interface Game {
   /** months since January 1893 */
   t: number; /** week of the month, 0 to 3 */ wk: number;
   money: number; trust: number; fame: number;
+  /** what the institution has learnt to do, how often that was used in this cycle, and a champion who trains here for a while */ powers: PowerId[]; uses: number; star?: Star;
+  /** the country to beat at the next Games, and the ones beaten so far with the year */ duel?: Duel; beaten: Record<string, number>;
   land: number; buildings: Building[]; /** tiles: x + z * 64, plus 4096 when paved */ roads: number[]; athletes: Athlete[];
   coaches: Coach[]; auto: Partial<Record<SportId, boolean>>;
   pool: Coach[];
@@ -158,7 +161,7 @@ export interface Game {
   /** money given to each sport: 0 thrifty, 1 normal, 2 generous */ fund: Partial<Record<SportId, 0 | 1 | 2>>;
   staff: Partial<Record<Role, Coach>>; duty: Partial<Record<Role, boolean>>;
   nations: Record<string, Nation>; /** how hard the world is working to catch us, by sport */ chase: Partial<Record<SportId, number>>;
-  side: Side | null; years: Array<{ y: number; in: number; out: number; money: number; people: number; note?: string }>; /** last notice read */ read: number; recent: string[];
+  years: Array<{ y: number; in: number; out: number; money: number; people: number; note?: string }>; /** last notice read */ read: number; recent: string[];
   monthly: Array<{ n: string; v: number; until: number }>;
   rivals: Record<string, Rival[]>;
   history: GamesResult[]; records: Record<string, Rec>; ours: Record<string, Rec>;
@@ -168,7 +171,11 @@ export interface Game {
   seen: string[]; book: Array<{ t: number; in: number; out: number }>;
   route: 0 | 1 | 2; skipGames?: number; ended?: boolean; tips: string[];
 }
+/** A champion from abroad, training here. */
+export interface Star { sport: SportId; name: string; nat: string; seed: number; sex: 'M' | 'W'; born: number; until: number }
+/** The country to beat: 1 a neighbour, 2 an equal, 3 a giant. */
+export interface Duel { nat: string; w: 1 | 2 | 3; /** they are out for revenge */ back?: boolean }
 export interface Entry { ev: string; ids: number[] }
 /** The Games, or a smaller meeting run by the same rules (`meet` is set). */
 export interface GamesState { y: number; name: string; city: string; host: string; meet?: { kind: MeetKind; key: string; weaker: number; /** our own championships: tickets, bill, place */ gate?: number; cost?: number; at?: 0 | 1; sport?: SportId; auto?: boolean }; entries: Entry[]; order: string[]; i: number; res: GamesResult; phase: 'open' | 'run' | 'close'; best: number;
-  /** the event being played, so that closing the page never replays or repeats a round */ live?: Contest; prize?: number; pbs?: string[] }
+  /** the second try has been used */ again?: boolean; /** the event being played, so that closing the page never replays or repeats a round */ live?: Contest; prize?: number; pbs?: string[] }

@@ -1,8 +1,13 @@
 import { BUILDINGS } from '../data/buildings';
 import { asksFor } from '../data/coaching';
-import { SPORT_LIST, eventLabel, eventOf, eventsIn } from '../data/sports';
+import { goldLevel, SPORT_LIST, eventLabel, eventOf, eventsIn } from '../data/sports';
 import { MONTHS } from './world';
+import { MOST_TALENTS } from '../data/powers';
+import { natName } from '../data/countries';
 import * as A from './athletes';
+import * as A2 from './care';
+import { canLearn } from './powers';
+import { inShort } from './pact';
 import * as G from './game';
 import type { Game, GamesResult } from './types';
 import { yearOf } from './world';
@@ -29,6 +34,8 @@ export function todo(g: Game): Todo[] {
   else if (L.net < 0 && g.money / -L.net < 14) add('bad', `Money for ${Math.max(0, Math.floor(g.money / -L.net))} more months`, { k: 'money' });
   const solo = g.athletes.filter((a) => !a.team), out = solo.filter((a) => a.fat > 62 && !a.inj && !g.auto[a.sport]), no = g.athletes.filter((a) => a.coach === undefined), room = g.coaches.some((c) => G.usedBy(g, c) < G.roomOf(c)), sad = solo.filter((a) => a.mor < 32);
   if (sad.length) add('bad', `${nm(sad)} ${are(sad)} unhappy and may leave`, sad.length === 1 ? { k: 'athlete', id: sad[0].id } : { k: 'squad' });
+  const due = solo.filter((a) => a.due); if (due.length) add('good', due.length === 1 ? `${due[0].name} has a breakthrough` : `${due.length} breakthroughs to decide`, { k: 'athlete', id: due[0].id }, 'Choose a talent');
+  if (canLearn(g).length) add('good', 'You can learn a new power', { k: 'powers' });
   if (out.length) add('warn', `${nm(out)} ${are(out)} exhausted`, out.length === 1 ? { k: 'athlete', id: out[0].id } : { k: 'squad' }, 'Risk of injury');
   if (g.wanted.some((w) => !G.signWhy(g, w.p))) add('good', 'Someone on your list is ready to join', { k: 'trials' });
   if (no.length && room) add('warn', `${nm(no)} ${no.length === 1 ? 'has' : 'have'} no coach`, { k: 'coaches' }, 'There is room with a coach'); else if (no.length && g.coaches.length < g.pact.coaches) add('warn', g.coaches.length ? `No coach has room for ${nm(no)}` : 'Nobody coaches your athletes', { k: 'coaches', tab: 'hire' });
@@ -51,6 +58,19 @@ export function todo(g: Game): Todo[] {
   const free = G.placesLeft(g) > 0 && A.openSports(g).some((s) => s !== 'football' && G.placesOf(g, s).used < G.placesOf(g, s).of); if (!g.jobs.length && free && left > 5 && g.t - Math.max(-6, ...Object.values(g.trialLog)) > 11) add('info', `${G.placesLeft(g)} free place${G.placesLeft(g) === 1 ? '' : 's'} and no trials planned`, { k: 'trials' });
   const old = g.buildings.filter((b) => A.quality(g, b) < 0.8 && !G.upgradeWhy(g, b)); if (old.length) add('info', `The ${BUILDINGS[old[0].b].name.toLowerCase()} is outdated`, { k: 'building', id: old[0].id }, 'You can afford the upgrade');
   return o.slice(0, 8);
+}
+/** What is almost finished: the reason to play on, or to come back. */
+export function hooks(g: Game): Array<{ t: string; i: string }> {
+  const o: Array<{ t: string; i: string }> = [], add = (i: string, t: string) => o.push({ i, t }), solo = g.athletes.filter((a) => !a.team), mo = (n: number) => (n <= 1 ? 'next month' : `in ${n} months`);
+  const due = solo.filter((a) => a.due); if (due.length) add('star', due.length === 1 ? `${due[0].name} has a talent to choose` : `${due.length} athletes have a talent to choose`);
+  if (canLearn(g).length) add('medal', 'There is a new power to learn');
+  const c = inShort(g) ? null : A2.climb(g), gap = c ? [...c.all, ...c.any].filter((s) => !s.ok) : [], last = c ? c.all.filter((s) => !s.ok) : []; if (c && (last.length === 1 && c.any.some((s) => s.ok) || (!last.length && gap.length))) { const s = last[0] ?? gap.sort((p, q) => q.have / q.of - p.have / p.of)[0]; add('up', `One thing missing for the next step: ${s.t.toLowerCase()}${s.of > 1 ? `, ${s.have} of ${s.of}` : ''}`); }
+  const near = solo.filter((a) => !a.due && a.nxt !== undefined && (a.tal?.length ?? 0) < MOST_TALENTS && a.nxt - a.skill < 1.2 && a.pot > a.nxt).sort((p, q) => p.nxt! - p.skill - (q.nxt! - q.skill))[0]; if (near) add('star', `${near.name} is close to a breakthrough`);
+  const b = g.buildings.filter((x) => x.wip > 0).sort((p, q) => p.wip - q.wip)[0]; if (b) add('b-crane', `The ${BUILDINGS[b.b].name.toLowerCase()} is ready ${mo(b.wip)}`);
+  if (g.star && g.star.until > g.t) add('medal', `${g.star.name} trains here until ${G.when(g.star.until)}`);
+  if (g.duel) add('flag', `${natName(g.duel.nat, g.next)} is the country to beat in ${g.next}`);
+  const young = solo.filter((a) => A.ageOf(g, a) <= 20 && a.fog < 4 && a.pot > goldLevel(g.next) - 1).sort((p, q) => q.pot - p.pot)[0]; if (young) add('trials', `${young.name}, ${A.ageOf(g, young)}, could win gold one day`);
+  if (!o.length && g.goal) add('medal', `${g.next}: ${g.goal.text.toLowerCase()}`); return o;
 }
 /** The story of a whole campaign in a few chapters. */
 export function chapters(g: Game): Array<{ from: number; to: number; m: [number, number, number]; line: string }> {

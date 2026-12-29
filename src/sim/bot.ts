@@ -5,6 +5,9 @@ import { CRAFT, craftOf, fitOf } from '../data/coaching';
 import { SPORTS, eventOf, goldLevel, type BuildingId, type SportId } from '../data/sports';
 import { ageOf, beds, boarders, drained, openSports } from './athletes';
 import { setBlock, ahead } from './athletes';
+import * as D from './duel';
+import { grow } from './bond';
+import * as P from './powers';
 import * as G from './game';
 import type { Game } from './types';
 import { R, yearOf } from './world';
@@ -36,6 +39,7 @@ export function answer(g: Game, st: BotStyle, log?: (g: Game) => void): void {
     else if (m.k === 'board') { const care = ['rooms', 'fund', 'hall', 'works', 'camp', 'guest', 'masseur', 'heir', 'visit', 'watch', 'host', 'women', 'school', 'dinner', 'sundays', 'titles', 'pledge', 'home'], l = m.list.map((x, i) => ({ x, i })).filter((q) => !G.motionWhy(g, q.x) && (pol === 'reckless' || q.x.cost < g.money * 0.6)), c = pol === 'novice' || pol === 'reckless' ? l[Math.floor(R(g)() * (l.length + 1))] : l.sort((p, q) => care.indexOf(p.x.id) - care.indexOf(q.x.id))[0]; if (!c || G.backMotion(g, c.i)) G.closeBoard(g); }
     else if (m.k === 'method') { G.bringHome(g, m.ids[0]); g.modals.shift(); }
     else if (m.k === 'cycle') sign(g, st, pol);
+    else if (m.k === 'duel') D.name(g, pol === 'novice' ? 0 : pol === 'reckless' ? 2 : 1);
     else if (m.k === 'crisis') { g.modals.shift(); if (G.takeLoan(g)) G.administration(g); }
     else if (m.k === 'retire') { for (const id of m.ids) { const a = g.athletes.find((x) => x.id === id); if (a) G.retireAs(g, id, G.coachQ(g, a) > 2 && g.coaches.length < 12); } g.modals.shift(); }
     else g.modals.shift();
@@ -68,7 +72,9 @@ function manage(g: Game, st: BotStyle): void {
   if (g.coaches.length) G.assignBest(g, g.athletes.filter((a) => a.coach === undefined));
   // somebody new only notices when it hurts
   { const w = G.worn(g); if (w.length && (pol !== 'novice' || soundOf(w[0]) < 45) && g.money > G.mendCost(g, w[0]) + save * 0.5) G.mend(g, w[0].id); }
+  for (const a of g.athletes) if (a.due) grow(g, a, a.due[a.seed % 2]);
   if (pol === 'novice' && g.t % 6) return;
+  favours(g, pol);
   for (const w of [...g.wanted]) if (!G.signWhy(g, w.p) && g.money > w.p.fee + 15) G.sign(g, w.p);
   if (g.offers.length && g.deals.length < G.dealSlots(g)) { const o = g.offers.filter((d) => d.need.k !== 'host' && (d.need.k !== 'abroad' || y > 1905)).sort((a, b) => b.monthly - a.monthly)[0]; if (o) G.takeOffer(g, o.id); }
   if (!g.jobs.some((j) => j.k === 'trial') && G.monthsToGames(g) < 15 && G.monthsToGames(g) > 3 && g.t % 3 === 0) { G.coachesHold(g, true); for (const n of g.nats) n.watch = false; }
@@ -112,6 +118,13 @@ function manage(g: Game, st: BotStyle): void {
     }
     if (g.t % 24 === 0) G.reassignAll(g);
   }
+}
+/** Learn what trust can buy, and spend fame while there is enough of it. */
+function favours(g: Game, pol: Policy): void {
+  const wide = pol === 'broad' || pol === 'academy' || pol === 'commercial'; for (const p of P.canLearn(g).sort((a, b) => +(b.way === (wide ? 'wide' : 'deep')) - +(a.way === (wide ? 'wide' : 'deep'))).slice(0, 1)) P.learn(g, p.id);
+  if (g.t % 6 === 0 && pol !== 'novice' && G.placesLeft(g) <= 0 && G.monthsToGames(g) > 14 && g.trust > G.askCost(g, 'place') + 52 && g.money > 60) G.askMore(g, 'place');
+  if (g.t % 4 || pol === 'novice') return; const by: P.Pay = g.trust > 88 && !P.canLearn(g).length ? 'trust' : 'fame', ok = (id: Parameters<typeof P.useWhy>[1]) => !P.useWhy(g, id, by) && (by === 'trust' || P.fameCost(g, id) < g.fame * 0.2) && g.uses < 5, n = (s: SportId) => g.athletes.filter((a) => a.sport === s).length;
+  if (ok('home')) P.callHome(g, P.roots(g)[0].ev, by); else if (ok('champion')) P.invite(g, [...P.champions(g)].sort((a, b) => n(b) - n(a))[0], by); else if (ok('camp')) P.sendAway(g, P.campers(g)[0].id, by); else if (ok('school') && G.placesLeft(g) > 1) P.askSchool(g, P.schoolEvents(g)[0].id, by); else if (ok('visit')) P.visitLab(g, P.visits(g)[0].id, by); else if (ok('host') && g.money < 200) P.holdGala(g, P.halls(g)[0], by);
 }
 /** Somebody who sets every programme by hand and thinks a year ahead: tries the options and keeps the best that is not reckless. */
 function hands(g: Game): void {

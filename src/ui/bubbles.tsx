@@ -14,6 +14,8 @@ import { live } from '../three/live';
 import { sfx } from '../audio';
 import { AFace, Btn, Icon, outlook } from './bits';
 import { pull } from './carry';
+import { Beside } from './talent';
+import { bondOn } from '../sim/bond';
 
 export const WORK: Record<BlockId, string> = { all: 'w-all', str: 'b-lift', fit: 'w-fit', tech: 'b-target', race: 'b-run', rest: 'bed' };
 /** How much good something does, as one to three arrows. */
@@ -36,12 +38,13 @@ export function Bubbles({ g }: { g: Game }) {
   return <div className={`bubbles ${c ? 'carrying' : ''}`} ref={box}>
     {houses.map((b) => {
       const d = BUILDINGS[b.b];
-      if (who && W) { const on = c!.over === b.id, w0 = bestAt(g, who, b, W), w = w0 === 'rest' && !on && b.id !== bed?.id ? null : w0, why = dropWhy(g, who, b); return <div key={b.id} data-at="b" data-id={b.id} className={`bub offer ${w && !why ? 'yes' : 'no'} ${on ? 'on' : ''}`}><span className="pop" style={{ ['--tone' as string]: w && !why ? W[w].color : '#8a949a' }}><i className="ico"><Icon n={w && !why ? WORK[w] : SIGN[b.b]} s={26} /></i>{w && !why ? <em>{W[w].name}{w === 'rest' ? null : <Arrows n={W[w].arrows} />}</em> : on ? <em>{why}</em> : null}</span></div>; }
+      if (who && W) { const on = c!.over === b.id, w0 = bestAt(g, who, b, W), w = w0 === 'rest' && !on && b.id !== bed?.id ? null : w0, why = dropWhy(g, who, b); const mate = w && !why && w !== 'rest' ? bondOn(g, who, w) : null; return <div key={b.id} data-at="b" data-id={b.id} className={`bub offer ${w && !why ? 'yes' : 'no'} ${on ? 'on' : ''}`}><span className="pop" style={{ ['--tone' as string]: w && !why ? W[w].color : '#8a949a' }}><i className="ico"><Icon n={w && !why ? WORK[w] : SIGN[b.b]} s={26} /></i>{w && !why ? <em>{W[w].name}{w === 'rest' ? null : <Arrows n={W[w].arrows} />}</em> : on ? <em>{why}</em> : null}{mate?.who && mate.k >= 0.05 && <i className="mate"><AFace g={g} a={mate.who} s={on ? 46 : 36} /></i>}</span></div>; }
       const L = S.ui.lens; if (L) { const x = look(g, b, L); return <button type="button" key={b.id} data-at="b" data-id={b.id} className={`bub lens ${x?.c ?? 'dim'}`} aria-label={`${d.name}${x ? `: ${x.t}` : ''}`} onClick={() => { sfx.click(); ui({ panel: { k: 'building', id: b.id } }); }}><span className="pop"><i className="ico"><Icon n={SIGN[b.b]} s={x ? 24 : 18} /></i>{x && <em>{x.t}</em>}</span></button>; }
       const n = d.sports ? busy.get(b.id) ?? 0 : 0, used = d.room ? homes.get(b.id) ?? 0 : 0, full = !!d.room && b.lv > 0 && used > G.seats(g, b), idle = b.lv > 0 && !!d.joins && !G.wingOf(g, b), hold = G.waiting(g, b), dry = b.lv > 0 && !G.linked(g, b), old = b.lv > 0 && d.max > 1 && b.lv < std && b.wip === 0, bust = !b.wip && wears(b) && soundOf(b) < FAIR;
       return <button type="button" key={b.id} data-at="b" data-id={b.id} className="bub" aria-label={`${d.name}${b.wip ? `, ${b.wip} months of building work` : ''}${n ? `, ${n} training` : ''}${dry ? ', no road' : ''}`} onClick={() => { sfx.click(); ui({ panel: { k: 'building', id: b.id } }); }}><span className="pop" style={{ ['--tone' as string]: TONE[b.b] }}><i className="ico"><Icon n={SIGN[b.b]} s={26} /></i>{b.wip > 0 ? <em className="wip"><Icon n={hold ? 'clock' : 'b-crane'} s={18} />{hold ? 'waits' : `${b.wip} mo`}</em> : n > 0 ? <em className={full ? 'full' : ''}>{n}</em> : null}{(dry || idle) && <u className="bad" title={dry ? 'No road' : 'Too far from its venue'}><Icon n="road" s={16} /></u>}{old && !bust && <u className="old" title="Out of date"><Icon n="up" s={16} /></u>}{bust && <u className="bad" title="Needs repairs"><Icon n="wrench" s={16} /></u>}</span></button>;
     })}
     {!c && g.athletes.filter((a) => !a.team).map((a) => { const m = mood(g, a); return m ? <button type="button" key={`a${a.id}`} data-at="p" data-id={a.id} className={`emo ${m.c}`} title={`${a.name}: ${m.t}`} aria-label={`${a.name}: ${m.t}`} onClick={() => { sfx.click(); ui({ panel: { k: 'athlete', id: a.id, tab: m.go } as Panel }); }}><span><Icon n={m.i} s={20} /></span></button> : null; })}
+    {S.ui.hit && g.buildings.some((b) => b.id === S.ui.hit!.b) && <div key={`h${S.ui.hit.n}`} data-at="b" data-id={S.ui.hit.b} className={`hit s${S.ui.hit.stars}`} role="status"><span><b style={{ color: S.ui.hit.color }}>{S.ui.hit.up === null ? 'Rest' : S.ui.hit.up >= 0.05 ? `+${S.ui.hit.up.toFixed(1)}` : 'No gain'}</b><small>{S.ui.hit.up === null ? 'Fresh again soon' : S.ui.hit.up >= 0.05 ? 'in four months' : 'Nothing more to win here'}</small>{S.ui.hit.note && <em>{S.ui.hit.note}</em>}</span></div>}
     {air.map((f) => <div key={`f${f.id}`} data-at={f.at} data-id={f.who} className="fly"><b style={{ color: f.color }}>{f.at === 'b' && <i className="coinlet" />}{f.text}</b></div>)}
   </div>;
 }
@@ -57,6 +60,7 @@ function look(g: Game, b: Building, l: Lens): { t: string; c: 'good' | 'warn' | 
 }
 /** The one thing an athlete would tell you, if anything. */
 export function mood(g: Game, a: Athlete): { i: string; c: string; t: string; go: string } | null {
+  if (a.due) return { i: 'star', c: 'gold due', t: 'has a breakthrough: choose a talent', go: 'overview' };
   if (a.inj > 0) return { i: 'hurt', c: 'bad', t: `hurt, back in ${a.inj} month${a.inj > 1 ? 's' : ''}`, go: 'overview' };
   if (a.fat > 60 && a.block !== 'rest') return { i: 'e-tired', c: 'bad', t: 'exhausted, needs rest', go: 'training' };
   if (a.mor < 30) return { i: 'e-sad', c: 'bad', t: 'unhappy', go: 'overview' };
@@ -80,7 +84,7 @@ export function WorkBar({ g }: { g: Game }) {
   return <div className="workbar" role="dialog" aria-label={`Work for ${a.name}`}><span className="face"><AFace g={g} a={a} s={74} /></span><span className="who"><b>{a.name}</b><small>{BUILDINGS[b.b].name}, {coach ? `with ${coach.name}` : 'no coach'}</small></span>
     <div className="works" role="radiogroup" aria-label="Work on">{l.map((id) => <button type="button" key={id} role="radio" aria-checked={P.block === id} className={P.block === id ? 'on' : ''} style={{ ['--tone' as string]: W[id].color }} onClick={() => { sfx.click(); set((q) => choose(q, { block: id })); }}><i><Icon n={WORK[id]} s={28} /></i><b>{W[id].name}</b>{id === 'rest' ? <small>Recover</small> : <Arrows n={W[id].arrows} />}</button>)}</div>
     {!rest && <div className="hard" role="radiogroup" aria-label="How hard"><small>{LOADS[P.load]}<em className={cur < 0.05 ? 'good' : cur < 0.14 ? 'warn' : 'bad'}>{cur < 0.05 ? 'safe' : cur < 0.14 ? 'some risk' : 'injuries'}</em></small><span>{([1, 2, 3, 4] as Load[]).map((n) => <button type="button" key={n} role="radio" aria-checked={P.load === n} aria-label={LOADS[n]} className={n <= P.load ? 'on' : ''} style={{ ['--c' as string]: HARD[P.load as Load], height: 20 + n * 8 }} onClick={() => { sfx.click(); set((q) => choose(q, { load: n })); }} />)}</span></div>}
-    <p className="say">{rest ? 'Back to work when the tiredness is gone.' : tip && !l.includes(tip) ? <>{first} would gain most from <b>{blockOf(tip).name.toLowerCase()}</b>.</> : F && F.fat > 62 ? <>{first} will be <b>exhausted</b> in four months.</> : tip && tip !== P.block && W[P.block as BlockId].arrows < 3 ? <><b>{blockOf(tip).name}</b> brings more.</> : <>Good choice. {coach ? '' : 'A coach would help.'}</>}</p>
+    {!rest && <Beside g={g} a={a} />}<p className="say">{rest ? 'Back to work when the tiredness is gone.' : tip && !l.includes(tip) ? <>{first} would gain most from <b>{blockOf(tip).name.toLowerCase()}</b>.</> : F && F.fat > 62 ? <>{first} will be <b>exhausted</b> in four months.</> : tip && tip !== P.block && W[P.block as BlockId].arrows < 3 ? <><b>{blockOf(tip).name}</b> brings more.</> : <>Good choice. {coach ? '' : 'A coach would help.'}</>}</p>
     <Btn kind="main" cls="big" on={() => ui({ work: null })}><Icon n="check" s={22} /> Done</Btn></div>;
 }
 

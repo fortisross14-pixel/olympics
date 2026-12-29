@@ -1,3 +1,5 @@
+import { PowersPanel } from './powers';
+import { Talents } from './talent';
 import { useState } from 'react';
 import { BUILDINGS, BUILDING_LIST, LAND, LEVEL_FROM, standardLevel } from '../data/buildings';
 import { SPORTS, SPORT_LIST, eventLabel, eventOf, eventsIn, eventsSoon, goldLevel, type BuildingId, type SportId } from '../data/sports';
@@ -115,10 +117,12 @@ export function AthletePanel({ g, id, at }: { g: Game; id: number; at?: ATab }) 
 function Overview({ g, a }: { g: Game; a: Athlete }) {
   const d = SPORTS[a.sport], h = headline(g, a), c = G.coachOf(g, a), auto = g.auto[a.sport] && !a.team, r = a.team ? null : G.starRange(g, a);
   return <><div className="now2"><span><small>{h.l}</small><b>{h.big}</b>{h.goal && <small>{h.goal}</small>}</span>{r && <span><small>Potential</small><StarRange r={r} s={24} /><small>{r[0] === r[1] ? 'We are sure of it' : 'Pale stars: perhaps'}</small></span>}</div>
+    {a.due && <Talents g={g} a={a} />}
     <GoldBar g={g} a={a} big />
     <Path g={g} a={a} />
     {!a.team && <Abilities g={g} a={a} />}
     <button type="button" className="planline" onClick={() => { sfx.click(); ui({ panel: { k: 'athlete', id: a.id, tab: 'training' } }); }}>{!a.team && <i style={{ background: blockOf(a.block).color }} />}<span className="who"><b>{a.team ? 'Team programme' : a.hold ? 'Getting sharp for the big day' : `${blockOf(a.block).name}${a.block === 'rest' ? '' : `, ${LOADS[a.load].toLowerCase()}`}`}</b><small>{c ? c.name : 'No coach'}{auto || a.led ? ', planned by the coach' : ''}</small></span>{c && <Fit v={G.fit(c, a.ev)} />}<span className="rgt"><Icon n="up" s={18} /></span></button>
+    {!a.due && <Talents g={g} a={a} />}
     <h3>Condition</h3>
     <div className="meters">{!a.team && <><Meter l="Form" v={a.form} to={forecast(g, a).form} hint="Current sharpness. Competitions raise it, tiredness lowers it." /><Meter l="Tired" v={a.fat} tone={a.fat > 62 ? 'bad' : a.fat > 45 ? 'warn' : 'good'} /><Meter l="Morale" v={a.mor} tone={a.mor < 35 ? 'bad' : undefined} /><Meter l="Nerve" v={a.nerve} hint="Grows by competing. Below 62 it costs them at the Games." /></>}{a.sport !== 'football' && <Meter l={d.gauge} v={a.g} hint={d.gaugeHint} tone={a.g > 60 ? 'good' : a.g < 35 ? 'warn' : undefined} />}</div>
     <p className="keyline" style={{ borderColor: d.color }}><b>{d.key}.</b> {d.gaugeHint}</p>
@@ -156,5 +160,5 @@ export function SportPanel({ g, id }: { g: Game; id: SportId }) {
 
 export function PanelView({ g }: { g: Game }) {
   const p = S.ui.panel; if (!p) return null;
-  switch (p.k) { case 'build': return <BuildPanel key={p.tab ?? ''} g={g} tab={p.tab} />; case 'office': return <OfficePanel g={g} />; case 'nationals': return <NationalsPanel key={p.sport ?? ''} g={g} sport={p.sport} />; case 'season': return <SeasonPanel key={p.key ?? ''} g={g} at={p.key} />; case 'coaches': return <CoachesPanel key={`${p.id ?? ''}${(p as { tab?: string }).tab ?? ''}`} g={g} id={p.id} tab={(p as { tab?: string }).tab} />; case 'squad': return <SquadPanel key={p.sport ?? ''} g={g} sport={p.sport} />; case 'athlete': return <AthletePanel key={p.id} g={g} id={p.id} at={p.tab} />; case 'sports': return <SportsPanel g={g} />; case 'sport': return <SportPanel key={p.id} g={g} id={p.id} />; case 'money': return <MoneyPanel key={p.tab ?? ''} g={g} tab={p.tab} />; case 'trials': return <TrialsPanel key={p.sport ?? ''} g={g} sport={p.sport} />; case 'research': return <ResearchPanel key={p.id ?? ''} g={g} id={p.id} />; case 'world': return <WorldPanel key={`${p.tab ?? ''}${p.ev ?? ''}`} g={g} tab={p.tab} ev={p.ev} />; case 'building': return <BuildingPanel key={p.id} g={g} id={p.id} />; }
+  switch (p.k) { case 'powers': return <PowersPanel key={p.id ?? ''} g={g} id={p.id} />; case 'build': return <BuildPanel key={p.tab ?? ''} g={g} tab={p.tab} />; case 'office': return <OfficePanel g={g} />; case 'nationals': return <NationalsPanel key={p.sport ?? ''} g={g} sport={p.sport} />; case 'season': return <SeasonPanel key={p.key ?? ''} g={g} at={p.key} />; case 'coaches': return <CoachesPanel key={`${p.id ?? ''}${(p as { tab?: string }).tab ?? ''}`} g={g} id={p.id} tab={(p as { tab?: string }).tab} />; case 'squad': return <SquadPanel key={p.sport ?? ''} g={g} sport={p.sport} />; case 'athlete': return <AthletePanel key={p.id} g={g} id={p.id} at={p.tab} />; case 'sports': return <SportsPanel g={g} />; case 'sport': return <SportPanel key={p.id} g={g} id={p.id} />; case 'money': return <MoneyPanel key={p.tab ?? ''} g={g} tab={p.tab} />; case 'trials': return <TrialsPanel key={p.sport ?? ''} g={g} sport={p.sport} />; case 'research': return <ResearchPanel key={p.id ?? ''} g={g} id={p.id} />; case 'world': return <WorldPanel key={`${p.tab ?? ''}${p.ev ?? ''}`} g={g} tab={p.tab} ev={p.ev} />; case 'building': return <BuildingPanel key={p.id} g={g} id={p.id} />; }
 }

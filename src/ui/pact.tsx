@@ -37,7 +37,7 @@ export function Agreement({ g, m }: { g: Game; m: Extract<Modal, { k: 'cycle' }>
 export function PactBox({ g }: { g: Game }) {
   const p = g.pact, [err, setErr] = useState(''), more = G.pactSports(g).filter((s) => !p.sports.includes(s)), room = p.max - p.sports.length;
   const used: Array<[string, number, number]> = [['Athletes', G.peopleOf(g), p.places], ['Sports', p.sports.length, p.max], ['Coaches', g.coaches.length, p.coaches]];
-  const ask = (k: 'place' | 'sport', t: string) => { const w = G.askWhy(g, k); return <Btn off={!!w} title={w ?? undefined} sound="good" on={() => setErr(act((x) => G.askMore(x, k)) ?? '')}>{w ?? <>{t} <small>trust −{G.ASK}</small></>}</Btn>; };
+  const ask = (k: 'place' | 'sport', t: string) => { const w = G.askWhy(g, k); return <Btn off={!!w} title={w ?? undefined} sound="good" on={() => setErr(act((x) => G.askMore(x, k)) ?? '')}>{w ?? <>{t} <small>trust −{G.askCost(g, k)}</small></>}</Btn>; };
   return <section className="pact"><h3>{G.inShort(g) ? 'Limits of this scenario' : 'Agreement with the committee'}</h3><div className="used">{used.map(([t, n, of]) => <span key={t} className={n >= of ? 'full' : ''}><b>{n}<small> of {of}</small></b><small>{t}</small></span>)}</div>
     <p className="hint">{p.sports.map((s) => SPORTS[s].name).join(', ')}.{!G.inShort(g) && ` The next agreement depends on ${g.next}.`}</p>
     {room > 0 && more.length > 0 && <><p><b>Room for {room === 1 ? 'one more sport' : `${room} more sports`}</b></p><div className="chips">{more.map((s) => <button type="button" key={s} onClick={() => { sfx.click(); setErr(act((x) => G.addSport(x, s)) ?? ''); }}>{SPORTS[s].name}</button>)}</div></>}

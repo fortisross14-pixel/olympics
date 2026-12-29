@@ -38,6 +38,9 @@ export const sfx = {
   click: () => { if (ready()) tone(620, 0, 0.05, 0.05, 'triangle', 480); },
   open: () => { if (ready()) { tone(440, 0, 0.07, 0.05); tone(660, 0.05, 0.09, 0.05); } },
   build: () => { if (ready()) { hiss(0, 0.16, 0.5, 260); tone(130, 0, 0.18, 0.3, 'sine', 70); hiss(0.17, 0.1, 0.3, 900); } },
+  /** Somebody is put down: a thud, then one to three rising notes, and a last one in harmony when a partner is there. */
+  put: (n = 0, two = false) => { if (ready()) { hiss(0, 0.13, 0.4, 260); tone(130, 0, 0.16, 0.26, 'sine', 70); [523, 659, 784].slice(0, n).forEach((f, i) => tone(f, 0.09 + i * 0.08, 0.14, 0.09)); if (two && n) { tone(1047, 0.12 + n * 0.08, 0.26, 0.07); tone(1319, 0.12 + n * 0.08, 0.26, 0.05); } } },
+  star: () => { if (ready()) [659, 784, 988, 1319].forEach((f, i) => tone(f, i * 0.08, i === 3 ? 0.45 : 0.14, 0.09)); },
   coin: () => { if (ready()) { tone(988, 0, 0.09, 0.08, 'square'); tone(1319, 0.08, 0.22, 0.07, 'square'); } },
   good: () => { if (ready()) { tone(523, 0, 0.12, 0.09); tone(659, 0.1, 0.12, 0.09); tone(784, 0.2, 0.25, 0.09); } },
   bad: () => { if (ready()) { tone(311, 0, 0.18, 0.09); tone(233, 0.16, 0.32, 0.09); } },

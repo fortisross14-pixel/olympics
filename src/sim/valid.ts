@@ -3,6 +3,7 @@ import { COUNTRIES } from '../data/countries';
 import { EVENTS, SPORTS } from '../data/sports';
 import { sceneOf } from '../data/scenes';
 import { BLOCKS } from '../data/training';
+import { POWERS, TALENTS } from '../data/powers';
 import { motionIds } from './board';
 import { VERSION, migrate } from './game';
 import type { Game } from './types';
@@ -23,6 +24,10 @@ export function faults(g: Game): string | null {
   for (const k of ['sport', 'youth', 'lab', 'care'] as const) if (![0, 1, 2].includes(g.plan[k])) g.plan[k] = 1;
   g.tier = num(g.tier) ? Math.min(5, Math.max(1, Math.round(g.tier))) : 1; for (const b of g.buildings) if (b.cond !== undefined && !num(b.cond)) b.cond = undefined;
   if (!list(g.board.on) || !list(g.board.last) || g.board.on.some((d) => !motionIds.includes(d.id) || ![d.until, d.per, d.n].every(num))) g.board = { on: [], last: [] };
+  // powers, talents and the country to beat: whatever does not make sense is left out, the game goes on
+  g.powers = list(g.powers) ? g.powers.filter((p) => POWERS.some((q) => q.id === p)) : []; if (!num(g.uses)) g.uses = 0; if (!obj(g.beaten)) g.beaten = {};
+  if (g.duel && (!COUNTRIES.some((c) => c.code === g.duel!.nat) || ![1, 2, 3].includes(g.duel.w))) g.duel = undefined; if (g.star && (!SPORTS[g.star.sport] || !num(g.star.until))) g.star = undefined;
+  for (const a of g.athletes) { const ok = (t: unknown) => TALENTS.some((q) => q.id === t); if (a.tal) a.tal = list(a.tal) ? a.tal.filter(ok) : undefined; if (a.due && (!list(a.due) || a.due.length !== 2 || !a.due.every(ok))) a.due = undefined; if (a.nxt !== undefined && !num(a.nxt)) a.nxt = undefined; }
   if (g.sc && (!sceneOf(g.sc.id) || !list(g.sc.young))) g.sc = undefined; // the campus is worth more than its challenge
   if (g.trip !== undefined && !num(g.trip)) g.trip = undefined;
   const ids = new Set<number>();

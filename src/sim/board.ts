@@ -6,7 +6,7 @@ import { coachOf, fit } from './coaching';
 import { aheadBy, buildTime, canStudy, forks, projects, signWhy, upgradePrice, upgradeWhy } from './game';
 import { tripNeed } from './meets';
 import { frozen, ledger } from './money';
-import { inShort, placesLeft } from './pact';
+import { earn, inShort, placesLeft } from './pact';
 import { clamp, rng, weighted } from './rng';
 import type { Athlete, Deed, Game, Motion, MotionId, Seat } from './types';
 import { MONTHS, R, makeName, monthOf, newId, yearOf } from './world';
@@ -31,7 +31,7 @@ interface Def { id: MotionId; seat: Seat; look: (g: Game, left: number) => Draft
 const none = { cost: 0, per: 0, months: 0, n: 0 };
 /** After a promise: kept, or paid back with something on top. */
 function settle(g: Game, d: Deed, what: string): void {
-  if (d.got >= d.n) { g.trust = clamp(g.trust + 6, 10, 100); toast(g, `Promise kept: ${what}. The committee is pleased.`, 'good', undefined, 'A promise kept'); }
+  if (d.got >= d.n) { earn(g, 6); toast(g, `Promise kept: ${what}. The committee is pleased.`, 'good', undefined, 'A promise kept'); }
   else { const back = Math.round((d.gain ?? 0) * 1.4); g.money -= back; g.trust = clamp(g.trust - 8, 10, 100); toast(g, `Promise broken: ${d.got} of ${d.n}. You pay back ${back} coins and lose trust.`, 'bad', undefined, 'A promise broken'); }
 }
 /** Something borrowed goes back, and somebody is left without. */
@@ -76,15 +76,17 @@ const DEFS: Def[] = [
     say: (g, m) => ({ title: `Collect money for ${hostOf(g.next).city}`, fact: `The trip costs about ${tripNeed(g)}, you have ${Math.round(g.money + (g.trip ?? 0))}`, gets: `${m.n} coins, kept for the trip`, but: `${find(g, m.a)!.name} gives speeches and loses form` }), start: (g, m) => { const a = find(g, m.a)!; g.trip = (g.trip ?? 0) + m.n; a.form = clamp(a.form - 14, 0, 100); a.fat = clamp(a.fat + 8, 0, 100); } },
   { id: 'host', seat: 'money', look: (g, left) => { const s = openSports(g).filter((x) => x !== 'football' && solo(g).some((a) => a.sport === x)).map((x) => ({ x, b: homeOf(g, x)! })).filter((q) => quality(g, q.b) >= 0.95).sort((a, b) => quality(g, b.b) - quality(g, a.b))[0], cost = sc(g, 42); return s && g.fame >= 12 && left > 10 && g.money > cost * 1.5 ? { ...none, s: s.x, b: s.b.id, cost, months: 8, w: 2 } : null; },
     say: (g, m) => { const [a, b] = takings(g, m); return { title: `Host ${/^[aeiou]/i.test(SPORTS[m.s!].name) ? 'an' : 'a'} ${SPORTS[m.s!].name.toLowerCase()} gala`, fact: `The ${BUILDINGS[SPORTS[m.s!].home].name.toLowerCase()} is worth showing off`, gets: `${a} to ${b} coins back in eight months, and fame`, but: 'Rain could spoil it' }; },
-    end: (g, d) => { const [a, b] = takings(g, d), v = Math.round(a + R(g)() * (b - a)); g.money += v; g.fame += 5 / (1 + g.fame / 140); for (const x of solo(g)) if (x.sport === d.s) { x.nerve = clamp(x.nerve + 6, 0, 100); x.fat = clamp(x.fat + 6, 0, 100); } toast(g, `The ${SPORTS[d.s!].name.toLowerCase()} gala brought ${v} coins. It cost ${d.cost}.`, v >= d.cost ? 'good' : 'bad', undefined, v >= d.cost ? 'A full house' : 'Rain on the gala'); } },
+    end: (g, d) => { const [a, b] = takings(g, d), v = Math.round(a + R(g)() * (b - a)); g.money += v; g.fame += 5 / (1 + g.fame / 140); for (const x of solo(g)) if (x.sport === d.s) { x.nerve = clamp(x.nerve + 6, 0, 100); x.fat = clamp(x.fat + 6, 0, 100); } toast(g, `The ${SPORTS[d.s!].name.toLowerCase()} gala brought ${v} coins.${d.free ? '' : ` It cost ${d.cost}.`}`, d.free || v >= d.cost ? 'good' : 'bad', undefined, v >= d.cost ? 'A full house' : 'Rain on the gala'); } },
   { id: 'visit', seat: 'sport', look: (g) => { if (!canStudy(g)) return null; const l = projects(g).filter((m) => aheadBy(g, m) <= 4 && !g.ideas.includes(m.id) && !g.study.some((x) => x.id === m.id) && (!m.after || g.methods.includes(m.after)) && (!m.sports || m.sports.some((s) => openSports(g).includes(s)))).sort((a, b) => b.size - a.size), m = l.length ? weighted(R(g), l, (x) => x.size) : undefined; return m ? { ...none, m: m.id, cost: sc(g, 6 * m.size), w: 1.7 } : null; },
     say: (g, m) => { const q = methodOf(m.m!), k = aheadBy(g, q); return { title: 'Visit a foreign laboratory', fact: k > 0 ? `${q.name} is only starting abroad` : `Others already use ${low(q.name)}`, gets: `${q.name}: research at half the price and time` }; }, start: (g, m) => { g.ideas.push(m.m!); } },
   { id: 'dinner', seat: 'money', look: (g) => (g.trust < 42 ? { ...none, cost: sc(g, 14), w: 3 } : null), say: (g) => ({ title: 'Dinner with the minister', fact: `The committee’s trust is only ${Math.round(g.trust)}`, gets: 'Trust +10, and with it a bigger grant' }), start: (g) => { g.trust = clamp(g.trust + 10, 10, 100); } },
 ];
 const BY = new Map(DEFS.map((d) => [d.id, d]));
 /** What a gala may bring in: a grandstand and a name sell tickets. */
-function takings(g: Game, m: Motion): [number, number] { const b = g.buildings.find((x) => x.id === m.b), k = m.cost * (0.75 + (b && wingsAt(g, b).some((w) => w.b === 'stand') ? 0.35 : 0) + Math.min(0.25, g.fame / 400)); return [Math.round(k), Math.round(k * 1.9)]; }
+export function takings(g: Game, m: Motion): [number, number] { const b = g.buildings.find((x) => x.id === m.b), k = m.cost * (0.75 + (b && wingsAt(g, b).some((w) => w.b === 'stand') ? 0.35 : 0) + Math.min(0.25, g.fame / 400)); return [Math.round(k), Math.round(k * 1.9)]; }
 export const motionIds = DEFS.map((d) => d.id);
+/** Set a decision going that did not come from the table. */
+export function runMotion(g: Game, m: Motion): void { if (m.months) g.board.on.push({ ...m, uid: newId(g), from: g.t, until: g.t + m.months, got: 0 }); BY.get(m.id)!.start?.(g, m); }
 export const saying = (g: Game, m: Motion): Said => BY.get(m.id)!.say(g, m);
 /** Short enough for a list of what is under way. */
 export const deedName = (d: Deed): string => ({ rooms: 'Rooms in the village', hall: `A hall in town for ${d.s ? sportsAt(d.s) : ''}`, works: 'Two places lent to the town', masseur: 'A masseur', guest: `Guest coach, ${d.s ? SPORTS[d.s].name.toLowerCase() : ''}`, camp: 'Training camp abroad', heir: 'Learning from a champion', pledge: `Promise: ${d.n} newcomers under 19`, titles: `Promise: ${d.n === 1 ? 'a national title' : `${d.n} national titles`}`, sundays: 'Open on Sundays', host: `${d.s ? SPORTS[d.s].name : ''} gala` } as Partial<Record<MotionId, string>>)[d.id] ?? '';
